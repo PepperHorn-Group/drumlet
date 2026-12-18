@@ -12,7 +12,7 @@ Next ID: 0019
 | K | Title | Status | Waiting on | Owner (provider/model) | Branch | PR | Worktree | T3 task/thread | Spec | Plan | Latest handoff | Updated |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0017 | Drumlet block: groove pattern library (crf-admin) played in becreative (cross-repo: crf-admin, becreative, crf-staff) | specced | human: approve spec 0017 (3 open questions) | lead | — | — | — | — | [spec](../specs/0017-drumlet-block.md) | — | — | 2026-12-18 |
-| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | in-review | review 0018-review-r1 | codex/gpt-6.2-sol high | orch/0018-sticking | [#58](https://github.com/PepperHorn-Group/drumlet/pull/58) | /home/shaun/.t3/worktrees/drumlet/t3-3a4da9d7-d760616b906d3d98 | 0018-review-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [return](../handoffs/2026-12-18-0018-sticking--codex-to-lead.md) | 2026-12-18 |
+| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | ready | human: merge OK for #58 (~400 code lines, over the 50-line auto-merge limit) | codex/gpt-6.2-sol high | orch/0018-sticking | [#58](https://github.com/PepperHorn-Group/drumlet/pull/58) | /home/shaun/.t3/worktrees/drumlet/t3-3a4da9d7-d760616b906d3d98 | 0018-review-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [return](../handoffs/2026-12-18-0018-sticking--codex-to-lead.md) | 2026-12-18 |
 
 ## Done / closed
 
@@ -94,9 +94,15 @@ Next ID: 0019
 | S38 | improvement | notationExport test download helper stubs global URL and link click without restoring them | PR #54 review r1 | S | test hygiene | 0016 review r1 | new |
 
 Last health scan: never
+| S39 | improvement | Grid pad keyboard handler takes `L` as sticking while a plugin runs in pads input mode | PR #58 review r1; src/components/Cell.tsx key handler | S | no stolen keys (unlikely: modal covers grid) | 0018 review r1 | new |
+| S40 | risk | Sticking can sit on an empty step; tell 0017/crf-admin consumers that `k` may mark rests, or strip it on encode | PR #58 review r1 | S | clean downstream data | 0018 review r1 | new |
+| S41 | improvement | normalizeSequencerState does not resize sticking loaded from localStorage | PR #58 review r1; src/state normalize | S | consistent state after step-count changes | 0018 review r1 | new |
+| S42 | improvement | R/L/B sticking keys are undiscoverable: add a hint or tooltip | PR #58 review r1 | S | users find the feature | 0018 review r1 | new |
+| S43 | improvement | Cell copy/paste does not carry sticking | PR #58 review r1 | S | complete editing | 0018 review r1 | new |
 
 ## Log
 2026-12-18 ph-orch kit v6 → v11.1 (#55, d88af59), plus a context profile in .claude/settings.json. 0017 specced: owner chose a pattern library (crf-admin `groove_pattern`, drumlet v4 JSON, linked to the `groove` styles) over JSON on the block. becreative/crf-admin/crf-staff halves get handed to their leads after spec approval. 0018 (crf-admin 0154-t1 sticking) taken into this repo with owner OK, dispatched to codex gpt-6.2-sol high.
+2026-12-18 0018 in-review→ready: review r1 (claude-opus-5-5) approve at be6d2e2, CI green, https://github.com/PepperHorn-Group/drumlet/pull/58#pullrequestreview-6404391648. Over 50 code lines, so waiting on owner merge OK. Non-blocking notes → S39–S43.
 2026-12-18 0018 dispatched→in-review: PR #58 head be6d2e2 (284 tests, 98 stock codes byte-identical). Earlier: blocked on App.tsx ownership, unblocked by amendment r1 (#57). Review r1 claudeAgent claude-opus-5-5 high, task node:delegated-task:command%3Amcp%3Adf3f5379-2a0a-4ed9-871f-00300984c32f%3Adelegate-task%3A0018-review-r1
 <!-- One line per status change, newest first: YYYY-MM-DD NNNN old→new — note -->
 2026-11-28 0016 merged (#54; auto-merge, 50 code lines). No active rows remain
