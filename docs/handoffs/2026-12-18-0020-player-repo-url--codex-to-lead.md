@@ -5,7 +5,7 @@
 - **Task** [Dispatch and acknowledgement](2026-12-18-0020-player-repo-url--lead-to-codex.md)
 - **Branch** `orch/0020-player-repo-url`
 - **Worktree** `/home/shaun/.t3/worktrees/drumlet/t3-3060d00b-3a2be893335f1c1d`
-- **PR** Pending draft creation
+- **PR** [Draft PR #62](https://github.com/PepperHorn-Group/drumlet/pull/62)
 - **Base** `31c4eaf3eb748b0d59e26c9f345cb39401b8a602`
 - **Candidate metadata** `69afc80aca8779206430a0f091d469fdbe57c780`
 
