@@ -5,7 +5,7 @@
 - **Implementer** Codex `gpt-6.2-sol` with high reasoning effort
 - **Ledger** 0018 · **Spec** [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) · **Plan** [dispatch handoff with Amendment r1](2026-12-18-0018-sticking--lead-to-codex.md)
 - **Branch** `orch/0018-sticking` · **Worktree** `/home/shaun/.t3/worktrees/drumlet/t3-3a4da9d7-d760616b906d3d98`
-- **PR** Pending draft creation
+- **PR** [#58, draft](https://github.com/PepperHorn-Group/drumlet/pull/58)
 - **Base** `ae9346f` (Amendment r1 on main) · **Codec compatibility base** `d88af59`
 - **Port** `5380`
 - **Outcome** Done
