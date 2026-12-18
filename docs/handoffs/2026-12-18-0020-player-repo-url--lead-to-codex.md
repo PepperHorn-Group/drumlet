@@ -33,5 +33,7 @@ None.
 ---
 ## Receiver ack
 
+I’ll update the published player metadata to point to `PepperHorn-Group/drumlet`, keep the package at 0.2.0, and regenerate the lockfile so its workspace entry matches. I’ll check the lockfile diff, run the repository and packed-package checks, and open a draft PR for review. I have no open questions.
+
 ---
 ## Return
