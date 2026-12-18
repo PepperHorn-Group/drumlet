@@ -7,7 +7,7 @@
 - **PR:** <url once opened>
 - **Base commit:** d88af59
 - **Port (if running a server):** 5380
-- **Status:** open
+- **Status:** open (amended 2026-12-18, see "Amendment r1")
 
 ## Goal
 
@@ -37,7 +37,7 @@ Wire format, copied from the crf-admin v1 contract so it's unambiguous:
 ## Scope
 
 - **In:**
-  - Optional sticking per page per track in `SequencerState`. Undo/redo, copy page and add page behave like steps. Changing step count or page length truncates or pads with `-`.
+  - Optional sticking per page per track in `SequencerState`. Undo/redo behaves like steps; add page starts with blank sticking (there is no copy-page action, so none is added). Changing step count or page length truncates or pads with `-`.
   - v4 encode/decode of `pg[].k` exactly as above. Omit `k` when a page has none. Reject a malformed `k` (wrong length or symbol) by ignoring `k` for that page, not by failing the whole decode.
   - `.dottl` project save/load keeps sticking.
   - Pad display: the hand letter shows in the pad (any track that has sticking, not only snare) without hiding the velocity state. Unspecified (`-`) shows nothing. Screen-reader name gains "right hand" / "left hand" / "both hands".
@@ -45,7 +45,7 @@ Wire format, copied from the crf-admin v1 contract so it's unambiguous:
   - Paged grid, endless grid and `<DrumletPlayer>` (read-only in `chrome="minimal"`/`"none"`).
   - A portable fixture `src/state/__fixtures__/sticking-v4.json`: multi-page, the same track with different sticking per page, plus the share code it encodes to. Also export a short note of supported kick/snare/hi-hat track names for the scan worker, in the return handoff.
 - **Out:** sticking in notation (staff) rendering; MIDI export; play-along scoring; anything in crf-admin, becreative or the player's public API beyond what's needed to display sticking.
-- **Files you own:** `src/state/shareCodec.ts`, `src/state/shareCodec.test.ts`, `src/state/sequencerReducer.ts` (+ its tests), `src/state/projectSerializer.ts` (+ tests), `src/state/types*` if sticking types need a home, `src/state/__fixtures__/**`, `src/components/Cell.tsx`, `src/components/TrackRow.tsx`, `src/components/Grid.tsx`, `src/components/EndlessGrid.tsx`, `src/player/**` only for passing sticking through to pads, and your own handoff files for key 0018.
+- **Files you own:** `src/state/shareCodec.ts`, `src/state/shareCodec.test.ts`, `src/state/sequencerReducer.ts` (+ its tests), `src/state/projectSerializer.ts` (+ tests), `src/state/types*` if sticking types need a home, `src/state/__fixtures__/**`, `src/components/Cell.tsx`, `src/components/TrackRow.tsx`, `src/components/Grid.tsx`, `src/components/EndlessGrid.tsx`, `src/player/**` only for passing sticking through to pads, `src/App.tsx` only to wire sticking edits through the existing undoable dispatch to both grids, and your own handoff files for key 0018.
 - **Do not touch:** `packages/drumlet-player/package.json` version, release workflow, `src/notation/**`, `docs/wip/LEDGER.md`, specs.
 
 ## Acceptance criteria
@@ -53,7 +53,7 @@ Wire format, copied from the crf-admin v1 contract so it's unambiguous:
 - [ ] AC1: Encoding a multi-page state with different snare sticking per page, then decoding it, returns identical sticking. The fixture's share code decodes to the fixture JSON.
 - [ ] AC2: Every existing v1–v4 fixture/test still decodes the same. A payload with `k` decodes in the *previous* decoder (simulate by stripping unknown keys or running the base commit's decoder on the new code) with identical velocity steps.
 - [ ] AC3: Pages without sticking encode with no `k` key. Share codes for groove states without sticking are byte-identical to `main`.
-- [ ] AC4: On a focused snare pad, pressing `R`/`L`/`B`/`Backspace` updates the pad and the share code, and undo reverts it.
+- [ ] AC4: On a focused snare pad, pressing `R`/`L`/`B`/`Backspace` updates the pad, a link from the existing Share dialog then carries the sticking, and undo reverts it. The `#s=` hash lifecycle on load stays as it is.
 - [ ] AC5: Opening a share link with sticking in the app shows the letters in the paged and endless grids, and `<DrumletPlayer groove={{share}}>` shows them too.
 - [ ] AC6: `.dottl` save → load keeps sticking.
 - [ ] AC7: Verify passes.
@@ -65,13 +65,19 @@ npm ci && npm run typecheck && npm run lint && npm run build && npm test
 npm run build:lib && npm run verify:lib && npm run check:embed
 ```
 
-AC4 and AC5: run `npm run dev -- --host 0.0.0.0 --port 5380`, open `http://make-1.piranha-bitterling.ts.net:5380/#s=<fixture code>`, check both views, edit a snare pad by keyboard and confirm the URL's code changes. Record what you saw (and the viewport) in Proof of done. Must not break: AC3's byte-identical share codes for the 98 stock rhythms. Write a test that encodes all stock rhythms on the base and on your branch, and compare.
+AC4 and AC5: run `npm run dev -- --host 0.0.0.0 --port 5380`, open `http://make-1.piranha-bitterling.ts.net:5380/#s=<fixture code>`, check both views, edit a snare pad by keyboard, open the Share dialog and confirm the new link decodes with the edited sticking. Record what you saw (and the viewport) in Proof of done. Must not break: AC3's byte-identical share codes for the 98 stock rhythms. Write a test that encodes all stock rhythms on the base and on your branch, and compare.
 
 ## Known gotchas / decisions already made
 
 - GBrain `projects/drumlet`: the shared track table in v4 (PR #29), the onset-based notation durations, and that Vitest's timeout is raised to 15 s because this host is loaded.
 - `src/notation/renderStaff.test.ts` has been flaky under load. A timeout there isn't yours, but say so if you see it.
 - Package CSS must stay unlayered and scoped under `.drumlet-player` (PR #44). New pad styles go through `src/player/styles/tailwind.css` `@source` if they are new files.
+
+## Amendment r1 (2026-12-18, answers the blocked return at 65f3680)
+
+- `src/App.tsx` is added to Files you own, limited to wiring sticking edits into both grids through the existing undoable dispatch. No other App changes.
+- AC4 doesn't need a live address-bar update. A fresh link from the existing Share dialog is enough. Leave the hash-clearing on load alone.
+- "Copy page" is dropped: there is no such action. `ADD_PAGE` starts with blank sticking alongside blank steps.
 
 ## Open questions
 
