@@ -1,9 +1,10 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r4)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r5)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
+- **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
 - **r3 → r4 (owner decisions, 2026-12-18):**
   - Every crf-admin step is **rehearsed on a disposable Directus** (crf-admin 0137 precedent) before production.
   - The Staff data-loss fix is a **separate, urgent crf-staff item (drumlet 0019)**, and this plan depends on it.
@@ -45,7 +46,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
      | `sw`, `hu` | numbers |
      | `st` | `"8th"` or `"16th"` |
      | `sp` | positive integer |
-     | `nv`, `sv` | strings |
+     | `nv`, `sv` | one of the app's `NOTE_VALUES` keys: `1/32`, `1/16`, `1/8`, `1/4`, `d1/4`, `1/2` (`sequencerReducer.ts:25`). Any other value would render empty notation, so it is rejected. |
      | `bb` | positive integer |
      | `pm` | object or null |
 
@@ -134,6 +135,17 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Disposable Directus rehearsal (R0, before any production write).**
   - Directus at the production version, on loopback, with PostgreSQL, following crf-admin `docs/evidence/0137/t1-postgres-fixture.md`.
   - It is loaded with a **schema-only** snapshot of production (`schema snapshot`, no customer rows) plus synthetic rows: a test family, members, channel and messages with mixed blocks.
+  - **Permission bootstrap.** Schema snapshots don't carry permission configuration. A read-only export from production (`GET /roles`, `/policies`, `/access`, `/permissions`) covers the BeCreative App and Staff Portal (scoped) policies, the Staff Studio role, and the policies on the `messages` feedback rules. It is imported into the fixture and bound to synthetic local users, one per identity. Before any 0017 stage runs, a **baseline effective-permission check** confirms that each synthetic identity reads and writes exactly as its production counterpart for `messages`, `messages_blocks` and the existing block collections. The export contains no user rows or tokens.
+  - **R0 sequence** (all on the fixture):
+    1. C1a, using the C1 scripts from the C1 PR branch
+    2. C2: the hook installed into the fixture's extensions folder and its probes, then the seed
+    3. C1c
+    4. C1b, using `--staff-preserve-verified` with **fixture** evidence: a local or staging Staff build that contains the 0019 candidate, run against the fixture, passes 0019's A1–A4
+    5. the nested Drumlet readback with each identity
+    6. the B1 candidate as a local preview build pointed at the fixture, with the gate on
+    7. the full I1 check, including AC9 through that Staff build
+
+  Only the production C1b requires **deployed** 0019 evidence (Staff production). After C1b, the nested readback runs again in each environment.
   - C1a, C2 (hook and seed), C1c and C1b all run there first, with the same scripts and identities (the policies are copied from the snapshot).
   - The full I1 check runs there too, against the becreative preview pointed at the fixture, including the Studio paste-only save.
   - Production steps start only after the rehearsal record is committed in crf-admin `docs/evidence/0017/`.
@@ -178,7 +190,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Acceptance:** spec AC4, plus:
   - On Node 20, with no `window` or `document`, `import('@pepperhorn/drumlet-player/codec')` from the **packed tarball** works, and calls to `decodeShare`, `encodeV4`, `validateV4`, `stockRhythmsAsV4` and `stickingLine` give the expected results.
   - `validateV4` accepts the encoder output for all 98 stock rhythms and for the teacher fixture set in Contract 1.
-  - `validateV4` rejects: a malformed step token, the wrong token count, bad `k` symbols or length, empty `pg`, empty `t`, an unloadable voice, and BPM outside 20–300. Each rejection has a path-specific error.
+  - `validateV4` rejects: an `nv` or `sv` outside `NOTE_VALUES`, a malformed step token, the wrong token count, bad `k` symbols or length, empty `pg`, empty `t`, an unloadable voice, and BPM outside 20–300. Each rejection has a path-specific error.
   - `decodeShare` handles a bare code, `#s=`, a full URL, and v1, v2 and v3 codes (upgraded, with voices that pass validation). Garbage returns null.
   - The playable 0154-style fixture (the 0018 fixture with voice keys) validates and plays.
   - Encoding a payload whose keys were reordered gives the same code.
@@ -224,7 +236,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   3. A production dry run, then C1a (owner OK). C1c comes after C2's production hook probes (OK). C1b comes after 0019 is in Staff production (OK).
 
 ### C2 — insert-only seed + share-code hook, deployed (crf-admin)
-- **Depends on:** T1 published, C1a applied to the target
+- **Depends on:** T1 published. C1a applied to the fixture for R0, and to production before the production steps.
 - **Kind:** impl
 - **Risk:** low
 - **Owns (crf-admin):**
@@ -264,7 +276,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Verify:** the seed and extension `npm test`, then the production deploy and readback, the seed `--apply` (owner OK) and a rerun showing 0 writes.
 
 ### B1 — `block_drumlet` in becreative (becreative)
-- **Depends on:** T1 published, C1a applied. I1 (production crf-admin, staff-only test message) is a **pre-merge** gate.
+- **Depends on:** T1 published, and C1 merged (the shape and the query fixture). It is built and tested against the R0 fixture first. I1 in production (synthetic test fixture) is a **pre-merge** gate.
 - **Kind:** ui
 - **Risk:** high (production auto-deploys)
 - **Owns (becreative):**
@@ -314,7 +326,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Gate:** B1 merges only after I1 passes. The production gate is turned on afterwards, with the owner's OK and after C1, C2 and S1 are in production.
 
 ## Merge order
-0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged → **R0 rehearsal** (C1a, C2, C1c, C1b, I1 on disposable Directus) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
+0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged → C2 and B1 candidates built → **R0 rehearsal** (permission bootstrap, then C1a, C2, C1c, C1b with fixture 0019 evidence, nested readback, B1 preview, I1) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
 
 ## Risks
 - becreative master auto-deploys. B1 ships with `DRUMLET_BLOCKS_ENABLED` off. Until it is on, production queries don't change.

@@ -33,9 +33,9 @@ Upcoming dependency: drumlet 0017 adds a `block_drumlet` collection that Staff c
 - **In:**
   - Confirm and size the existing data loss. If messages have lost blocks, list them for the owner; Directus revisions may allow a restore. Don't restore anything without the owner's OK.
   - Change the save so a text-only save doesn't send `blocks`.
-  - When the composer's editable blocks change, the save sends **explicit M2A changes** (`create`/`update`/`delete` on `messages_blocks`) limited to junctions whose collection the editor can author. Junctions of any other collection are never in the delete set. Sort values stay as they are, and editable blocks are placed around the stored order of non-editable ones.
+  - When the composer's editable blocks change, the save sends a **nested change set on `messages.blocks`**, using Directus's detailed M2A form `{ create: [...], update: [...], delete: [junction ids] }` inside the `messages` PATCH. It does **not** write `messages_blocks` directly, because direct junction writes would bypass the feedback-rule hook on `messages` (`crf-admin/extensions/feedback/src/hook.ts:48`). The change set covers only junctions whose collection the editor can author. Junctions of any other collection are never in the delete set. Sort values stay as they are, and editable blocks are placed around the stored order of non-editable ones.
   - Show non-editable blocks in the composer as read-only "kept as is" cards, so staff can see them. Project their ids and collections.
-  - Keep the response mapping in request order for the WWWO toolkit actions.
+  - Keep the response mapping in request order for the WWWO toolkit actions and deferred video uploads (`MessageComposer.tsx:819`). Both map the response back to drafts by index.
   - Add `block_drumlet: 'Groove'` to `src/lib/feedback-rules.ts` labels. It's harmless before the collection exists.
 - **Out:** authoring Score, Tickle Me or Groove blocks in Staff.
 - **Files:** decided by the crf-staff lead. They will include `src/pages/api/messages/update.ts`, `src/pages/messages/[id]/edit.astro`, `src/lib/data/message-fields.ts`, `src/lib/data/messages-page-data.ts`, `src/components/message/MessageComposer.tsx` and the block registry, and their tests.
@@ -46,6 +46,8 @@ Upcoming dependency: drumlet 0017 adds a `block_drumlet` collection that Staff c
 - [ ] A2: A Staff save that edits, adds or removes an editable block changes only the editable junctions. Non-editable junctions keep their ids, items and sort.
 - [ ] A3: **Race.** A junction that Studio attaches after Staff's read and before its write survives the save (a test with a fake Directus that inserts between the read and the write).
 - [ ] A4: A client draft that references a non-editable item not attached to this message is rejected with 409 before any write.
+- [ ] A4b: On a **disposable Directus** with the Staff Portal (scoped) policy imported from production (`crf-admin/policies/crf-staff/create_policies.py:91` grants read, create and update on `messages_blocks`, but no delete), the **scoped Staff identity** can add, update and remove an editable block through the nested change set. If Directus needs a delete grant on `messages_blocks` for nested removal, report it for the crf-admin lead to grant, limited to that path. Don't widen grants yourself.
+- [ ] A4c: A save that the feedback-rule hook refuses leaves every junction unchanged.
 - [ ] A5: `block_wwwo` preserve, the WWWO toolkit actions and their response mapping are unchanged (existing tests plus a new mixed-block case).
 - [ ] A6: The existing data loss is confirmed or ruled out, with evidence, and reported to the owner.
 
@@ -55,7 +57,7 @@ Upcoming dependency: drumlet 0017 adds a `block_drumlet` collection that Staff c
 pnpm exec astro check && VITEST_MAX_WORKERS=2 pnpm test && pnpm build
 ```
 
-Then, on Staff staging against production Directus, using a **synthetic test message that reaches no real family** (a test channel with no members, `is_broadcast_message=false`, not published, so no notifications go out): attach a Score block in Studio, edit the text in Staff, and confirm the junction is unchanged. Archive the test message afterwards.
+Then A4b and A4c on the disposable Directus (crf-admin `docs/evidence/0137/t1-postgres-fixture.md` shows the container setup; drumlet 0017's R0 fixture can be shared once it exists). Then, on Staff staging against production Directus, using a **synthetic test message that reaches no real family** (a test channel with no members, `is_broadcast_message=false`, not published, so no notifications go out): attach a Score block in Studio, edit the text in Staff, and confirm the junction is unchanged. Archive the test message afterwards.
 
 ## Known gotchas / decisions already made
 
