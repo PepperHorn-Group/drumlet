@@ -68,7 +68,7 @@ The canonical stored form is the **decoded Drumlet v4 payload as JSON**: the sam
 
 **Grants:** BeCreative App policy reads `block_drumlet` and published `groove_pattern` with an explicit field list (as 0087 did for `schedule`). Staff can create and edit both. Nobody but admin deletes patterns; they are archived.
 
-**Seed:** an idempotent script converts Drumlet's 98 stock rhythms to v4 JSON, upserts on `stock_id` and links `groove` through a reviewed mapping table (stock id → groove code; unmapped stays null). Dry run by default, `--apply` takes a snapshot first.
+**Seed:** an idempotent, insert-only script converts Drumlet's 98 stock rhythms to v4 JSON and creates only the rows whose `stock_id` is missing (it never updates or un-archives an existing row) and links `groove` through a reviewed mapping table (stock id → groove code; unmapped stays null). Dry run by default, `--apply` takes a snapshot first.
 
 ### drumlet (`@pepperhorn/drumlet-player` 0.2.0)
 
