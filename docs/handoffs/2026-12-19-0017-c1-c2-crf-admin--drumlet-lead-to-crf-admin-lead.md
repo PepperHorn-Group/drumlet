@@ -13,7 +13,7 @@ crf-admin gets a `groove_pattern` library (drumlet v4 JSON, linked to the existi
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md` (approved 2026-12-18): AC1–AC3, AC9, the field list, and the crf-staff preserve section.
-- Plan r6: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r7: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contracts 1, 2, 4 and 5 (grammar, codec API, Directus shape, grant matrix)
   - Verification risks: the R0 rehearsal, the permission bootstrap, the production test fixture, Recovery
   - Tasks **C1** and **C2** (owned files, acceptance, verify), I1, and the merge order
@@ -61,6 +61,18 @@ Plan C1 and C2 acceptance, verbatim. In addition:
 
 When C1a, the hook, C1c, the seed and C1b are each done in production (or blocked), write a return handoff to the drumlet lead in crf-admin (`…--crf-admin-lead-to-drumlet-lead.md`). Give PR URLs, merge SHAs, which production stages are applied, and the evidence paths. B1 starts once **C1 is merged** (it needs the shape and the query fixture), so report the C1 merge as soon as it happens.
 
+## Amendment r1 (2026-12-19, after the cross-vendor handoff review)
+
+These override anything above that they conflict with. Plan r7 carries the same changes.
+
+1. **The canonical query fixture is yours (C1).** Write `scripts/drumlet-blocks/fixture/drumlet-message-query.json` from becreative's current queries in `/home/shaun/becreative/src/lib/directus.ts`. Include **both** variants: the family member messages and the shared message by secret, each with its own filter, field list and limit, plus `DRUMLET_BLOCK_FIELDS` (Contract 4). C1's readback replays it. Return its path and blob SHA with the C1 merge SHA: that is B1's start signal, and B1 copies the file byte-for-byte.
+2. **R0 starts with a permission-parity feasibility check.** The 0137 fixture proved schema behaviour only. Your 0073 handoff records that field-limited permissions need a Directus licence. Do the schema-only import, the separate read-only permission export, the synthetic identities, then the baseline effective-permission check. If the fixture can't reproduce the production grants, **stop and escalate** to the drumlet lead and the owner. Don't treat the fixture's grant results as proof.
+3. **R0 runs in the production order:** C1a → hook + AC3 probes → C1c → seed (plus a 0-write rerun) → C1b (fixture evidence: a Staff build of crf-staff `dev` containing 0074 and 0076, passing 0019 A1–A4 against the fixture) → nested readback → B1 preview → I1. The drumlet lead coordinates R0 and runs I1. You build the fixture and share its loopback URL and synthetic identities (Infisical `dev`, never in git) with the drumlet lead and the becreative and crf-staff leads.
+4. **Production readbacks per stage.** After C1a, read back only what can be read before any attachment (direct pattern reads per identity). The nested junction readback runs after C1b. Every stage starts with the reviewed dry run and a `0600` snapshot.
+5. **Hook rollback order.** If the hook has to be rolled back after C1c, revoke C1c first, then remove the hook.
+6. **C1b also waits on the Staff promotion gates:** the crf-staff A7 staging click-through and the owner's promotion OK, then deployed evidence from Staff production.
+7. **Verify, from a cold checkout** (crf-admin `docs/verification.md`): run `git diff --check` at the root. In `scripts/drumlet-blocks`, run `npm ci && npm test`. In `extensions/drumlet-pattern`, run `npm ci && npm test -- --maxWorkers=2 && npm run typecheck && npm run build`, because `scripts/deploy-extension.sh` needs the built `dist/` and `package.json`. In the runbook, separate the R0 install (copy into the fixture's extensions folder) from the production ship (an explicit `DEPLOY_SIDECAR=root@directus-crfadmin`, then the Directus restart the script prints, with the owner's OK).
+
 ## Open questions
 
-None known. If the plan conflicts with what you find in crf-admin, follow the code, record the deviation, and tell the drumlet lead.
+None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

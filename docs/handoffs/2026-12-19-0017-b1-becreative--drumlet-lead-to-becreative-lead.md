@@ -13,7 +13,7 @@ A message block `block_drumlet` (label "Groove") renders a Drumlet player for it
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md`: AC5–AC8 (and AC6 one-context/preemption), the SSR rule.
-- Plan r6: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r7: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contract 3 (amended `audioHost`) and Contract 4 (Directus shape, `DRUMLET_BLOCK_FIELDS`, generic `blocks.item.pattern.*` paths)
   - Verification risks: Boundary C1 → B1, fallback cases (a)–(c), the R0 rehearsal, the production test fixture
   - Task **B1** (owned files, analytics, acceptance, verify) and **I1** (the pre-merge gate)
@@ -54,6 +54,17 @@ becreative's verify (`pnpm test && pnpm exec astro check && pnpm build`), then `
 
 Write a return handoff to the drumlet lead in becreative (`…--becreative-lead-to-drumlet-lead.md`) when the B1 candidate is ready for I1. Give the PR URL, the head SHA, the preview build, and the evidence. **Don't merge B1 before the drumlet lead reports I1 passed.**
 
+## Amendment r1 (2026-12-19, after the cross-vendor handoff review)
+
+These override anything above that they conflict with. Plan r7 carries the same changes.
+
+1. **The start signal is the C1 code merge plus the canonical query fixture.** C1 owns `crf-admin/scripts/drumlet-blocks/fixture/drumlet-message-query.json` (both query variants). The drumlet lead relays its path, blob SHA and the C1 merge SHA. Copy it byte-for-byte to `src/lib/__fixtures__/drumlet-message-query.json`, and test that your built queries match it.
+2. **Fixture-safe preview.** `directusAdminUrl()` falls back to production (`src/lib/server-env.ts`). For R0, run the preview with `DIRECTUS_ADMIN` set to the fixture's loopback URL and a fixture-only identity, from Infisical `dev` (shared by the crf-admin lead). Never run an R0 preview with the default.
+3. **The gate is read at request time, server-only**, and is off when unset. Test unset, `off` and `on`.
+4. **Test with a real `block_drumlet` junction present.** The existing `blocks.item.*` query can return a Drumlet junction even when the gate is off. With the gate off, the renderer and the family block labels must skip Drumlet blocks, and the page must be byte-identical to `master`. Cover **every caller**, including the shared-message PDF (`src/pages/message/share/[sharedSecret]/pdf.astro` through `getMessageBySecret`). The PDF must keep its legacy output under a field refusal. In the degraded case, show "Groove unavailable" only when the junction is still visible.
+5. **Analytics.** Copy ScoreEmbed's first-play *timing* only. ScoreEmbed collects ancestor context, and the generic sanitizer accepts `message`, `member` and other keys, while the final scrubber can add a family identifier. Enforce the two-ID contract (`pattern_id`, `block_id`) at **final send**. Test both Groove events with valid ancestor and family identifiers plus arbitrary extra fields, and check that only the two IDs leave. Keep the existing event tests passing.
+6. **Merge and gate approvals.** I1 is run by the drumlet lead, and its production fixture writes need the owner's OK. Merging B1 to `master` (which auto-deploys) needs the owner's OK, with the gate off. Turning the gate on in production is a separate owner OK.
+
 ## Open questions
 
-None known. If the Directus shape from C1 differs from Contract 4, follow C1's merged fixture and tell the drumlet lead.
+None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
