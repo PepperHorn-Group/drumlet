@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { validateV4 } from '../codec/validateV4.js';
 import { normalizeSequencerState } from '../state/normalizeSequencerState.js';
 import { deserializeProject, type DottlProject } from '../state/projectSerializer.js';
 import { createInitialState, type SequencerState } from '../state/sequencerReducer.js';
-import { decodePayload } from '../state/shareCodec.js';
+import { decodePayload, hydratePayload, type V4Payload } from '../state/shareCodec.js';
 
-export type GrooveInput = string | DottlProject | { stock: string } | { share: string };
+export type GrooveInput = string | DottlProject | V4Payload | { stock: string } | { share: string };
 
 export class GrooveError extends Error {
   constructor(
@@ -34,6 +35,17 @@ function fromShare(input: string): SequencerState {
   const payload = code ? decodePayload(code) : null;
   if (!payload) throw new GrooveError('invalid', 'Invalid groove share code.');
   return payload.state;
+}
+
+function fromV4(input: V4Payload): SequencerState {
+  const result = validateV4(input);
+  if (!result.ok) {
+    const first = result.errors[0]!;
+    throw new GrooveError('invalid', `Invalid v4 groove at ${first.path}. ${first.message}`);
+  }
+  const decoded = hydratePayload(result.payload);
+  if (!decoded) throw new GrooveError('invalid', 'Invalid v4 groove.');
+  return decoded.state;
 }
 
 function fromProject(project: DottlProject): Partial<SequencerState> {
@@ -75,6 +87,8 @@ export function resolveGroove(input: GrooveInput): SequencerState {
     if ('share' in input) {
       if (typeof input.share !== 'string') throw new GrooveError('invalid', 'Expected a groove share code.');
       state = fromShare(input.share);
+    } else if ('v' in input) {
+      state = fromV4(input);
     } else {
       state = fromProject(input);
     }

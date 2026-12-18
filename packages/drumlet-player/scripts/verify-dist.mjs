@@ -19,6 +19,19 @@ function read(file) {
 const main = read('index.js');
 assert(main.includes(kitBaseUrl), 'Main chunk lacks the versioned kit URL');
 read(resolve(dist, '..', manifest.exports['.'].types));
+read(resolve(dist, '..', manifest.exports['./codec'].types));
+
+const codecChunks = new Set();
+function checkCodec(file) {
+  if (codecChunks.has(file)) return;
+  codecChunks.add(file);
+  const code = read(file);
+  for (const match of code.matchAll(/^(?:import|export)\s+(?:[^\n]*?\s+from\s+)?["']([^"']+)["']/gm)) {
+    assert(match[1].startsWith('./'), `Unexpected dependency in codec chunk ${file}: ${match[1]}`);
+    checkCodec(match[1].slice(2));
+  }
+}
+checkCodec(resolve(dist, '..', manifest.exports['./codec'].import).split('/').at(-1));
 
 const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
 const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));

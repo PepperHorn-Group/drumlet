@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+export type { PlaybackOwner, PlayerAudioHost } from './audioHost.js';
 export { DrumletPlayer } from './DrumletPlayer.js';
 export type { DrumletPlayerHandle, DrumletPlayerProps } from './DrumletPlayer.js';
 export { resolveChrome } from './chrome.js';

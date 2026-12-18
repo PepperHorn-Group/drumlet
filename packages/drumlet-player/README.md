@@ -24,12 +24,13 @@ export function Lesson() {
 
 | Prop | Type | Default | Behavior |
 | --- | --- | --- | --- |
-| `groove` | `GrooveInput` | Required | Stock rhythm ID, share string, parsed `.dottl` project, `{ stock: string }` or `{ share: string }`. A share string is a bare code or a URL with a `#s=…` fragment. |
+| `groove` | `GrooveInput` | Required | Stock rhythm ID, share string, parsed `.dottl` project, v4 payload, `{ stock: string }` or `{ share: string }`. A share string is a bare code or a URL with a `#s=…` fragment. |
 | `chrome` | `'full' \| 'minimal' \| 'none'` (`PlayerChrome`) | `'full'` | Selects the controls and whether playback is enabled. |
 | `view` | `'endless' \| 'paged'` | `'endless'` | Endless shows all pages in one horizontal strip. Paged shows one page at a time. Full chrome can switch views. |
 | `display` | `'grid' \| 'notation'` | `'grid'` | Initial display with full or minimal chrome. With no chrome, the prop controls the display. |
 | `theme` | `'light' \| 'dark'` | `'light'` | Sets `data-theme` on the player root only. |
 | `bpm` | `number` | Groove tempo | A finite override is clamped to 20–300 BPM. Full chrome can adjust the tempo locally. |
+| `audioHost` | `PlayerAudioHost` | Unset | Supplies the host's audio context and playback coordination. |
 | `assetBaseUrl` | `string` | Versioned jsDelivr asset base | Base URL for kit assets. The player appends `/kits/`. |
 | `className` | `string` | Unset | Extra class on the player root. |
 | `onReady` | `() => void` | Unset | The groove has resolved and the player is mounted. Audio is still loaded on demand. |
@@ -50,8 +51,73 @@ methods do nothing before the groove is ready or with `chrome="none"`.
 - `none` shows the groove without transport controls and does not load audio.
   Set `display="notation"` to show notation without playback.
 
-Players share one `AudioContext` per page. Starting a second player stops the
-first.
+## Host audio
+
+Drumlet players share one context and stop the previous player when playback
+starts. Pass `audioHost` to share those duties with another player on the page.
+
+```tsx
+import type { PlaybackOwner, PlayerAudioHost } from '@pepperhorn/drumlet-player'
+
+let context: AudioContext | undefined
+let owner: PlaybackOwner | undefined
+
+export const audioHost: PlayerAudioHost = {
+  get context() {
+    return context ??= new AudioContext()
+  },
+  claim(next) {
+    const previous = owner
+    owner = next
+    if (previous !== next) previous?.stop()
+  },
+  release(released) {
+    if (owner === released) owner = undefined
+  },
+}
+```
+
+Pass the same adapter to each player as `audioHost={audioHost}`. Drumlet reads
+the context when playback needs it and resumes it from the play gesture. It
+claims playback before loading samples and releases its claim when playback
+stops or the player unmounts. The host can call the current owner's `stop()`
+during loading or playback. The host manages when to suspend or close the
+context.
+
+## v4 payloads and the codec
+
+Use `<DrumletPlayer groove={payload} />` when you already have a v4 payload.
+The `@pepperhorn/drumlet-player/codec` ESM entry runs on Node 20+ and in the
+browser. It exports the `V4Payload` type and these functions.
+
+| Function | Result |
+| --- | --- |
+| `validateV4(value)` | `{ ok: true, payload }` or `{ ok: false, errors }` with a `path` and `message` for each error. |
+| `decodeShare(codeOrUrl)` | A validated v4 payload or `null`. Accepts a bare code, `#s=…` or a share URL. Upgrades v1–v3 and validates raw v4 data before canonicalizing it. |
+| `encodeV4(payload)` | A canonical base64url code. Validate untrusted JSON with `validateV4` first. |
+| `stickingLine(payload)` | The first track with sticking, joined across pages with spaces and dash placeholders for pages without that track's sticking, or `null`. |
+| `stockRhythmsAsV4()` | 98 entries with `id`, `name`, `genre`, `level`, `timeSignature`, `bpm`, `description`, `tip` and `payload`. |
+
+The canonical payload keys are `v`, `b`, `sw`, `st`, `hu`, `sp`, `nv`,
+`bb`, `sv`, `pm`, `t` and `pg`. The version is `4`. Tempo is 20–300 BPM.
+Swing and humanize are numbers, and swing target is `8th` or `16th`. The step
+count and beats per bar are positive integers. The two note values are
+`1/32`, `1/16`, `1/8`, `1/4`, `d1/4` or `1/2`. Plugin metadata
+(`pm`) is an object or `null`.
+
+- Each track in `t` has a name (`n`) and optional velocity mode, volume and
+  reverb (`vm`, `vo`, `rv`). Voice fields are `st: "dm"` with machine
+  and group (`i`, `g`), `st: "sf"` with a General MIDI name (`sf`), or
+  `st: "k"` with the kit ID and sample key (`ki`, `ks`). Omit `st` to
+  use the default TR-808 kick. Tracks with hits need a playable voice.
+- Each page in `pg` has a step array (`s`) and can include a name (`n`),
+  `[step, label]` headings (`h`) and a sticking array (`k`). The arrays
+  `s` and `k` follow the track order in `t`. Each step row is numeric
+  `0` for a silent track or exactly `sp` tokens. A velocity digit and a
+  split group such as `(3,0,3)` each count as one token. Each sticking row
+  is numeric `0` or exactly `sp` symbols from `RLB-`. Sticking can mark
+  rests.
+- The grid can contain up to 1,000,000 cells across all tracks and pages.
 
 ## Themes and host styles
 

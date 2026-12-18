@@ -39,8 +39,11 @@ export interface AudioEngineApi {
 
 type StoppableAudioEngine = AudioEngineApi & Required<Pick<AudioEngineApi, 'stopAudio'>>;
 
+type HostContext = Pick<import('../player/audioHost.js').PlayerAudioHost, 'context'>;
+
 interface EngineGraph {
   id: string;
+  hostOwned: boolean;
   ctx: AudioContext;
   master: GainNode;
   reverb?: { input: AudioNode; connect(output: AudioNode): void; ready(): Promise<unknown> };
@@ -49,27 +52,33 @@ interface EngineGraph {
 
 let nextEngineId = 0;
 
-export function useAudioEngine(): StoppableAudioEngine {
+export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
   const graphRef = useRef<EngineGraph | null>(null);
   const instrumentsRef = useRef<Map<string, InstrumentEntry>>(new Map());
 
   const getGraph = useCallback((): EngineGraph => {
     if (!graphRef.current) {
-      const ctx = acquireAudioContext();
+      const ctx = audioHost ? audioHost.context : acquireAudioContext();
       const master = ctx.createGain();
       master.connect(ctx.destination);
-      graphRef.current = { id: `drumlet-engine-${++nextEngineId}`, ctx, master, loading: new Set() };
+      graphRef.current = {
+        id: `drumlet-engine-${++nextEngineId}`, hostOwned: !!audioHost, ctx, master, loading: new Set(),
+      };
     }
     return graphRef.current;
-  }, []);
+  }, [audioHost]);
 
   const getContext = useCallback(() => getGraph().ctx, [getGraph]);
 
   const ensureRunning = useCallback(async (): Promise<AudioContext> => {
-    const { ctx, master, id } = getGraph();
+    const { ctx, master, id, hostOwned } = getGraph();
     master.gain.value = 1;
-    setAudioActive(id, true);
-    await waitForAudioContext();
+    if (hostOwned) {
+      if (ctx.state !== 'running') await ctx.resume();
+    } else {
+      setAudioActive(id, true);
+      await waitForAudioContext();
+    }
     return ctx;
   }, [getGraph]);
 
@@ -79,7 +88,7 @@ export function useAudioEngine(): StoppableAudioEngine {
     graph.master.gain.value = 0;
     // Explicit time also handles kit voices without a release envelope.
     for (const { instrument } of instrumentsRef.current.values()) instrument.stop({ time: 0 });
-    setAudioActive(graph.id, false);
+    if (!graph.hostOwned) setAudioActive(graph.id, false);
   }, []);
 
   useLayoutEffect(() => {
@@ -95,10 +104,12 @@ export function useAudioEngine(): StoppableAudioEngine {
       }
       instruments.clear();
       graph.reverb?.input.disconnect();
-      setAudioActive(graph.id, false);
-      releaseAudioContext();
+      if (!graph.hostOwned) {
+        setAudioActive(graph.id, false);
+        releaseAudioContext();
+      }
     };
-  }, []);
+  }, [audioHost]);
 
   const trackSoundKey = useCallback((track: AudioTrack): string => {
     if (track.sourceType === 'drumMachine') return `dm:${track.instrument}:${track.group}`;
