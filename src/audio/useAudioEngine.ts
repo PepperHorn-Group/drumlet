@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useRef, useCallback, useLayoutEffect, useMemo, type MutableRefObject } from 'react';
-import { DrumMachine, Soundfont, Sampler, Reverb } from 'smplr';
 import { resolveGroup } from './drumGroups.js';
 import { getMidiVelocity } from './velocityConfig.js';
 import { loadKitManifest, loadKitSample, resolveKitSampleKey } from './customKits.js';
@@ -134,6 +133,8 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
 
     let instrument: AudioInstrument;
     try {
+      const { DrumMachine, Soundfont, Sampler, Reverb } = await import('smplr');
+      if (graphRef.current !== graph) return null;
       if (existing?.instrument) {
         try { existing.instrument.disconnect(); } catch { /* ok */ }
         instrumentsRef.current.delete(track.id);
@@ -297,6 +298,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
         console.log('[audio-test] After 100ms wait, currentTime:', ctx.currentTime);
       }
 
+      const { DrumMachine } = await import('smplr');
       if (graphRef.current !== graph) return;
       console.log('[audio-test] Creating DrumMachine TR-808...');
       const dm = new DrumMachine(ctx, { instrument: 'TR-808', destination: master });

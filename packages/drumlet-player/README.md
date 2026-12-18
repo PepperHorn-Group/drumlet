@@ -149,7 +149,8 @@ where notation assets load from.
 ## SSR and Astro
 
 The ESM entry is safe to import in Node. The server renders a loading state.
-Groove resolution and playback run on the client.
+Groove resolution and playback run on the client. The player loads smplr
+when it prepares instruments and Verovio when it renders notation.
 
 With Astro's React integration, use `client:only="react"` to skip server
 rendering, or `client:visible` to hydrate the loading state when the player

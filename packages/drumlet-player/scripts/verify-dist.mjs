@@ -21,32 +21,30 @@ assert(main.includes(kitBaseUrl), 'Main chunk lacks the versioned kit URL');
 read(resolve(dist, '..', manifest.exports['.'].types));
 read(resolve(dist, '..', manifest.exports['./codec'].types));
 
-const codecChunks = new Set();
-function checkCodec(file) {
-  if (codecChunks.has(file)) return;
-  codecChunks.add(file);
-  const code = read(file);
-  for (const match of code.matchAll(/^(?:import|export)\s+(?:[^\n]*?\s+from\s+)?["']([^"']+)["']/gm)) {
-    assert(match[1].startsWith('./'), `Unexpected dependency in codec chunk ${file}: ${match[1]}`);
-    checkCodec(match[1].slice(2));
+function walkStaticImports(entry, check) {
+  const seen = new Set();
+  function visit(file) {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const match of read(file).matchAll(/^(?:import|export)\s+(?:[^\n]*?\s+from\s+)?["']([^"']+)["']/gm)) {
+      const dependency = match[1];
+      check(dependency, file);
+      if (dependency.startsWith('./')) visit(dependency.slice(2));
+    }
   }
+  visit(entry);
 }
-checkCodec(basename(manifest.exports['./codec'].import));
+
+walkStaticImports(basename(manifest.exports['./codec'].import), (dependency, file) => {
+  assert(dependency.startsWith('./'), `Unexpected dependency in codec chunk ${file}: ${dependency}`);
+});
 
 const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
 const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));
 assert.equal(notation.length, 1, 'Expected one notation chunk importing Verovio');
-const eager = new Set();
-function checkEager(file) {
-  if (eager.has(file)) return;
-  eager.add(file);
-  const code = read(file);
-  assert(!/verovio/i.test(code), `Verovio in eager chunk: ${file}`);
-  for (const match of code.matchAll(/^(?:import|export)\s+(?:[^\n]*?\s+from\s+)?["']\.\/([^"']+)["']/gm)) {
-    checkEager(match[1]);
-  }
-}
-checkEager('index.js');
+walkStaticImports('index.js', (dependency, file) => {
+  assert(!/verovio|^smplr(?:\/|$)/i.test(dependency), `Audio or notation library imported by ${file}`);
+});
 assert(chunks.some(name => read(name).includes(`import("./${notation[0]}")`)), 'Notation chunk must be a dynamic import');
 assert(readdirSync(dist).some(name => /^Petaluma.*\.zip$/.test(name) && statSync(resolve(dist, name)).size > 0));
 read('licenses/Petaluma-OFL.txt');
@@ -101,4 +99,4 @@ for (const name of [...expected, 'kit.json']) {
   assert(bytes.length && bytes.equals(readFileSync(resolve(sourceKit, name))), `Kit file does not match source: ${name}`);
 }
 
-console.log('dist OK: scoped CSS, lazy notation, declarations and 28 matching acoustic1 samples.');
+console.log('dist OK: scoped CSS, lazy audio and notation, declarations and 28 matching acoustic1 samples.');
