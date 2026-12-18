@@ -24,6 +24,7 @@ import { isEmbedMode, loadSharedPayload } from './state/shareCodec.js';
 import { useTheme } from './state/useTheme.js';
 import { TIME_SIGNATURES, getStepConfigs, createNewPatternState } from './state/sequencerReducer.js';
 import type { SequencerState, Track, VelMode, NoteValueKey, SplitCount, Step, CellRef } from './state/sequencerReducer.js';
+import type { Sticking } from './state/typesSticking.js';
 import { normalizeSequencerState } from './state/normalizeSequencerState.js';
 import { useUserLibrary } from './state/userLibrary.js';
 import { useLibraryActions } from './state/useLibraryActions.js';
@@ -195,6 +196,10 @@ function Drumlet() {
       return;
     }
     dispatch({ type: 'TOGGLE_CELL', trackIndex, stepIndex });
+  }, [dispatch]);
+
+  const handleSetSticking = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, sticking: Sticking) => {
+    dispatch({ type: 'SET_STICKING', pageIndex, trackIndex, stepIndex, sticking });
   }, [dispatch]);
 
   const library = useLibraryActions({ state, dispatch, stop, userLibrary });
@@ -1347,6 +1352,7 @@ function Drumlet() {
             isPlaying={isPlaying}
             editable={!playMode}
             onToggleStep={handleEndlessToggleStep}
+            onSetSticking={playMode ? undefined : handleSetSticking}
             onSeek={seek}
           />
         </div>
@@ -1371,6 +1377,7 @@ function Drumlet() {
             onMoveSectionHeading={(id, step) => dispatch({ type: 'MOVE_SECTION_HEADING', id, step })}
             onRemoveSectionHeading={(id) => dispatch({ type: 'REMOVE_SECTION_HEADING', id })}
             onToggleCell={playMode ? () => {} : handleToggleCell}
+            onSetSticking={playMode ? undefined : handleSetSticking}
             onToggleSubStep={playMode ? () => {} : handleToggleSubStep}
             onClearSubStep={playMode ? () => {} : handleClearSubStep}
             onChangeProp={playMode ? () => {} : handleChangeProp}

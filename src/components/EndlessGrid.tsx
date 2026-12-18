@@ -2,6 +2,7 @@
 import { memo, useCallback, useLayoutEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { fromGlobalStep, toGlobalStep } from '../audio/playPosition.js';
 import { NOTE_VALUES, type NoteValueKey, type Page, type Step, type Track } from '../state/sequencerReducer.js';
+import { stickingFromKey, type Sticking } from '../state/typesSticking.js';
 import { effectiveStep, isSplit, masterVelocity } from '../util/stepHelpers.js';
 import Cell from './Cell.js';
 import { useMeasuredAutoFollow } from './useAutoFollow.js';
@@ -19,13 +20,15 @@ interface EndlessGridProps {
   isPlaying: boolean;
   editable: boolean;
   onToggleStep?(page: number, track: number, step: number): void;
+  onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
 }
 
 const EndlessStep = memo(function EndlessStep({
-  data, name, color, velMode, globalStep, bar, beat, isPlayhead, isBeatStart, isBarStart,
+  data, sticking, name, color, velMode, globalStep, bar, beat, isPlayhead, isBeatStart, isBarStart,
 }: Pick<Track, 'name' | 'color' | 'velMode'> & {
   data: Step | undefined;
+  sticking: string | undefined;
   globalStep: number;
   bar: number;
   beat: number;
@@ -42,6 +45,7 @@ const EndlessStep = memo(function EndlessStep({
         beat={beat}
         stepNumber={globalStep + 1}
         velocity={masterVelocity(effective)}
+        sticking={sticking}
         velMode={velMode || 3}
         color={color}
         isPlayhead={isPlayhead}
@@ -70,6 +74,7 @@ const EndlessTrackPage = memo(function EndlessTrackPage({
         <EndlessStep
           key={step}
           data={track.steps[step]}
+          sticking={track.sticking?.[step]}
           name={track.name}
           color={track.color}
           velMode={track.velMode}
@@ -134,6 +139,7 @@ export default function EndlessGrid({
   isPlaying,
   editable,
   onToggleStep,
+  onSetSticking,
   onSeek,
 }: EndlessGridProps) {
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
@@ -175,6 +181,22 @@ export default function EndlessGrid({
     onToggleStep?.(page, Number(row.dataset.trackIndex), step);
   }, [editable, isTap, onSeek, onToggleStep, resume, stepsPerPage]);
 
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const symbol = stickingFromKey(event.key);
+    if (!symbol || !editable || !onSetSticking || event.altKey || event.ctrlKey || event.metaKey) {
+      movePadFocus(event);
+      return;
+    }
+    const pad = getPad(event.target);
+    const row = getRow(pad);
+    const globalStep = pad?.closest<HTMLElement>('.endless-step')?.dataset.globalStep;
+    if (!row || globalStep === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { page, step } = fromGlobalStep(Number(globalStep), stepsPerPage);
+    onSetSticking(page, Number(row.dataset.trackIndex), step, symbol);
+  }
+
   const tracks = pages[0]?.tracks ?? [];
   if (!tracks.length) return null;
   const beat = NOTE_VALUES.find(value => value.key === noteValue) ?? NOTE_VALUES[3];
@@ -189,7 +211,7 @@ export default function EndlessGrid({
       className="endless-grid grid-scroll @container w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm"
       style={{ scrollPaddingLeft: 'min(7rem,25%)' }}
       onClick={handleClick}
-      onKeyDown={movePadFocus}
+      onKeyDown={handleKeyDown}
       onFocus={event => {
         const pad = getPad(event.target);
         const row = getRow(pad);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { memo, useRef, useState, useEffect, type CSSProperties } from 'react';
+import { memo, useRef, useState, useEffect, type CSSProperties, type KeyboardEvent } from 'react';
 import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js';
 import type { VelMode } from '../state/sequencerReducer.js';
+import { stickingFromKey, type Sticking } from '../state/typesSticking.js';
 
 const BAR_LINE_STYLE: CSSProperties = {
   borderLeftWidth: 2,
@@ -13,6 +14,8 @@ const VELOCITY_NAMES: Record<string, string> = {
   '': 'empty', '●': 'on', S: 'soft', M: 'medium', H: 'hard',
   pp: 'very soft', p: 'soft', mp: 'moderately soft', mf: 'moderately loud', f: 'loud', ff: 'very loud',
 };
+
+const HAND_NAMES: Record<string, string> = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
 /** Inline vars that drive the `.pad-on` LED lighting (see styles/hardware.css). */
 function padVars(color: string, level: number): CSSProperties {
@@ -29,6 +32,8 @@ interface CellProps {
   beat: number;
   stepNumber: number;
   velocity: number;
+  sticking?: string;
+  onSetSticking?: (sticking: Sticking) => void;
   velMode: VelMode;
   color: string;
   isPlayhead: boolean;
@@ -56,6 +61,8 @@ function Cell({
   beat,
   stepNumber,
   velocity,
+  sticking,
+  onSetSticking,
   velMode,
   color,
   isPlayhead,
@@ -71,9 +78,11 @@ function Cell({
   onClearSubStep,
 }: CellProps) {
   const position = `${trackName}, bar ${bar} beat ${beat}, step ${stepNumber}`;
+  const handName = sticking === undefined ? undefined : HAND_NAMES[sticking];
+  const handSuffix = handName ? `, ${handName}` : '';
   const activeSubSteps = splitData?.reduce((count, subVel) => count + (subVel > 0 ? 1 : 0), 0) ?? 0;
   const splitName = splitData
-    ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}`
+    ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`
     : undefined;
   const label = getVelocityLabel(velocity, velMode);
   const opacity = getVelocityOpacity(velocity, velMode);
@@ -92,6 +101,21 @@ function Cell({
     return () => clearTimeout(timer);
   }, [velocity, velMode, label]);
 
+  function handleStickingKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!onSetSticking || event.altKey || event.ctrlKey || event.metaKey) return;
+    const symbol = stickingFromKey(event.key);
+    if (!symbol) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onSetSticking(symbol);
+  }
+
+  const splitHand = splitData && handName && (
+    <span aria-hidden="true" className="step-cell-sticking pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold leading-none md:text-xs">
+      <span className="split-sticking-letter rounded-sm bg-white/80 text-slate-900">{sticking}</span>
+    </span>
+  );
+
   // Split cell — collapsed view: show color-coded segments
   if (splitData && !isExpanded) {
     return (
@@ -103,6 +127,7 @@ function Cell({
             ${isPlayhead ? 'playhead-active' : ''}
           `}
           onClick={() => { onClick?.(); onExpandToggle?.(); }}
+          onKeyDown={onSetSticking && handleStickingKey}
           onContextMenu={(e) => {
             e.preventDefault();
             onRightClick?.();
@@ -122,6 +147,7 @@ function Cell({
               />
             );
           })}
+          {splitHand}
         </button>
       </div>
     );
@@ -137,6 +163,7 @@ function Cell({
             ${isPlayhead ? 'playhead-active' : ''}
           `}
           onClick={onExpandToggle}
+          onKeyDown={onSetSticking && handleStickingKey}
           aria-label={splitName}
           aria-expanded={true}
           title="Click to collapse"
@@ -151,6 +178,7 @@ function Cell({
               />
             );
           })}
+          {splitHand}
         </button>
         <div className="split-subcells flex flex-col gap-0.5 mt-0.5">
           {splitData.map((subVel, i) => {
@@ -185,7 +213,23 @@ function Cell({
     );
   }
 
-  // Normal cell (non-split)
+  const velocityLabel = spin ? (
+    <span className="step-cell-spin absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+      <span
+        className="step-cell-label absolute cell-spin-out"
+        style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
+      >
+        {spin.from || '\u00A0'}
+      </span>
+      <span
+        className="step-cell-label absolute cell-spin-in"
+        style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
+      >
+        {spin.to || '\u00A0'}
+      </span>
+    </span>
+  ) : velocity > 0 ? <span className="step-cell-label">{label}</span> : null;
+
   return (
     <button
       className={`step-cell pad relative w-[var(--cell-w,2.25rem)] h-[var(--cell-w,2.25rem)] md:w-10 md:h-10 lg:w-11 lg:h-11 cursor-pointer
@@ -200,35 +244,24 @@ function Cell({
         ...(isBarStart ? BAR_LINE_STYLE : {}),
       }}
       onClick={onClick}
-      aria-label={`${position}, ${VELOCITY_NAMES[label]}`}
+      onKeyDown={onSetSticking && handleStickingKey}
+      aria-label={`${position}, ${VELOCITY_NAMES[label]}${handSuffix}`}
       aria-pressed={velocity > 0}
       onContextMenu={(e) => {
         e.preventDefault();
         onRightClick?.();
       }}
     >
-      {spin ? (
-        <span className="step-cell-spin absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span
-            className="step-cell-label absolute cell-spin-out"
-            style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
-          >
-            {spin.from || '\u00A0'}
-          </span>
-          <span
-            className="step-cell-label absolute cell-spin-in"
-            style={{
-              animationDirection: spin.direction === 'up' ? 'normal' : 'reverse',
-            }}
-          >
-            {spin.to || '\u00A0'}
-          </span>
+      {handName ? (
+        <span aria-hidden="true" className="step-cell-legends flex w-full flex-col items-center leading-none">
+          <span className={`step-cell-sticking ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}>{sticking}</span>
+          {velocityLabel && (
+            <span className="step-cell-velocity relative flex h-[1em] w-full items-center justify-center [&_.step-cell-label]:top-0!">
+              {velocityLabel}
+            </span>
+          )}
         </span>
-      ) : velocity > 0 ? (
-        <span className="step-cell-label">
-          {label}
-        </span>
-      ) : null}
+      ) : velocityLabel}
     </button>
   );
 }

@@ -5,6 +5,7 @@ import TrackRow from './TrackRow.js';
 import SectionHeadingEditor from './SectionHeadingEditor.js';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
 import type { Track, SectionHeading, CellRef, NoteValueKey, VelMode } from '../state/sequencerReducer.js';
+import type { Sticking } from '../state/typesSticking.js';
 
 const lgQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
 function subscribeToLg(cb: () => void) { lgQuery?.addEventListener('change', cb); return () => lgQuery?.removeEventListener('change', cb); }
@@ -85,6 +86,7 @@ interface GridProps {
   onMoveSectionHeading: (id: string, step: number) => void;
   onRemoveSectionHeading: (id: string) => void;
   onToggleCell: (trackIndex: number, stepIndex: number, isRightClick?: boolean) => void;
+  onSetSticking?: (pageIndex: number, trackIndex: number, stepIndex: number, sticking: Sticking) => void;
   onToggleSubStep: (trackIndex: number, stepIndex: number, subIndex: number) => void;
   onClearSubStep: (trackIndex: number, stepIndex: number, subIndex: number) => void;
   onChangeProp: (trackIndex: number, prop: keyof Track, value: unknown) => void;
@@ -120,6 +122,7 @@ function Grid({
   onMoveSectionHeading,
   onRemoveSectionHeading,
   onToggleCell,
+  onSetSticking,
   onToggleSubStep,
   onClearSubStep,
   onChangeProp,
@@ -582,6 +585,7 @@ function Grid({
                   expandedSplitCell={expandedSplitCell}
                   onExpandSplitCell={handleExpandSplitCell}
                   onToggleCell={onToggleCell}
+                  onSetSticking={!deleteMode && onSetSticking ? (track, step, symbol) => onSetSticking(pageIndex, track, step, symbol) : undefined}
                   onToggleSubStep={onToggleSubStep}
                   onClearSubStep={onClearSubStep}
                   onChangeProp={onChangeProp}

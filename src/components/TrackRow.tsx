@@ -6,6 +6,7 @@ import TrackControls, { TrackMobilePanel } from './TrackControls.js';
 import { shortTrackLabel } from '../util/trackLabel.js';
 import { isSplit, masterVelocity, effectiveStep } from '../util/stepHelpers.js';
 import type { Track, CellRef, VelMode } from '../state/sequencerReducer.js';
+import type { Sticking } from '../state/typesSticking.js';
 
 interface ExpandedSplitCell {
   trackIndex: number;
@@ -28,6 +29,7 @@ interface TrackRowProps {
   expandedSplitCell: ExpandedSplitCell | null;
   onExpandSplitCell: (trackIndex: number, stepIndex: number) => void;
   onToggleCell: (trackIndex: number, stepIndex: number, isRightClick?: boolean) => void;
+  onSetSticking?: (trackIndex: number, stepIndex: number, sticking: Sticking) => void;
   onToggleSubStep: (trackIndex: number, stepIndex: number, subIndex: number) => void;
   onClearSubStep: (trackIndex: number, stepIndex: number, subIndex: number) => void;
   onChangeProp: (trackIndex: number, prop: keyof Track, value: unknown) => void;
@@ -60,6 +62,7 @@ function TrackRow({
   expandedSplitCell,
   onExpandSplitCell,
   onToggleCell,
+  onSetSticking,
   onToggleSubStep,
   onClearSubStep,
   onChangeProp,
@@ -166,6 +169,8 @@ function TrackRow({
               beat={Math.floor((globalStepIdx % stepsPerBar) / musicalStepsPerBeat) + 1}
               stepNumber={globalStepIdx + 1}
               velocity={vel}
+              sticking={track.sticking?.[globalStepIdx]}
+              onSetSticking={onSetSticking && (symbol => onSetSticking(trackIndex, globalStepIdx, symbol))}
               velMode={track.velMode || 3}
               color={track.color}
               isPlayhead={currentStep === globalStepIdx}

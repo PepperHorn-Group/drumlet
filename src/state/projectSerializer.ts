@@ -2,6 +2,7 @@
 import { v4 as uuid } from 'uuid';
 import { effectiveStep } from '../util/stepHelpers.js';
 import type { SequencerState, Step, Track, NoteValueKey } from './sequencerReducer.js';
+import { isStickingPattern, resizeSticking } from './typesSticking.js';
 
 const effectiveStepFn = effectiveStep as (s: Step) => number | number[];
 
@@ -65,7 +66,7 @@ export interface DottlProject {
       swingTarget: string;
       chainMode: boolean;
       rawPageSteps: Record<string, Record<string, Step[]>>;
-      pages: { id: string; name: string }[];
+      pages: { id: string; name: string; trackSources?: TrackSource[]; sticking?: Record<string, string> }[];
       trackSources: TrackSource[];
       credit?: string;
       creditUrl?: string;
@@ -83,6 +84,11 @@ interface TrackSource {
   color: string;
   mute: boolean;
   solo: boolean;
+}
+
+function serializeTrackSource(track: Track): TrackSource {
+  const { id, sourceType, instrument, group, soundfontName, customSampleName, color, mute, solo } = track;
+  return { id, sourceType, instrument, group, soundfontName, customSampleName, color, mute, solo };
 }
 
 export function serializeProject(state: SequencerState, preset?: DottlPresetMeta): DottlProject {
@@ -161,6 +167,7 @@ export function serializeProject(state: SequencerState, preset?: DottlPresetMeta
   }));
 
   const presetName = preset?.name?.trim();
+  const trackSources = state.pages[0]?.tracks.map(serializeTrackSource) ?? [];
   return {
     version: 5,
     projectName: presetName || 'Drumlet Project',
@@ -187,21 +194,22 @@ export function serializeProject(state: SequencerState, preset?: DottlPresetMeta
             Object.fromEntries(p.tracks.map((t) => [t.id, t.steps])),
           ])
         ),
-        pages: state.pages.map((p) => ({
-          id: p.id,
-          name: p.name,
-        })),
-        trackSources: state.pages[0]?.tracks.map((t): TrackSource => ({
-          id: t.id,
-          sourceType: t.sourceType,
-          instrument: t.instrument,
-          group: t.group,
-          soundfontName: t.soundfontName,
-          customSampleName: t.customSampleName,
-          color: t.color,
-          mute: t.mute,
-          solo: t.solo,
-        })) ?? [],
+        pages: state.pages.map((page) => {
+          const hasOwnTracks = page.tracks.length !== trackSources.length ||
+            page.tracks.some((track, index) => track.id !== trackSources[index]?.id);
+          const sticking: [string, string][] = [];
+          for (const track of page.tracks) {
+            const pattern = resizeSticking(track.sticking, state.stepsPerPage);
+            if (pattern) sticking.push([track.id, pattern]);
+          }
+          return {
+            id: page.id,
+            name: page.name,
+            ...(hasOwnTracks ? { trackSources: page.tracks.map(serializeTrackSource) } : {}),
+            ...(sticking.length ? { sticking: Object.fromEntries(sticking) } : {}),
+          };
+        }),
+        trackSources,
         ...(preset?.credit ? { credit: preset.credit } : {}),
         ...(preset?.creditUrl ? { creditUrl: preset.creditUrl } : {}),
       },
@@ -226,7 +234,7 @@ export function deserializeProject(json: DottlProject): Partial<SequencerState> 
     const stepsPerPage = ext.stepsPerPage || 16;
     const pages = ext.pages.map((pageRef, pageIdx) => {
       const pageOffset = pageIdx * stepsPerPage;
-      const tracks = ext.trackSources.map((src): Partial<Track> & { id: string; name: string; steps: Step[] } => {
+      const tracks = (pageRef.trackSources ?? ext.trackSources).map((src): Partial<Track> & { id: string; name: string; steps: Step[] } => {
         const layer = json.layers.find((l) => l.id === src.id);
         const rawSteps = ext.rawPageSteps?.[pageRef.id]?.[src.id];
         let steps: Step[];
@@ -253,6 +261,8 @@ export function deserializeProject(json: DottlProject): Partial<SequencerState> 
           }
         }
 
+        const pattern = pageRef.sticking?.[src.id];
+        const sticking = isStickingPattern(pattern, stepsPerPage) ? resizeSticking(pattern, stepsPerPage) : undefined;
         return {
           id: src.id,
           name: layer?.name || src.group || 'Track',
@@ -267,6 +277,7 @@ export function deserializeProject(json: DottlProject): Partial<SequencerState> 
           mute: src.mute || false,
           solo: src.solo || false,
           steps,
+          ...(sticking ? { sticking } : {}),
         };
       });
 
