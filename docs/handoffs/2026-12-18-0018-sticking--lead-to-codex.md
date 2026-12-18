@@ -86,5 +86,7 @@ None blocking. If the pad is too small for a letter plus the velocity label on m
 ---
 ## Receiver ack
 
+I’ll carry sticking with each page’s steps through v4 shares and `.dottl` files, and show it in the paged grid, endless grid, and player. I’ll verify keyboard edits and undo in the app, read-only pads in the player, and byte-for-byte share code compatibility for all 98 stock rhythms against `d88af59`. I’ll work within the listed files on `orch/0018-sticking` and return a draft PR with the evidence. No open questions.
+
 ---
 ## Return (implementer → lead; fill in when done, or in a separate …-to-lead.md)
