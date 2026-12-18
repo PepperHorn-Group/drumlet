@@ -13,6 +13,7 @@
  */
 
 import type { SequencerState, Step, NoteValueKey, Page, Track } from './sequencerReducer.js';
+import { isStickingPattern, resizeSticking } from './typesSticking.js';
 
 interface EncodedTrackMeta {
   n: string;
@@ -33,6 +34,7 @@ interface EncodedPage {
   n?: string;
   h?: [step: number, label: string][];
   s: (string | 0)[];
+  k?: (string | 0)[];
 }
 
 interface PayloadFields {
@@ -84,6 +86,7 @@ export function encodeState(state: SequencerState, pluginMeta: Record<string, un
       return index;
     });
     const steps = new Array<string | 0>(tracks.length).fill(0);
+    const sticking: NonNullable<EncodedPage['k']> = [];
 
     page.tracks.forEach((track, position) => {
       let index = knownIndices[position];
@@ -101,6 +104,8 @@ export function encodeState(state: SequencerState, pluginMeta: Record<string, un
       }
       const pattern = encodeSteps(track.steps, state.stepsPerPage);
       steps[index] = /^0*$/.test(pattern) ? 0 : pattern;
+      const hands = resizeSticking(track.sticking, state.stepsPerPage);
+      if (hands) sticking[index] = hands;
     });
 
     return {
@@ -109,11 +114,16 @@ export function encodeState(state: SequencerState, pluginMeta: Record<string, un
         ? page.sectionHeadings.map(({ step, label }) => [step, label])
         : undefined,
       s: steps,
+      k: sticking.length ? sticking : undefined,
     };
   });
 
   for (const page of pages) {
     while (page.s.length < tracks.length) page.s.push(0);
+    if (page.k) {
+      const sticking = page.k;
+      page.k = tracks.map((_, index) => sticking[index] ?? 0);
+    }
   }
 
   const payload: EncodedPayload = {
@@ -202,16 +212,22 @@ export function decodePayload(encoded: string): DecodedPayload | null {
       if (!Number.isSafeInteger(stepsPerPage) || stepsPerPage < 1 ||
         gridCells > MAX_V4_GRID_CELLS) return null;
       const ids = p.t.map(() => crypto.randomUUID());
-      pages = p.pg.map((page, i) => ({
-        id: crypto.randomUUID(),
-        name: page.n ?? defaultPageName(i),
-        tracks: p.t.map((track, index) => {
-          const pattern = page.s[index]!;
-          const steps = pattern === 0 ? new Array<Step>(stepsPerPage).fill(0) : decodeStepsString(pattern);
-          return decodeTrack(track, index, ids[index]!, steps);
-        }),
-        sectionHeadings: page.h?.map(([step, label]) => ({ id: crypto.randomUUID(), step, label })) ?? [],
-      }));
+      pages = p.pg.map((page, i) => {
+        const sticking = validPageSticking(page.k, ids.length, stepsPerPage);
+        return {
+          id: crypto.randomUUID(),
+          name: page.n ?? defaultPageName(i),
+          tracks: p.t.map((track, index) => {
+            const pattern = page.s[index]!;
+            const steps = pattern === 0 ? new Array<Step>(stepsPerPage).fill(0) : decodeStepsString(pattern);
+            const decoded = decodeTrack(track, index, ids[index]!, steps);
+            const hands = sticking?.[index];
+            if (hands && /[RLB]/.test(hands)) decoded.sticking = hands;
+            return decoded;
+          }),
+          sectionHeadings: page.h?.map(([step, label]) => ({ id: crypto.randomUUID(), step, label })) ?? [],
+        };
+      });
     } else {
       pages = [{
         id: crypto.randomUUID(),
@@ -247,6 +263,12 @@ export function decodePayload(encoded: string): DecodedPayload | null {
     console.error('Failed to decode share URL:', e);
     return null;
   }
+}
+
+function validPageSticking(value: unknown, tracks: number, steps: number): EncodedPage['k'] {
+  if (Array.isArray(value) && value.length === tracks &&
+    value.every((pattern) => pattern === 0 || isStickingPattern(pattern, steps))) return value;
+  return undefined;
 }
 
 function hasValidPageFields(page: EncodedPage, trackCount: number): boolean {

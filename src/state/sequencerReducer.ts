@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { v4 as uuid } from 'uuid';
 import type { PlayMode } from '../audio/playPosition.js';
+import { resizeSticking, type Sticking } from './typesSticking.js';
 // JS modules — typed at the boundary until Phase 4 migrates them.
 import { maxLevel as maxLevelImpl, convertStep as convertStepImpl } from '../audio/velocityConfig.js';
 import { isSplit as isSplitImpl, isMulti as isMultiImpl, masterVelocity as masterVelocityImpl } from '../util/stepHelpers.js';
@@ -161,6 +162,8 @@ export interface Track {
   mute: boolean;
   solo: boolean;
   steps: Step[];
+  /** One symbol per step on this page. */
+  sticking?: string;
 }
 
 export interface SectionHeading {
@@ -213,6 +216,7 @@ export type SetTrackPropAction = {
 export type SequencerAction =
   | { type: 'TOGGLE_CELL'; trackIndex: number; stepIndex: number }
   | { type: 'SET_CELL'; trackIndex: number; stepIndex: number; velocity: number }
+  | ({ type: 'SET_STICKING'; pageIndex: number; sticking: Sticking } & CellRef)
   | SetTrackPropAction
   | { type: 'SET_TRACK_SOURCE'; trackIndex: number; sourceType: string; instrument?: string | null; group?: string | null; soundfontName?: string | null; customSampleName?: string | null; kitId?: string | null; kitSample?: string | null; name?: string }
   | { type: 'ADD_TRACK' }
@@ -388,10 +392,26 @@ export function sequencerReducer(state: SequencerState, action: SequencerAction)
       return { ...state, pages };
     }
 
+    case 'SET_STICKING': {
+      const { pageIndex, trackIndex, stepIndex, sticking } = action;
+      const page = state.pages[pageIndex];
+      const track = page?.tracks[trackIndex];
+      if (!page || !track || stepIndex < 0 || stepIndex >= state.stepsPerPage || !Number.isInteger(stepIndex)) return state;
+      if ((track.sticking?.[stepIndex] ?? '-') === sticking) return state;
+
+      const pattern = track.sticking?.padEnd(state.stepsPerPage, '-') ?? '-'.repeat(state.stepsPerPage);
+      const next = pattern.slice(0, stepIndex) + sticking + pattern.slice(stepIndex + 1);
+      const tracks = [...page.tracks];
+      tracks[trackIndex] = { ...track, sticking: resizeSticking(next, state.stepsPerPage) };
+      const pages = [...state.pages];
+      pages[pageIndex] = { ...page, tracks };
+      return { ...state, pages };
+    }
+
     case 'SET_TRACK_PROP': {
       const { trackIndex, prop, value } = action;
       const pages = structuredClone(state.pages);
-      // Track config is global across pages; only `steps` is per-page.
+      // Track config is global across pages. Steps and sticking are per-page.
       let touched = false;
       for (const page of pages) {
         const track = page.tracks[trackIndex];
@@ -473,6 +493,7 @@ export function sequencerReducer(state: SequencerState, action: SequencerAction)
         ...t,
         id: uuid(),
         steps: new Array<Step>(state.stepsPerPage).fill(0),
+        sticking: undefined,
       }));
       pages.push(makePage(`Page ${pages.length + 1}`, state.stepsPerPage, newTracks));
       return { ...state, pages };
@@ -507,6 +528,7 @@ export function sequencerReducer(state: SequencerState, action: SequencerAction)
           if (track.steps.length < newSteps) {
             track.steps = [...track.steps, ...new Array<Step>(newSteps - track.steps.length).fill(0)];
           }
+          if (track.sticking) track.sticking = resizeSticking(track.sticking, newSteps);
         }
       }
       return {
@@ -580,6 +602,7 @@ export function sequencerReducer(state: SequencerState, action: SequencerAction)
           if (track.steps.length < newSteps) {
             track.steps = [...track.steps, ...new Array<Step>(newSteps - track.steps.length).fill(0)];
           }
+          if (track.sticking) track.sticking = resizeSticking(track.sticking, newSteps);
         }
       }
       const ts = TIME_SIGNATURES.find((t) => t.num === state.beatsPerBar && t.noteValue === state.noteValue);
@@ -602,6 +625,7 @@ export function sequencerReducer(state: SequencerState, action: SequencerAction)
       if (!page) return state;
       for (const track of page.tracks) {
         track.steps.fill(0);
+        delete track.sticking;
       }
       return { ...state, pages };
     }

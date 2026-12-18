@@ -1,8 +1,14 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createNewPatternState } from './sequencerReducer.js';
 import type { Step, Track } from './sequencerReducer.js';
-import { findStockRhythm, stockRhythmToState } from './stockRhythms.js';
+import { findStockRhythm, STOCK_RHYTHMS, stockRhythmToState } from './stockRhythms.js';
 import { buildEmbedSnippet, buildNpmEmbedSnippet, buildShareUrl, decodePayload, encodeState, readShareCode } from './shareCodec.js';
+import stickingFixture from './__fixtures__/sticking-v4.json';
+
+function encodePayload(payload: unknown): string {
+  return Buffer.from(JSON.stringify(payload)).toString('base64url');
+}
 
 // Produced by encodeState at f8c05d6, including a split step and a Latin-1 name.
 const V3_CODE = 'eyJ2IjozLCJiIjo5OCwic3ciOjAsInN0IjoiOHRoIiwiaHUiOjAsInNwIjo0LCJudiI6IjEvNCIsImJiIjo0LCJzdiI6IjEvMTYiLCJwbSI6eyJpZCI6ImNoYWxsZW5nZS1maXh0dXJlIn0sInQiOlt7Im4iOiJDYWbpIEtpY2siLCJzIjoiNzAoMSwzKTAiLCJ2bSI6Nywidm8iOjgwLCJydiI6MjAsInN0IjoiayIsImtpIjoiYWNvdXN0aWMxIiwia3MiOiJraWNrIn1dfQ';
@@ -86,21 +92,69 @@ describe('share codec', () => {
     const [first, second, later] = page.tracks;
     state.stepsPerPage = 4;
     state.pages = [
-      { ...page, tracks: [{ ...first!, steps: [1, 0, 0, 0] }, { ...second!, steps: [0, 0, 0, 0] }] },
-      { ...page, name: 'Page 2', tracks: [{ ...later!, steps: [0, 3, 0, 0] }, { ...first!, steps: [0, 0, 0, 1] }] },
+      { ...page, tracks: [{ ...first!, steps: [1, 0, 0, 0], sticking: 'R---' }, { ...second!, steps: [0, 0, 0, 0] }] },
+      { ...page, name: 'Page 2', tracks: [{ ...later!, steps: [0, 3, 0, 0], sticking: '-B--' }, { ...first!, steps: [0, 0, 0, 1], sticking: '---L' }] },
     ];
 
     const code = encodeState(state)!;
     const wire: unknown = JSON.parse(atob(code.replace(/-/g, '+').replace(/_/g, '/')));
     expect(wire).toMatchObject({
       t: [{ n: first!.name }, { n: second!.name }, { n: later!.name }],
-      pg: [{ s: ['1000', 0, 0] }, { s: ['0001', 0, '0300'] }],
+      pg: [{ s: ['1000', 0, 0], k: ['R---', 0, 0] }, { s: ['0001', 0, '0300'], k: ['---L', 0, '-B--'] }],
     });
     const decoded = decodePayload(code);
     expect(decoded?.state.pages.map((p) => p.tracks.map(({ steps }) => steps))).toEqual([
       [[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
       [[0, 0, 0, 1], [0, 0, 0, 0], [0, 3, 0, 0]],
     ]);
+    expect(decoded?.state.pages.map((p) => p.tracks.map(({ sticking }) => sticking))).toEqual([
+      ['R---', undefined, undefined], ['---L', undefined, '-B--'],
+    ]);
+  });
+
+  it('round-trips the portable sticking fixture without changing velocity steps', () => {
+    const { payload, share } = stickingFixture;
+    expect(encodePayload(payload)).toBe(share);
+    const decoded = decodePayload(share)!;
+    expect(decoded.state.pages.map(page => page.tracks.map(track => track.sticking))).toEqual([
+      [undefined, '----R-------L---', undefined],
+      [undefined, '----B-------R---', undefined],
+    ]);
+    expect(encodeState(decoded.state, decoded.pluginMeta)).toBe(share);
+
+    const legacy = decodePayload(encodePayload({ ...payload, pg: payload.pg.map(({ s }) => ({ s })) }));
+    expect(decoded.state.pages.map(page => page.tracks.map(track => track.steps)))
+      .toEqual(legacy?.state.pages.map(page => page.tracks.map(track => track.steps)));
+  });
+
+  it.each([
+    null, '----R-----------', [0, '----R-----------'], [0, 'R', 0],
+    [0, '----X-----------', 0], [0, '----R----------\n', 0], ['R---------------', 4, 0],
+  ].map(k => ({ k })))('ignores a malformed sticking array for only its page ($k)', ({ k }) => {
+    const { payload } = stickingFixture;
+    const code = encodePayload({ ...payload, pg: [{ ...payload.pg[0], k }, payload.pg[1]] });
+    const decoded = decodePayload(code);
+    expect(decoded?.state.pages[0]?.tracks.map(track => track.sticking)).toEqual([undefined, undefined, undefined]);
+    expect(decoded?.state.pages[0]?.tracks[1]?.steps[4]).toBe(3);
+    expect(decoded?.state.pages[1]?.tracks[1]?.sticking).toBe('----B-------R---');
+  });
+
+  it('omits a page with only unspecified sticking', () => {
+    const state = decodePayload(stickingFixture.share)!.state;
+    state.pages[0]!.tracks[1]!.sticking = '----------------';
+    const payload = JSON.parse(Buffer.from(encodeState(state)!, 'base64url').toString());
+    expect(payload.pg[0]).not.toHaveProperty('k');
+    expect(payload.pg[1].k).toEqual([0, '----B-------R---', 0]);
+  });
+
+  it('keeps v4 share codes byte-identical for all 98 stock rhythms', () => {
+    const codes = STOCK_RHYTHMS.rhythms.map(rhythm => [
+      rhythm.id, encodeState({ ...createNewPatternState(), ...stockRhythmToState(rhythm) }),
+    ]);
+    expect(codes).toHaveLength(98);
+    // SHA-256 of the ordered [id, code] pairs encoded at d88af59.
+    expect(createHash('sha256').update(JSON.stringify(codes)).digest('hex'))
+      .toBe('113e9c5f31e15421189fd96d4f42838b7f312d5c822ddb8d0d4a8bf482430ec9');
   });
 
   it('fits the Cuban Cha-Cha stock groove in a 1,600-character share URL', () => {
