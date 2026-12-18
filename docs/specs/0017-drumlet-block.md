@@ -87,11 +87,11 @@ The canonical stored form is the **decoded Drumlet v4 payload as JSON**: the sam
 
 ### crf-staff
 
-Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:328`.
+Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:328`. The Staff message editor must keep a Drumlet block it can't edit. Today its edit page hydrates only the collections it knows (`src/pages/messages/[id]/edit.astro`), and its save replaces the whole block list (`src/pages/api/messages/update.ts`), so an edit made in Staff would drop a block added in Studio. Staff extends its existing `preserve` path (used for `block_wwwo`) to every block collection it can't author, starting with `block_drumlet`. (Added 2026-12-18 after plan review r1, finding 3.)
 
 ## Constraints
 
-- One shared AudioContext per page. A message with several Drumlet blocks, plus PepperScore blocks, must not exceed browser context limits. Check PepperScore and Drumlet together.
+- One AudioContext and one "who is playing" slot per page, shared by Drumlet and PepperScore. becreative passes PepperScore's shared audio (`pepperscore/audio`: `getSharedAudio`, `claimPlayback`, `releasePlayback`) into the player through an optional host-audio adapter. The player never suspends or closes a host-owned context. Without the adapter the player keeps its own shared context, as it does today.
 - Player CSS stays scoped under `.drumlet-player` and must not leak into becreative's styles (it is unlayered by design, PR #44).
 - The SSR build must not import audio or verovio at module load.
 - Grants are explicit field lists, not wildcards. Family pages only see published patterns.
@@ -104,8 +104,9 @@ Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:
 - [ ] AC3 — Pasting a drumlet.app share link into `share_code` stores the decoded payload in `drumlet` and fills `sticking`, `bpm` and `time_sig`. A bad code is rejected with a field error and nothing is saved.
 - [ ] AC4 — `<DrumletPlayer groove={v4Payload}>` plays the same as `{ share: encodeV4(v4Payload) }` (unit test). `@pepperhorn/drumlet-player/codec` imports in plain Node with no DOM.
 - [ ] AC5 — A family member page and a shared-message page with a `block_drumlet` show the player. Tapping play sounds the groove at the block bpm (or the pattern bpm), and the sticking line shows when present.
-- [ ] AC6 — A message with 3 Drumlet blocks and 1 PepperScore block plays each in turn without errors. Starting one stops the others.
+- [ ] AC6 — A message with 3 Drumlet blocks and 1 PepperScore block uses one AudioContext. Starting any player stops the one playing, in both directions (Drumlet → PepperScore and back) and while samples are still loading.
 - [ ] AC7 — A family-facing direct request for a draft or archived pattern returns nothing.
+- [ ] AC9 — A Drumlet block added in Studio survives an unrelated text edit saved from the Staff message editor, and the family page still plays it.
 - [ ] AC8 — becreative and drumlet verify commands pass. Lighthouse on a lesson page with one block shows no CLS regression from the island.
 
 ## Open questions
