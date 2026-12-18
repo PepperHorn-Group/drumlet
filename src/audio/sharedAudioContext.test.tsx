@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext } from './sharedAudioContext.js';
+import {
+  acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext, type AudioHost, type PlaybackOwner,
+} from './sharedAudioContext.js';
 import { useAudioEngine } from './useAudioEngine.js';
-import type { PlaybackOwner, PlayerAudioHost } from '../player/audioHost.js';
 import { usePlayerPlayback } from '../player/usePlayerPlayback.js';
 import { resolveGroove } from '../player/resolveGroove.js';
 import { decodeShare } from '../codec/share.js';
@@ -188,13 +189,22 @@ describe('shared audio context', () => {
 });
 
 function fakeHost() {
-  let context: Context | undefined;
+  let audio: ReturnType<AudioHost['getAudio']> = null;
   let owner: PlaybackOwner | undefined;
   const host = {
-    get context() {
-      context ??= new Context();
-      return context as unknown as AudioContext;
-    },
+    getAudio: vi.fn((): ReturnType<AudioHost['getAudio']> => {
+      if (!audio) {
+        const context = new Context();
+        const master = context.createGain();
+        master.connect(context.destination);
+        audio = { context: context as unknown as AudioContext, master: master as unknown as AudioNode };
+      }
+      return audio;
+    }),
+    resume: vi.fn(async (context: AudioContext) => {
+      await context.resume();
+      return context.state === 'running';
+    }),
     claim: vi.fn((next: PlaybackOwner) => {
       const previous = owner;
       owner = next;
@@ -203,7 +213,7 @@ function fakeHost() {
     release: vi.fn((released: PlaybackOwner) => {
       if (owner === released) owner = undefined;
     }),
-  } satisfies PlayerAudioHost;
+  } satisfies AudioHost;
   return { host, owner: () => owner };
 }
 
@@ -220,13 +230,17 @@ describe('player host audio', () => {
       const first = renderHook(() => usePlayerPlayback(state, { audioHost: host, onStop }));
       const second = renderHook(() => usePlayerPlayback(state, { audioHost: host }));
       expect(Context.instances).toHaveLength(0);
+      expect(host.getAudio).not.toHaveBeenCalled();
 
       await act(async () => first.result.current.play());
       const ctx = Context.instances[0]!;
       const firstOwner = owner()!;
       expect(first.result.current.isPlaying).toBe(true);
       expect(host.claim).toHaveBeenLastCalledWith(firstOwner);
+      expect(host.resume).toHaveBeenCalledExactlyOnceWith(ctx);
       expect(ctx.resume).toHaveBeenCalledOnce();
+      const [hostMaster, firstGain] = ctx.createGain.mock.results.map(result => result.value);
+      expect(firstGain!.connect).toHaveBeenCalledExactlyOnceWith(hostMaster);
       ctx.currentTime += 0.1;
       act(() => vi.advanceTimersByTime(25));
       expect(mockInstrument.start).toHaveBeenCalledWith(expect.objectContaining({ note: 'kick' }));
@@ -251,6 +265,7 @@ describe('player host audio', () => {
       first.unmount();
       expect(owner()).toBeUndefined();
       expect(host.release).toHaveBeenCalledTimes(3);
+      expect(host.resume).toHaveBeenCalledTimes(3);
       expect(Context.instances).toEqual([ctx]);
       expect(ctx.suspend).not.toHaveBeenCalled();
       expect(ctx.close).not.toHaveBeenCalled();
@@ -258,6 +273,80 @@ describe('player host audio', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each(['missing graph', 'declined resume', 'rejected resume'])('releases the owner on %s and allows retry', async failure => {
+    mockWebAudio();
+    mockInstrument.load.mockClear();
+    const { host, owner } = fakeHost();
+    let message = 'Host audio unavailable.';
+    if (failure === 'missing graph') host.getAudio.mockReturnValueOnce(null);
+    else if (failure === 'declined resume') {
+      host.resume.mockResolvedValueOnce(false);
+      message = 'Host audio did not resume.';
+    } else {
+      message = 'Host resume failed.';
+      host.resume.mockRejectedValueOnce(new Error(message));
+    }
+    const onError = vi.fn();
+    const player = renderHook(() => usePlayerPlayback(state, { audioHost: host, onError }));
+
+    await act(async () => {
+      await expect(player.result.current.play()).rejects.toThrow(message);
+    });
+    const failedOwner = host.claim.mock.calls[0]![0];
+    expect(host.release).toHaveBeenCalledExactlyOnceWith(failedOwner);
+    expect(owner()).toBeUndefined();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message }));
+    expect(player.result.current.isStarting).toBe(false);
+    expect(player.result.current.isPlaying).toBe(false);
+    expect(mockInstrument.load).not.toHaveBeenCalled();
+    expect(Context.instances).toHaveLength(failure === 'missing graph' ? 0 : 1);
+
+    await act(async () => player.result.current.play());
+    expect(owner()).toBe(failedOwner);
+    expect(player.result.current.isPlaying).toBe(true);
+    expect(Context.instances).toHaveLength(1);
+    player.unmount();
+  });
+
+  it('claims before loading, then honors a host stop during load without releasing a later play', async () => {
+    mockWebAudio();
+    mockInstrument.load.mockClear();
+    let finishLoad!: () => void;
+    mockInstrument.load.mockReturnValueOnce(new Promise<void>(resolve => { finishLoad = resolve; }));
+    const { host, owner } = fakeHost();
+    const onPlay = vi.fn();
+    const player = renderHook(() => usePlayerPlayback(state, { audioHost: host, onPlay }));
+    let firstPlay!: Promise<void>;
+    let nextPlay!: Promise<void>;
+
+    act(() => {
+      firstPlay = player.result.current.play();
+      expect(owner()).toBeDefined();
+      expect(host.resume).toHaveBeenCalledOnce();
+      expect(mockInstrument.load).not.toHaveBeenCalled();
+    });
+    await waitFor(() => expect(mockInstrument.load).toHaveBeenCalledTimes(3));
+    const activeOwner = owner()!;
+    act(() => activeOwner.stop());
+    expect(host.release).toHaveBeenCalledExactlyOnceWith(activeOwner);
+    expect(owner()).toBeUndefined();
+    expect(player.result.current.isStarting).toBe(false);
+    expect(onPlay).not.toHaveBeenCalled();
+
+    act(() => { nextPlay = player.result.current.play(); });
+    expect(owner()).toBe(activeOwner);
+    await act(async () => {
+      finishLoad();
+      await Promise.all([firstPlay, nextPlay]);
+    });
+    expect(onPlay).toHaveBeenCalledOnce();
+    expect(owner()).toBe(activeOwner);
+    expect(host.release).toHaveBeenCalledOnce();
+    expect(host.resume).toHaveBeenCalledTimes(2);
+    expect(player.result.current.isPlaying).toBe(true);
+    player.unmount();
   });
 
   it('does not schedule or reclaim playback when a load completes after hosted unmount', async () => {
@@ -276,7 +365,7 @@ describe('player host audio', () => {
     const initialOwner = owner();
     expect(initialOwner).toBeDefined();
     expect(player.result.current.isStarting).toBe(true);
-    expect(mockInstrument.load).toHaveBeenCalled();
+    await waitFor(() => expect(mockInstrument.load).toHaveBeenCalledTimes(3));
     player.unmount();
     expect(owner()).toBeUndefined();
     expect(host.release).toHaveBeenCalledExactlyOnceWith(initialOwner);

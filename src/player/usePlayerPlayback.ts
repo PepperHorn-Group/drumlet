@@ -5,7 +5,7 @@ import { useAudioEngine, type AudioEngineApi } from '../audio/useAudioEngine.js'
 import { useTransport } from '../audio/useTransport.js';
 import type { SequencerState, Track } from '../state/sequencerReducer.js';
 import { effectiveStep } from '../util/stepHelpers.js';
-import type { PlaybackOwner } from './audioHost.js';
+import type { PlaybackOwner } from '../audio/sharedAudioContext.js';
 import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 

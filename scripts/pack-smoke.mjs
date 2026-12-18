@@ -93,10 +93,24 @@ const payload = {
     n, st: 'k', ki: 'acoustic1', ks: acousticKeys[index],
   })),
 };
-let context;
+let audio;
 let owner;
+window.hostResumeCalls = 0;
 const audioHost = {
-  get context() { return context ??= new AudioContext(); },
+  getAudio() {
+    if (!audio) {
+      const context = new AudioContext();
+      const master = context.createGain();
+      master.connect(context.destination);
+      audio = { context, master };
+    }
+    return audio;
+  },
+  async resume(context) {
+    window.hostResumeCalls++;
+    if (context.state !== 'running') await context.resume();
+    return context.state === 'running';
+  },
   claim(next) {
     const previous = owner;
     owner = next;

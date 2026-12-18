@@ -30,7 +30,7 @@ export function Lesson() {
 | `display` | `'grid' \| 'notation'` | `'grid'` | Initial display with full or minimal chrome. With no chrome, the prop controls the display. |
 | `theme` | `'light' \| 'dark'` | `'light'` | Sets `data-theme` on the player root only. |
 | `bpm` | `number` | Groove tempo | A finite override is clamped to 20–300 BPM. Full chrome can adjust the tempo locally. |
-| `audioHost` | `PlayerAudioHost` | Unset | Supplies the host's audio context and playback coordination. |
+| `audioHost` | `AudioHost` | Unset | Supplies the host's audio context and playback coordination. |
 | `assetBaseUrl` | `string` | Versioned jsDelivr asset base | Base URL for kit assets. The player appends `/kits/`. |
 | `className` | `string` | Unset | Extra class on the player root. |
 | `onReady` | `() => void` | Unset | The groove has resolved and the player is mounted. Audio is still loaded on demand. |
@@ -57,14 +57,24 @@ Drumlet players share one context and stop the previous player when playback
 starts. Pass `audioHost` to share those duties with another player on the page.
 
 ```tsx
-import type { PlaybackOwner, PlayerAudioHost } from '@pepperhorn/drumlet-player'
+import type { PlaybackOwner, AudioHost } from '@pepperhorn/drumlet-player'
 
-let context: AudioContext | undefined
+let audio: ReturnType<AudioHost['getAudio']> = null
 let owner: PlaybackOwner | undefined
 
-export const audioHost: PlayerAudioHost = {
-  get context() {
-    return context ??= new AudioContext()
+export const audioHost: AudioHost = {
+  getAudio() {
+    if (!audio) {
+      const context = new AudioContext()
+      const master = context.createGain()
+      master.connect(context.destination)
+      audio = { context, master }
+    }
+    return audio
+  },
+  async resume(context) {
+    if (context.state !== 'running') await context.resume()
+    return context.state === 'running'
   },
   claim(next) {
     const previous = owner
@@ -77,12 +87,19 @@ export const audioHost: PlayerAudioHost = {
 }
 ```
 
-Pass the same adapter to each player as `audioHost={audioHost}`. Drumlet reads
-the context when playback needs it and resumes it from the play gesture. It
-claims playback before loading samples and releases its claim when playback
-stops or the player unmounts. The host can call the current owner's `stop()`
-during loading or playback. The host manages when to suspend or close the
-context.
+Pass the same adapter to each player as `audioHost={audioHost}`. Drumlet
+claims playback before loading samples, gets the context on first play and
+connects its own gain to the host's master output. It calls `resume(context)`
+in each Play gesture. A null graph, unsuccessful resume or rejected resume
+stops the request, releases the claim and calls `onError`.
+
+The host can call the current owner's `stop()` during loading or playback.
+`release(owner)` clears the claim only when that owner still holds it. Drumlet
+releases on stop, end, error and unmount. The host manages when to suspend or
+close the context. Keep the adapter stable while its context is in use.
+
+In a PepperScore host, use `getSharedAudio`, `resumeAudio`, `claimPlayback`
+and `releasePlayback` from `pepperscore/audio` as the four adapter methods.
 
 ## v4 payloads and the codec
 
