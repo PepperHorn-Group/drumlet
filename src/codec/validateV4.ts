@@ -111,15 +111,14 @@ function checkPage(value: unknown, steps: number, sounding: boolean[], path: str
   }
   checkKeys(value, PAGE_KEYS, error, path);
   if (value.n !== undefined && typeof value.n !== 'string') error(`${path}.n`, 'Expected a page name.');
-  if (value.h !== undefined) {
-    if (!Array.isArray(value.h)) error(`${path}.h`, 'Expected an array of headings.');
-    else for (const [index, heading] of value.h.entries()) {
+  if (Array.isArray(value.h)) {
+    for (const [index, heading] of value.h.entries()) {
       if (!Array.isArray(heading) || heading.length !== 2 ||
         !Number.isInteger(heading[0]) || heading[0] < 0 || typeof heading[1] !== 'string') {
         error(`${path}.h[${index}]`, 'Expected a [step, label] tuple.');
       }
     }
-  }
+  } else if (value.h !== undefined) error(`${path}.h`, 'Expected an array of headings.');
   if (!Array.isArray(value.s) || value.s.length !== sounding.length) {
     error(`${path}.s`, 'Expected one step row per track.');
   } else {
@@ -161,14 +160,16 @@ export function validateV4(value: unknown): ValidationResult {
   const { sp, t, pg } = value;
   if (!Array.isArray(t) || t.length === 0) error('t', 'Expected at least one track.');
   if (!Array.isArray(pg) || pg.length === 0) error('pg', 'Expected at least one page.');
-  if (positiveInteger(sp) && Array.isArray(t) && t.length && Array.isArray(pg) && pg.length) {
-    if (!isWithinV4GridLimit(sp, t.length, pg.length)) {
-      error('sp', 'Steps multiplied by tracks and pages exceed the share grid limit.');
-    } else {
-      const sounding = Array<boolean>(t.length).fill(false);
-      for (const [index, page] of pg.entries()) checkPage(page, sp, sounding, `pg[${index}]`, error);
-      for (const [index, track] of t.entries()) checkTrack(track, `t[${index}]`, sounding[index]!, error);
-    }
+  if (!positiveInteger(sp) || !Array.isArray(t) || !t.length || !Array.isArray(pg) || !pg.length) {
+    return { ok: false, errors };
   }
+  if (!isWithinV4GridLimit(sp, t.length, pg.length)) {
+    error('sp', 'Steps multiplied by tracks and pages exceed the share grid limit.');
+    return { ok: false, errors };
+  }
+
+  const sounding = Array<boolean>(t.length).fill(false);
+  for (const [index, page] of pg.entries()) checkPage(page, sp, sounding, `pg[${index}]`, error);
+  for (const [index, track] of t.entries()) checkTrack(track, `t[${index}]`, sounding[index]!, error);
   return errors.length ? { ok: false, errors } : { ok: true, payload: value as V4Payload };
 }

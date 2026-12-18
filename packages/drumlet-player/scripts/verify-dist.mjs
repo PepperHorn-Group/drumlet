@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import postcss from 'postcss';
 import selectorParser from 'postcss-selector-parser';
 import { isPseudoElement, isRootScope, SCOPE_GUARD } from './build-css.mjs';
@@ -31,7 +31,7 @@ function checkCodec(file) {
     checkCodec(match[1].slice(2));
   }
 }
-checkCodec(resolve(dist, '..', manifest.exports['./codec'].import).split('/').at(-1));
+checkCodec(basename(manifest.exports['./codec'].import));
 
 const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
 const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));

@@ -2,6 +2,7 @@
 import { createInitialState } from '../state/sequencerReducer.js';
 import { encodeStatePayload, type V4Payload } from '../state/shareCodec.js';
 import { STOCK_RHYTHMS, stockRhythmToState } from '../state/stockRhythms.js';
+import { canonicalV4 } from './share.js';
 
 export { decodeShare, encodeV4 } from './share.js';
 export { validateV4 } from './validateV4.js';
@@ -22,6 +23,6 @@ export function stockRhythmsAsV4() {
     const { id, name, genre, level, timeSignature, bpm, description, tip } = rhythm;
     const payload = encodeStatePayload({ ...createInitialState(), ...stockRhythmToState(rhythm) });
     if (!payload) throw new Error(`Stock rhythm ${id} has no pages.`);
-    return { id, name, genre, level, timeSignature, bpm, description, tip, payload };
+    return { id, name, genre, level, timeSignature, bpm, description, tip, payload: canonicalV4(payload) };
   });
 }

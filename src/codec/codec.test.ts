@@ -50,7 +50,7 @@ describe('strict v4 codec', () => {
       expect(validateV4(payload), id).toEqual({ ok: true, payload });
       const code = encodeV4(payload);
       expect(code, id).toBe(encodeState({ ...createNewPatternState(), ...stockRhythmToState(rhythm) }));
-      expect(decodeShare(code)).toEqual(payload);
+      expect(decodeShare(code)).toStrictEqual(payload);
       return [id, code];
     });
     expect(createHash('sha256').update(JSON.stringify(codes)).digest('hex'))

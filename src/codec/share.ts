@@ -12,7 +12,7 @@ function orderedFields<T extends object>(object: T, keys: (keyof T)[]): T {
   return Object.fromEntries(keys.filter(key => object[key] !== undefined).map(key => [key, object[key]])) as T;
 }
 
-function canonicalV4(payload: V4Payload): V4Payload {
+export function canonicalV4(payload: V4Payload): V4Payload {
   const { v, b, sw, st, hu, sp, nv, bb, sv, pm, t, pg } = payload;
   return {
     v, b, sw, st, hu, sp, nv, bb, sv,
@@ -67,10 +67,10 @@ function upgradeV3(payload: Record<string, unknown>): unknown {
 }
 
 function upgradeLegacy(payload: Record<string, unknown>): unknown {
-  if (payload.v === 1 || payload.v === 2) {
-    if (!Array.isArray(payload.t) || !payload.t.every(track =>
-      isRecord(track) && typeof track.s === 'string' && !/[^0-9]/.test(track.s))) return null;
-  }
+  if ((payload.v === 1 || payload.v === 2) && (
+    !Array.isArray(payload.t) || !payload.t.every(track =>
+      isRecord(track) && typeof track.s === 'string' && !/[^0-9]/.test(track.s))
+  )) return null;
   if (payload.v === 1) payload = upgradeV1(payload);
   if (payload.v === 2) payload = upgradeV2(payload);
   return payload.v === 3 ? upgradeV3(payload) : payload;
