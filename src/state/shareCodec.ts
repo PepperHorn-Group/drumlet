@@ -54,6 +54,15 @@ type EncodedPayload = PayloadFields & (
   | { v: 4; t: EncodedTrackMeta[]; pg: EncodedPage[] }
 );
 
+export type V4Payload = Omit<PayloadFields, 'st' | 'nv' | 'sv'> & {
+  v: 4;
+  st: SequencerState['swingTarget'];
+  nv: NoteValueKey;
+  sv: NoteValueKey;
+  t: EncodedTrackMeta[];
+  pg: EncodedPage[];
+};
+
 export interface DecodedPayload {
   state: SequencerState;
   pluginMeta: Record<string, unknown> | null;
@@ -73,6 +82,11 @@ function encodeSteps(steps: Step[], count: number): string {
 }
 
 export function encodeState(state: SequencerState, pluginMeta: Record<string, unknown> | null = null): string | null {
+  const payload = encodeStatePayload(state, pluginMeta);
+  return payload ? encodeShareJson(payload) : null;
+}
+
+export function encodeStatePayload(state: SequencerState, pluginMeta: Record<string, unknown> | null = null): V4Payload | null {
   if (!state.pages.length) return null;
 
   const tracks: EncodedTrackMeta[] = [];
@@ -126,7 +140,7 @@ export function encodeState(state: SequencerState, pluginMeta: Record<string, un
     }
   }
 
-  const payload: EncodedPayload = {
+  return {
     v: 4,
     b: state.bpm,
     sw: state.swing || 0,
@@ -140,7 +154,9 @@ export function encodeState(state: SequencerState, pluginMeta: Record<string, un
     t: tracks,
     pg: pages,
   };
+}
 
+export function encodeShareJson(payload: V4Payload): string {
   // Escape Unicode in the JSON so btoa can encode it without changing legacy decoding.
   const json = JSON.stringify(payload).replace(/[\u0080-\uffff]/g, (char) =>
     '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'),
@@ -193,76 +209,84 @@ function decodeStepsString(str: string): Step[] {
 const COLORS = ['#FF6B6B', '#FFB347', '#A8E06C', '#5BC0EB', '#B39DDB', '#FFAB91', '#66D9A0', '#F48FB1'];
 const MAX_V4_GRID_CELLS = 1_000_000;
 
+export function isWithinV4GridLimit(steps: number, tracks: number, pages: number): boolean {
+  return Number.isSafeInteger(steps) && steps >= 1 &&
+    steps * Math.max(1, tracks) * Math.max(1, pages) <= MAX_V4_GRID_CELLS;
+}
+
+export function decodeShareJson(encoded: string): unknown {
+  let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  return JSON.parse(atob(b64)) as unknown;
+}
+
 export function decodePayload(encoded: string): DecodedPayload | null {
   try {
-    let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    const json = atob(b64);
-    const p = JSON.parse(json) as EncodedPayload;
-
-    if (p.v !== 1 && p.v !== 2 && p.v !== 3 && p.v !== 4) return null;
-    const stepsPerPage = p.sp || 16;
-    let pages: Page[];
-    if (p.v === 4) {
-      if (!Array.isArray(p.t) || !Array.isArray(p.pg)) return null;
-      if (p.t.some((track) => typeof track?.n !== 'string')) return null;
-      if (p.pg.some((page) => !hasValidPageFields(page, p.t.length))) return null;
-      // Compact rest entries must not expand into an unbounded grid.
-      const gridCells = stepsPerPage * Math.max(1, p.t.length) * Math.max(1, p.pg.length);
-      if (!Number.isSafeInteger(stepsPerPage) || stepsPerPage < 1 ||
-        gridCells > MAX_V4_GRID_CELLS) return null;
-      const ids = p.t.map(() => crypto.randomUUID());
-      pages = p.pg.map((page, i) => {
-        const sticking = validPageSticking(page.k, ids.length, stepsPerPage);
-        return {
-          id: crypto.randomUUID(),
-          name: page.n ?? defaultPageName(i),
-          tracks: p.t.map((track, index) => {
-            const pattern = page.s[index]!;
-            const steps = pattern === 0 ? new Array<Step>(stepsPerPage).fill(0) : decodeStepsString(pattern);
-            const decoded = decodeTrack(track, index, ids[index]!, steps);
-            const hands = sticking?.[index];
-            if (hands && /[RLB]/.test(hands)) decoded.sticking = hands;
-            return decoded;
-          }),
-          sectionHeadings: page.h?.map(([step, label]) => ({ id: crypto.randomUUID(), step, label })) ?? [],
-        };
-      });
-    } else {
-      pages = [{
-        id: crypto.randomUUID(),
-        name: defaultPageName(0),
-        tracks: p.t.map((track, index) => decodeTrack(
-          track,
-          index,
-          crypto.randomUUID(),
-          p.v === 3 ? decodeStepsString(track.s) : track.s.split('').map(Number),
-        )),
-        sectionHeadings: [],
-      }];
-    }
-
-    const state: SequencerState = {
-      pages,
-      currentPageIndex: 0,
-      stepsPerPage,
-      bpm: p.b || 120,
-      noteValue: (p.nv || '1/4') as NoteValueKey,
-      beatsPerBar: p.bb || 4,
-      stepValue: (p.sv || '1/16') as NoteValueKey,
-      swing: p.sw || 0,
-      swingTarget: (p.st === '16th' ? '16th' : '8th'),
-      humanize: p.hu || 0,
-      chainMode: pages.length > 1,
-      activeCell: null,
-      pendingSplit: null,
-    };
-
-    return { state, pluginMeta: p.pm ?? null };
+    return hydratePayload(decodeShareJson(encoded) as EncodedPayload);
   } catch (e) {
     console.error('Failed to decode share URL:', e);
     return null;
   }
+}
+
+export function hydratePayload(p: EncodedPayload): DecodedPayload | null {
+  if (p.v !== 1 && p.v !== 2 && p.v !== 3 && p.v !== 4) return null;
+  const stepsPerPage = p.sp || 16;
+  let pages: Page[];
+  if (p.v === 4) {
+    if (!Array.isArray(p.t) || !Array.isArray(p.pg)) return null;
+    if (p.t.some((track) => typeof track?.n !== 'string')) return null;
+    if (p.pg.some((page) => !hasValidPageFields(page, p.t.length))) return null;
+    // Compact rest entries must not expand into an unbounded grid.
+    if (!isWithinV4GridLimit(stepsPerPage, p.t.length, p.pg.length)) return null;
+    const ids = p.t.map(() => crypto.randomUUID());
+    pages = p.pg.map((page, i) => {
+      const sticking = validPageSticking(page.k, ids.length, stepsPerPage);
+      return {
+        id: crypto.randomUUID(),
+        name: page.n ?? defaultPageName(i),
+        tracks: p.t.map((track, index) => {
+          const pattern = page.s[index]!;
+          const steps = pattern === 0 ? new Array<Step>(stepsPerPage).fill(0) : decodeStepsString(pattern);
+          const decoded = decodeTrack(track, index, ids[index]!, steps);
+          const hands = sticking?.[index];
+          if (hands && /[RLB]/.test(hands)) decoded.sticking = hands;
+          return decoded;
+        }),
+        sectionHeadings: page.h?.map(([step, label]) => ({ id: crypto.randomUUID(), step, label })) ?? [],
+      };
+    });
+  } else {
+    pages = [{
+      id: crypto.randomUUID(),
+      name: defaultPageName(0),
+      tracks: p.t.map((track, index) => decodeTrack(
+        track,
+        index,
+        crypto.randomUUID(),
+        p.v === 3 ? decodeStepsString(track.s) : track.s.split('').map(Number),
+      )),
+      sectionHeadings: [],
+    }];
+  }
+
+  const state: SequencerState = {
+    pages,
+    currentPageIndex: 0,
+    stepsPerPage,
+    bpm: p.b || 120,
+    noteValue: (p.nv || '1/4') as NoteValueKey,
+    beatsPerBar: p.bb || 4,
+    stepValue: (p.sv || '1/16') as NoteValueKey,
+    swing: p.sw || 0,
+    swingTarget: (p.st === '16th' ? '16th' : '8th'),
+    humanize: p.hu || 0,
+    chainMode: pages.length > 1,
+    activeCell: null,
+    pendingSplit: null,
+  };
+
+  return { state, pluginMeta: p.pm ?? null };
 }
 
 function validPageSticking(value: unknown, tracks: number, steps: number): EncodedPage['k'] {

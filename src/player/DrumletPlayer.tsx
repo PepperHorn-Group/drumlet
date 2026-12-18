@@ -7,6 +7,7 @@ import EndlessGrid from '../components/EndlessGrid.js';
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import { sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
+import type { AudioHost } from '../audio/sharedAudioContext.js';
 import { resolveChrome, type PlayerChrome } from './chrome.js';
 import { resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
 import { usePlayerPlayback } from './usePlayerPlayback.js';
@@ -22,6 +23,7 @@ export interface DrumletPlayerProps {
   theme?: 'light' | 'dark';
   bpm?: number;
   assetBaseUrl?: string;
+  audioHost?: AudioHost;
   className?: string;
   onReady?(): void;
   onPlay?(): void;

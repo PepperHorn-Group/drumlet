@@ -59,6 +59,7 @@ const hostEntry = `
 import { createRoot } from 'react-dom/client';
 import { DrumletPlayer } from '${playerPackage}';
 import playerCss from '${playerPackage}/style.css?url&no-inline';
+import stickingFixture from './sticking-v4.json';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode');
@@ -81,13 +82,49 @@ if (!params.has('no-player-css')) {
 }
 
 window.playbackEvents = [];
+const hosted = mode === 'audio-host';
 const presets = mode === 'shared' ? Array(8).fill('minimal')
-  : mode === 'none' ? ['none'] : mode === 'grid' ? ['full'] : ['full', 'minimal'];
+  : hosted ? Array(3).fill('minimal')
+    : mode === 'none' ? ['none'] : mode === 'grid' ? ['full'] : ['full', 'minimal'];
+const acousticKeys = ['kick', 'snare-on1', 'hh-closed1'];
+const payload = {
+  ...stickingFixture.payload,
+  t: stickingFixture.payload.t.map(({ n }, index) => ({
+    n, st: 'k', ki: 'acoustic1', ks: acousticKeys[index],
+  })),
+};
+let audio;
+let owner;
+window.hostResumeCalls = 0;
+const audioHost = {
+  getAudio() {
+    if (!audio) {
+      const context = new AudioContext();
+      const master = context.createGain();
+      master.connect(context.destination);
+      audio = { context, master };
+    }
+    return audio;
+  },
+  async resume(context) {
+    window.hostResumeCalls++;
+    if (context.state !== 'running') await context.resume();
+    return context.state === 'running';
+  },
+  claim(next) {
+    const previous = owner;
+    owner = next;
+    if (previous !== next) previous?.stop();
+  },
+  release(released) { if (released === owner) owner = undefined; },
+};
+window.stopFromAudioHost = () => owner?.stop();
 
 createRoot(document.getElementById('players')).render(presets.map((chrome, index) => (
   <div className="fixture-player" data-player-index={index} key={index}>
     <DrumletPlayer
-      className="fixture-embed" groove="rock-basic-8ths" display="grid" chrome={chrome}
+      className="fixture-embed" groove={hosted ? payload : 'rock-basic-8ths'} display="grid" chrome={chrome}
+      audioHost={hosted ? audioHost : undefined}
       theme={index % 2 === 0 ? theme : theme === 'dark' ? 'light' : 'dark'}
       assetBaseUrl="${assetBase}"
       onPlay={() => window.playbackEvents.push([index, 'play'])}
@@ -150,6 +187,8 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
     };
     await Promise.all([
       writeFile(join(dir, 'package.json'), JSON.stringify(host)),
+      cp(join(packageDir, 'scripts/verify-codec.mjs'), join(dir, 'verify-codec.mjs')),
+      cp(join(repo, 'src/state/__fixtures__/sticking-v4.json'), join(dir, 'sticking-v4.json')),
       writeFile(join(dir, 'index.html'), hostHtml(false)),
       writeFile(join(dir, 'tailwind.html'), hostHtml(true)),
       writeFile(join(dir, 'host-tailwind.css'), '@import "tailwindcss" source(none);\n@source "./tailwind.html";\n'),
@@ -164,11 +203,15 @@ export default {
 `),
     ]);
     npm(['install', '--no-audit', '--no-fund', '--ignore-scripts', '--prefer-offline'], dir, { timeout: 120_000 });
+    const codecNode = execFileSync(process.env.DRUMLET_CODEC_NODE || process.execPath, ['verify-codec.mjs'], {
+      cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+    }).trim();
     await cp(join(dir, 'node_modules', playerPackage, 'dist', 'kits'), join(dir, 'public', assetBase, 'kits'), { recursive: true });
     npm(['run', 'build'], dir);
     await check(dir, [
       { check: 'npm pack', result: pack.filename },
       { check: 'fresh host install', result: 'tarball + React peers' },
+      { check: 'Packed codec', result: `Node ${codecNode}, no browser globals` },
       { check: 'Vite production build', result: 'standard and Tailwind hosts' },
     ]);
   } finally {

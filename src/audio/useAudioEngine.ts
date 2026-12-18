@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useRef, useCallback, useLayoutEffect, useMemo, type MutableRefObject } from 'react';
-import { DrumMachine, Soundfont, Sampler, Reverb } from 'smplr';
 import { resolveGroup } from './drumGroups.js';
 import { getMidiVelocity } from './velocityConfig.js';
 import { loadKitManifest, loadKitSample, resolveKitSampleKey } from './customKits.js';
-import { acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext } from './sharedAudioContext.js';
+import {
+  acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext, type AudioHost,
+} from './sharedAudioContext.js';
 import type { Track, VelMode } from '../state/sequencerReducer.js';
 
 // Audio internals stay loosely typed — smplr has no bundled types and the
@@ -39,8 +40,12 @@ export interface AudioEngineApi {
 
 type StoppableAudioEngine = AudioEngineApi & Required<Pick<AudioEngineApi, 'stopAudio'>>;
 
+type HostContext = Pick<AudioHost, 'getAudio' | 'resume'>;
+
 interface EngineGraph {
   id: string;
+  host?: HostContext;
+  hostResume?: Promise<boolean>;
   ctx: AudioContext;
   master: GainNode;
   reverb?: { input: AudioNode; connect(output: AudioNode): void; ready(): Promise<unknown> };
@@ -49,27 +54,39 @@ interface EngineGraph {
 
 let nextEngineId = 0;
 
-export function useAudioEngine(): StoppableAudioEngine {
+export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
   const graphRef = useRef<EngineGraph | null>(null);
   const instrumentsRef = useRef<Map<string, InstrumentEntry>>(new Map());
 
   const getGraph = useCallback((): EngineGraph => {
     if (!graphRef.current) {
-      const ctx = acquireAudioContext();
+      const hostAudio = audioHost?.getAudio();
+      if (audioHost && !hostAudio) throw new Error('Host audio unavailable.');
+      const ctx = hostAudio ? hostAudio.context : acquireAudioContext();
       const master = ctx.createGain();
-      master.connect(ctx.destination);
-      graphRef.current = { id: `drumlet-engine-${++nextEngineId}`, ctx, master, loading: new Set() };
+      master.connect(hostAudio ? hostAudio.master : ctx.destination);
+      graphRef.current = {
+        id: `drumlet-engine-${++nextEngineId}`, host: audioHost, ctx, master, loading: new Set(),
+      };
     }
     return graphRef.current;
-  }, []);
+  }, [audioHost]);
 
   const getContext = useCallback(() => getGraph().ctx, [getGraph]);
 
   const ensureRunning = useCallback(async (): Promise<AudioContext> => {
-    const { ctx, master, id } = getGraph();
+    const graph = getGraph();
+    const { ctx, master, id, host } = graph;
     master.gain.value = 1;
-    setAudioActive(id, true);
-    await waitForAudioContext();
+    if (host) {
+      // The transport checks again after loading. Keep the gesture's resume until stop.
+      graph.hostResume ??= host.resume(ctx);
+      if (!await graph.hostResume) throw new Error('Host audio did not resume.');
+      if (ctx.state !== 'running') throw new Error('Host audio was interrupted.');
+    } else {
+      setAudioActive(id, true);
+      await waitForAudioContext();
+    }
     return ctx;
   }, [getGraph]);
 
@@ -79,7 +96,8 @@ export function useAudioEngine(): StoppableAudioEngine {
     graph.master.gain.value = 0;
     // Explicit time also handles kit voices without a release envelope.
     for (const { instrument } of instrumentsRef.current.values()) instrument.stop({ time: 0 });
-    setAudioActive(graph.id, false);
+    if (graph.host) graph.hostResume = undefined;
+    else setAudioActive(graph.id, false);
   }, []);
 
   useLayoutEffect(() => {
@@ -95,10 +113,12 @@ export function useAudioEngine(): StoppableAudioEngine {
       }
       instruments.clear();
       graph.reverb?.input.disconnect();
-      setAudioActive(graph.id, false);
-      releaseAudioContext();
+      if (!graph.host) {
+        setAudioActive(graph.id, false);
+        releaseAudioContext();
+      }
     };
-  }, []);
+  }, [audioHost]);
 
   const trackSoundKey = useCallback((track: AudioTrack): string => {
     if (track.sourceType === 'drumMachine') return `dm:${track.instrument}:${track.group}`;
@@ -123,6 +143,8 @@ export function useAudioEngine(): StoppableAudioEngine {
 
     let instrument: AudioInstrument;
     try {
+      const { DrumMachine, Soundfont, Sampler, Reverb } = await import('smplr');
+      if (graphRef.current !== graph) return null;
       if (existing?.instrument) {
         try { existing.instrument.disconnect(); } catch { /* ok */ }
         instrumentsRef.current.delete(track.id);
@@ -286,6 +308,7 @@ export function useAudioEngine(): StoppableAudioEngine {
         console.log('[audio-test] After 100ms wait, currentTime:', ctx.currentTime);
       }
 
+      const { DrumMachine } = await import('smplr');
       if (graphRef.current !== graph) return;
       console.log('[audio-test] Creating DrumMachine TR-808...');
       const dm = new DrumMachine(ctx, { instrument: 'TR-808', destination: master });

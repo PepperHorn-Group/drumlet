@@ -4,10 +4,12 @@ import { getKitBaseUrl, setKitBaseUrl } from '../audio/customKits.js';
 import { useAudioEngine, type AudioEngineApi } from '../audio/useAudioEngine.js';
 import { useTransport } from '../audio/useTransport.js';
 import type { SequencerState, Track } from '../state/sequencerReducer.js';
+import { effectiveStep } from '../util/stepHelpers.js';
+import type { PlaybackOwner } from '../audio/sharedAudioContext.js';
 import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 
-type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'onPlay' | 'onStop' | 'onError' | 'onStep'>;
+type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'audioHost' | 'onPlay' | 'onStop' | 'onError' | 'onStep'>;
 
 let kitQueue = Promise.resolve();
 
@@ -17,11 +19,18 @@ async function settled(jobs: Promise<unknown>[]): Promise<void> {
   }
 }
 
+function hasHits(track: Track): boolean {
+  return track.steps.some(raw => {
+    const step = effectiveStep(raw);
+    return Array.isArray(step) ? step.some(velocity => velocity > 0) : step > 0;
+  });
+}
+
 function prepareInstruments(audio: AudioEngineApi, state: SequencerState, canLoad: () => boolean, assetBaseUrl?: string) {
   const tracks = new Map<string, Track>();
   for (const page of state.pages) {
     for (const track of page.tracks) {
-      if (!tracks.has(track.id)) tracks.set(track.id, track);
+      if (!tracks.has(track.id) && hasHits(track)) tracks.set(track.id, track);
     }
   }
 
@@ -53,12 +62,14 @@ function prepareInstruments(audio: AudioEngineApi, state: SequencerState, canLoa
 
 export function usePlayerPlayback(state: SequencerState, options: PlaybackOptions) {
   const id = useId();
-  const audio = useAudioEngine();
+  const { audioHost } = options;
+  const audio = useAudioEngine(audioHost);
   const stateRef = useRef(state);
   const optionsRef = useRef(options);
   const request = useRef<symbol | null>(null);
   const release = useRef<(() => void) | undefined>(undefined);
   const prepared = useRef<Promise<void> | null>(null);
+  const owner = useRef<PlaybackOwner>({ stop() {} });
   const started = useRef(false);
   const [isStarting, setIsStarting] = useState(false);
   const { stopAudio } = audio;
@@ -71,8 +82,9 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
   const finish = useCallback(() => {
     stopAudio();
     request.current = null;
-    release.current?.();
+    const releaseClaim = release.current;
     release.current = undefined;
+    releaseClaim?.();
     setIsStarting(false);
     if (started.current) {
       started.current = false;
@@ -87,28 +99,42 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
     finish();
   }, [finish, stopTransport]);
 
+  useLayoutEffect(() => {
+    owner.current.stop = stop;
+  }, [stop]);
+
   const play = useCallback(async () => {
     if (request.current !== null) return;
     const token = Symbol();
     request.current = token;
     try {
-      const releaseClaim = claimPlayback(id, stop);
-      if (request.current !== token) {
-        releaseClaim();
-        return;
+      if (audioHost) {
+        const currentOwner = owner.current;
+        release.current = () => audioHost.release(currentOwner);
+        audioHost.claim(currentOwner);
+        if (request.current !== token) return;
+      } else {
+        const releaseClaim = claimPlayback(id, stop);
+        if (request.current !== token) {
+          releaseClaim();
+          return;
+        }
+        release.current = releaseClaim;
       }
-      release.current = releaseClaim;
       setIsStarting(true);
 
       // Queue resume in the user gesture even if a preceding suspend hasn't settled.
       await audio.ensureRunning();
       if (request.current !== token) return;
-      prepared.current ??= prepareInstruments(
-        audio, stateRef.current, () => prepared.current !== null, optionsRef.current.assetBaseUrl,
-      ).catch(error => {
-        prepared.current = null;
-        throw error;
-      });
+      if (!prepared.current) {
+        const loading: Promise<void> = prepareInstruments(
+          audio, stateRef.current, () => prepared.current === loading, optionsRef.current.assetBaseUrl,
+        ).catch(error => {
+          if (prepared.current === loading) prepared.current = null;
+          throw error;
+        });
+        prepared.current = loading;
+      }
       await prepared.current;
       if (request.current !== token) return;
       await startTransport();
@@ -124,14 +150,20 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
     started.current = true;
     setIsStarting(false);
     optionsRef.current.onPlay?.();
-  }, [audio, id, startTransport, stop]);
+  }, [audio, audioHost, id, startTransport, stop]);
 
   useLayoutEffect(() => () => {
-    request.current = null;
-    release.current?.();
-    release.current = undefined;
     prepared.current = null;
-  }, []);
+    if (audioHost) stop();
+    else {
+      stopTransport();
+      request.current = null;
+      started.current = false;
+      setIsStarting(false);
+      release.current?.();
+      release.current = undefined;
+    }
+  }, [audioHost, stop, stopTransport]);
 
   const step = isPlaying ? currentGlobalStep : -1;
   useEffect(() => {

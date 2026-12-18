@@ -6,6 +6,10 @@ All notable changes to Drumlet are documented here.
 
 ### Added
 
+- `@pepperhorn/drumlet-player` 0.2.0 accepts stored v4 payloads and can share a
+  host's audio context and playback controls. Its Node-safe `./codec` export
+  validates patterns, converts share links and exports all 98 stock rhythms.
+
 - `@pepperhorn/drumlet-player` 0.1.0 packages the read-only React player under
   MIT with acoustic1 samples, three chrome presets and optional notation.
 - Endless grid and notation views show the whole groove in one horizontal

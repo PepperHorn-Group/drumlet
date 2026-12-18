@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { decodeShare, encodeV4 } from '../codec/share.js';
+import stickingFixture from '../state/__fixtures__/sticking-v4.json';
 import { loadPresetByName, presetToState } from '../state/presets.js';
 import { serializeProject } from '../state/projectSerializer.js';
 import { createInitialState, createNewPatternState } from '../state/sequencerReducer.js';
@@ -54,6 +56,23 @@ describe('resolveGroove', () => {
       expect(state.pages.map((page) => page.tracks[0]!.steps[0])).toEqual([3, 1]);
       expect(state).toMatchObject({ chainMode: true, loopGroove: true, pendingSplit: null });
     }
+  });
+
+  it('resolves the same tempo, pages, steps, sticking and voices from v4 data and its share code', () => {
+    const payload = decodeShare(stickingFixture.share)!;
+    const objectState = resolveGroove(payload);
+    const shareState = resolveGroove({ share: encodeV4(payload) });
+    const withoutIds = (state: typeof objectState) =>
+      JSON.parse(JSON.stringify(state, (key, value: unknown) => key === 'id' ? undefined : value));
+    expect(withoutIds(objectState)).toEqual(withoutIds(shareState));
+    expect(objectState.pages[0]!.tracks.map(track => track.id))
+      .toEqual(objectState.pages[1]!.tracks.map(track => track.id));
+  });
+
+  it('rejects invalid direct payloads before legacy defaults or grid allocation', () => {
+    const payload = decodeShare(stickingFixture.share)!;
+    expect(() => resolveGroove({ ...payload, b: 0 })).toThrow('Invalid v4 groove at b.');
+    expect(() => resolveGroove({ ...payload, sp: 1_000_001 })).toThrow('Invalid v4 groove at sp.');
   });
 
   it('resolves a Dottl export of the bundled Funky Drummer preset', () => {

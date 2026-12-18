@@ -26,10 +26,25 @@ async function withPage(browser, origin, params, check) {
   try {
     await context.addInitScript(() => {
       window.audioContexts = [];
+      window.contextLifecycleCalls = [];
+      window.scheduledSamples = 0;
+      const start = window.AudioBufferSourceNode.prototype.start;
+      window.AudioBufferSourceNode.prototype.start = function (...args) {
+        window.scheduledSamples++;
+        return start.apply(this, args);
+      };
       window.AudioContext = class extends window.AudioContext {
         constructor(...args) {
           super(...args);
           window.audioContexts.push(this);
+        }
+        suspend() {
+          window.contextLifecycleCalls.push('suspend');
+          return super.suspend();
+        }
+        close() {
+          window.contextLifecycleCalls.push('close');
+          return super.close();
         }
       };
     });
@@ -203,6 +218,38 @@ async function checkRequestsAndPlayback(browser, origin, notationFiles, report) 
   report.push({ check: 'Shared audio', result: '8 players, 1 AudioContext, suspended at idle' });
 }
 
+async function checkHostAudio(browser, origin, report) {
+  await withPage(browser, origin, { mode: 'audio-host' }, async (page, requests) => {
+    assert.equal(await page.locator('.drumlet-player').count(), 3, 'host fixture mounts 3 players');
+    assert.equal(await page.evaluate(() => window.audioContexts.length), 0, 'host context is acquired on play');
+    for (let index = 0; index < 3; index++) {
+      await clickPlay(page, index);
+      if (index > 0) {
+        await waitForPlayback(page, index - 1, 'stop');
+        await playButton(player(page, index - 1)).waitFor();
+      }
+    }
+    await page.evaluate(() => window.stopFromAudioHost());
+    await waitForPlayback(page, 2, 'stop');
+    await playButton(player(page, 2)).waitFor();
+
+    const result = await page.evaluate(() => ({
+      transitions: window.playbackEvents.filter(([, event]) => event !== 'step'),
+      contexts: window.audioContexts.map(ctx => ctx.state),
+      lifecycle: window.contextLifecycleCalls,
+      samples: window.scheduledSamples,
+      resumes: window.hostResumeCalls,
+    }));
+    assert.deepEqual(result.transitions, [[0, 'play'], [0, 'stop'], [1, 'play'], [1, 'stop'], [2, 'play'], [2, 'stop']]);
+    assert.deepEqual(result.contexts, ['running'], 'the three players share the host context after stop');
+    assert.deepEqual(result.lifecycle, [], 'the player did not suspend or close the host context');
+    assert.equal(result.resumes, 3, 'each Play gesture resumes through the host once');
+    assert.ok(requests.some(url => kitRequest(url) && /\.(ogg|m4a)$/.test(url)), 'the payload requests local kit samples');
+    assert.ok(result.samples >= 3, 'the payload schedules drum samples in the host context');
+  });
+  report.push({ check: 'Host audio + v4 object', result: '3 players, 1 lazy context, samples scheduled, preemption and host stop' });
+}
+
 await withPackedHost(async (dir, report) => {
   const require = createRequire(join(dir, 'package.json'));
   const { chromium } = require(playwrightPath || 'playwright-core');
@@ -219,6 +266,7 @@ await withPackedHost(async (dir, report) => {
       const origin = new URL(server.resolvedUrls.local[0]).origin;
       await checkStyles(browser, origin, report);
       await checkRequestsAndPlayback(browser, origin, notationFiles, report);
+      await checkHostAudio(browser, origin, report);
       console.table(report);
     } finally {
       await browser.close();

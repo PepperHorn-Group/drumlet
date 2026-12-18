@@ -66,7 +66,10 @@ export default defineConfig({
     emptyOutDir: true,
     outDir: resolve(import.meta.dirname, 'dist'),
     lib: {
-      entry: { index: resolve(src, 'player/index.ts') },
+      entry: {
+        index: resolve(src, 'player/index.ts'),
+        codec: resolve(src, 'codec/index.ts'),
+      },
       formats: ['es'],
     },
     rolldownOptions: {
