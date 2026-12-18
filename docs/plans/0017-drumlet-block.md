@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r8)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r9)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r8 → r9 (handoff review r3, 2026-12-19):** the C1b evidence flag is required for `--apply` only. Production I1 blocks view-receipt writes. A named Studio administrator runs the pre-grant AC3 probes. AC9 evidence is split the same way as AC5.
 - **r7 → r8 (handoff review r2, 2026-12-19):** the fixture is pinned to becreative `65caeb76` with the sort and both access-tier variants. The C1 merge gate is separated from the full R0 record. The R0 policies come from the permission export, and R0 runs the real feedback hook. The I1 evidence is split (inline family playback is proved on R0 with a broadcast; production stays non-broadcast). B1 filters gated junctions before every derived output, PDF included.
 - **r6 → r7 (handoff review r1, 2026-12-19):** C1 owns the canonical query fixture (both query variants), and B1 copies it. R0 follows the production stage order and starts with a permission-parity feasibility check. The drumlet lead coordinates R0 across the three repos.
 - **r5 → r6:** Contract 3 amended after the B0 spike: a lazy `getAudio()` with the host `master`, a gesture-time `resume`, a claim before loading with identity-safe release, and a deferred `smplr` import.
@@ -241,7 +242,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     - the `groove.patterns` o2m alias
     - `block_drumlet` with the spec fields
   - It appends `block_drumlet` to the `messages_blocks.item` allowed collections and keeps the existing ones.
-  - It applies Contract 5 in stages: `--stage c1a` (schema plus reads, no m2a target), `--stage c1c` (staff pattern writes) and `--stage c1b` (m2a target plus staff block writes). Each stage is a separate command with its own approval and readback. `c1b` refuses to run unless it is given `--staff-preserve-verified <0019 evidence path>`.
+  - It applies Contract 5 in stages: `--stage c1a` (schema plus reads, no m2a target), `--stage c1c` (staff pattern writes) and `--stage c1b` (m2a target plus staff block writes). Each stage is a separate command with its own approval and readback. `c1b --apply` refuses to run unless it is given `--staff-preserve-verified <0019 evidence path>`. The c1b dry run (GET/SELECT only) runs without it and reports the missing apply prerequisite.
   - **Studio field config:** `drumlet` is NOT NULL in the database, but its field meta is `required: false`, so Studio submits a paste-only form and the hook fills `drumlet` before the insert. `share_code` is a nullable input placed above `drumlet`.
   - **Readback** runs with the real BeCreative App identity and the Staff identity (not only by checking the permission rows):
     - published, draft and archived patterns, read directly and nested through `block_drumlet` and `messages_blocks`
@@ -290,6 +291,8 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     - a well-formed code with invalid v4 data (BPM 0) shows an inline field error
     - a direct JSON edit recomputes the derived fields
     - a partial update leaves the derived fields alone
+
+    **Actor:** before C1c, Staff has read access only, so these pre-grant probes are run by an existing Studio **administrator** on synthetic rows, in R0 and in production. After C1c, the paste-only save is checked again with the scoped Staff Studio identity.
 
     Production test rows are archived afterwards. All results are recorded. These probes gate C1c.
   - The seed runs only after the hook readback passes.
@@ -340,6 +343,8 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
   - Fallback cases (a) and (b), using an identity without the drumlet grant. Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
   - The fixture cleanup readback.
+  - **No view receipts in production I1.** The synthetic member's feed also lists real published broadcasts, and viewing their cards posts receipts that write `message_family_views` rows. In the production I1 browser session, block the receipt POSTs (the request from `src/lib/message-viewport.ts`), and record that no such row was written for the synthetic family.
+  - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays through the non-broadcast card's restricted share link.
   - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays, with its sticking line, on the restricted shared-message page. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
   - The draft pattern is refused.
   - Existing messages render unchanged with the gate on and off.

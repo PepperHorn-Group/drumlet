@@ -103,10 +103,10 @@ Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:
 - [ ] AC2 — The seed creates 98 patterns, a rerun writes 0 rows, and each seeded `drumlet` payload decodes and plays in drumlet.app (round-trip test in the seed's suite).
 - [ ] AC3 — Pasting a drumlet.app share link into `share_code` stores the decoded payload in `drumlet` and fills `sticking`, `bpm` and `time_sig`. A bad code is rejected with a field error and nothing is saved.
 - [ ] AC4 — `<DrumletPlayer groove={v4Payload}>` plays the same as `{ share: encodeV4(v4Payload) }` (unit test). `@pepperhorn/drumlet-player/codec` imports in plain Node with no DOM.
-- [ ] AC5 — A family member page and a shared-message page with a `block_drumlet` show the player. Tapping play sounds the groove at the block bpm (or the pattern bpm), and the sticking line shows when present.
+- [ ] AC5 — A family member page (inline for broadcasts; a card linking to the share page otherwise) and a shared-message page with a `block_drumlet` show the player. Tapping play sounds the groove at the block bpm (or the pattern bpm), and the sticking line shows when present.
 - [ ] AC6 — A message with 3 Drumlet blocks and 1 PepperScore block uses one AudioContext. Starting any player stops the one playing, in both directions (Drumlet → PepperScore and back) and while samples are still loading.
 - [ ] AC7 — A family-facing direct request for a draft or archived pattern returns nothing.
-- [ ] AC9 — A Drumlet block added in Studio survives an unrelated text edit saved from the Staff message editor, and the family page still plays it.
+- [ ] AC9 — A Drumlet block added in Studio survives an unrelated text edit saved from the Staff message editor, and it still plays for the family (inline on the family page for a broadcast message, proved on R0; through the restricted share link for the non-broadcast production fixture; see plan I1).
 - [ ] AC8 — becreative and drumlet verify commands pass. Lighthouse on a lesson page with one block shows no CLS regression from the island.
 
 ## Open questions

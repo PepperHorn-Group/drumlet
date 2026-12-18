@@ -13,7 +13,7 @@ A message block `block_drumlet` (label "Groove") renders a Drumlet player for it
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md`: AC5–AC8 (and AC6 one-context/preemption), the SSR rule.
-- Plan r8: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r9: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contract 3 (amended `audioHost`) and Contract 4 (Directus shape, `DRUMLET_BLOCK_FIELDS`, generic `blocks.item.pattern.*` paths)
   - Verification risks: Boundary C1 → B1, fallback cases (a)–(c), the R0 rehearsal, the production test fixture
   - Task **B1** (owned files, analytics, acceptance, verify) and **I1** (the pre-merge gate)
@@ -75,6 +75,11 @@ These override r1 and the body where they conflict.
 4. **"Groove unavailable"** shows only when the junction is still visible but its pattern can't be read. That is part of acceptance.
 5. **Analytics, the whole payload.** The test asserts the entire outgoing request for `groove_play` and `groove_stop`, not only `data`. The current scrubber keeps the family identifier in top-level `id` and `data.family`. Groove events must carry only `pattern_id` and `block_id` as event data, with no family identifier in either place. If that needs a per-event exception in the scrubber, it's in your owned file.
 6. **AC5 evidence split (for I1, which the drumlet lead runs).** Production I1 stays non-broadcast: the family feed shows the right card and "Groove" label, and the block plays on the restricted shared-message page. Inline family-page playback, which becreative renders only for broadcasts, is proved on R0 with a broadcast fixture message. Your preview must support both.
+
+## Amendment r3 (2026-12-19, after handoff review r3; plan r9)
+
+1. **No view receipts during production I1.** The synthetic member's feed also shows real broadcasts, and viewing their cards posts receipts (`src/lib/message-viewport.ts` → `recordMessageViews`). The I1 browser session blocks those POSTs. Make sure the preview build allows that, for example through request interception, without changing production behaviour.
+2. **AC9 evidence split** (run by the drumlet lead): on R0, the broadcast block plays inline on the family page after a Staff text edit is saved. In production, it plays through the non-broadcast card's share link after the save.
 
 ## Open questions
 

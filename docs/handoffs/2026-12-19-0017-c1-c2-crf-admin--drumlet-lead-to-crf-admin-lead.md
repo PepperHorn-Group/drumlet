@@ -13,7 +13,7 @@ crf-admin gets a `groove_pattern` library (drumlet v4 JSON, linked to the existi
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md` (approved 2026-12-18): AC1–AC3, AC9, the field list, and the crf-staff preserve section.
-- Plan r8: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r9: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contracts 1, 2, 4 and 5 (grammar, codec API, Directus shape, grant matrix)
   - Verification risks: the R0 rehearsal, the permission bootstrap, the production test fixture, Recovery
   - Tasks **C1** and **C2** (owned files, acceptance, verify), I1, and the merge order
@@ -82,6 +82,11 @@ These override r1 and the body where they conflict.
 3. **R0 policies come from the read-only permission export**, not the schema snapshot. Any exception to R0-before-production (for example, if parity can't be reached) needs a plan amendment the owner approves. Don't settle for "live readback only" on your own.
 4. **Real feedback hook on R0.** Build `extensions/feedback` and install it into the fixture's extensions folder. Seed synthetic copies of its rule data, so the Staff A4c and Recap parity checks run against the real hook.
 5. **R0 needs a broadcast fixture message too.** becreative renders blocks inline on the family page only for broadcasts, so add one synthetic broadcast message with a Drumlet block on the fixture, alongside the non-broadcast test channel message. Production stays non-broadcast.
+
+## Amendment r3 (2026-12-19, after handoff review r3; plan r9)
+
+1. **C1b dry run.** Only `--stage c1b --apply` requires `--staff-preserve-verified`. The c1b dry run (GET/SELECT only) runs without it and reports the missing apply prerequisite. That's how the C1 merge gate gets all three dry runs.
+2. **AC3 probe actor.** Before C1c, Staff can only read, so an existing Studio **administrator** runs the pre-grant AC3 probes (create and update on synthetic rows), on R0 and in production. After C1c, check the paste-only save again with the scoped Staff Studio identity. Don't open Staff writes early.
 
 ## Open questions
 
