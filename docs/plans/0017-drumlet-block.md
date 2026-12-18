@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r5)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r6)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r5 → r6:** Contract 3 amended after the B0 spike: a lazy `getAudio()` with the host `master`, a gesture-time `resume`, a claim before loading with identity-safe release, and a deferred `smplr` import.
 - **r3 → r4 (owner decisions, 2026-12-18):**
   - Every crf-admin step is **rehearsed on a disposable Directus** (crf-admin 0137 precedent) before production.
   - The Staff data-loss fix is a **separate, urgent crf-staff item (drumlet 0019)**, and this plan depends on it.
@@ -78,9 +79,21 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
    - The app's lenient decoder (`decodePayload`) keeps its current behaviour, with its own tests.
 3. **Player API (0.2.0)**:
    - `groove` accepts a `V4Payload`, which plays the same as `{ share: encodeV4(payload) }`.
-   - New optional prop `audioHost?: { context: AudioContext; claim(owner: { stop(): void }): void; release(owner: { stop(): void }): void }`.
-     - With `audioHost`, the player schedules into `context`, calls `claim` on play and `release` on stop or unmount, and stops when the host calls `owner.stop()`.
-     - With `audioHost`, the player never creates, suspends or closes a context.
+   - New optional prop `audioHost?: AudioHost` (amended after B0, see the [B0 return](../handoffs/2026-12-18-0017-b0-host-audio-spike--codex-to-lead.md) on `orch/0017-b0-spike-report`):
+     ```ts
+     type Owner = { stop(): void }
+     interface AudioHost {
+       getAudio(): { context: AudioContext; master: AudioNode } | null  // lazy, synchronous
+       resume(context: AudioContext): Promise<boolean>                // called in the Play gesture
+       claim(owner: Owner): void
+       release(owner: Owner): void
+     }
+     ```
+     becreative passes PepperScore's `getSharedAudio`, `resumeAudio`, `claimPlayback` and `releasePlayback` directly.
+     - One stable owner per mounted player. `claim` runs synchronously on Play, **before** any await (sample loading included). `owner.stop()` cancels the transport and invalidates the pending play at once. `release` uses the same owner on stop, end, error or unmount, and a stale completion never releases a newer claim.
+     - On first play the player gets the graph and routes a private gain into `master`. It calls `resume` in each Play gesture. A null graph, a `false` resume or a rejection releases the claim and reports an error; the player never falls back to its own context.
+     - With `audioHost`, the player never creates, suspends or closes a context. It stops only its own voices and disconnects its own nodes on teardown.
+     - Importing the package doesn't load `smplr` at module load: that import is deferred to first play (the SSR rule in the spec).
    - Without `audioHost`, behaviour is unchanged.
 4. **Directus shape that becreative reads**. Both message routes already request `blocks.item.*`. Directus ignores collection-scoped M2A paths (`blocks.item:block_drumlet.…`) next to that wildcard: see `becreative/src/lib/wwwo-view.ts:53`, checked live on 2026-10-25. So:
    - The block's scalar fields (`title, caption, chrome, view, display, bpm, show_sticking, pattern`) arrive through the existing `blocks.item.*`.
