@@ -1,9 +1,13 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r3)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r4)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
+- **r3 → r4 (owner decisions, 2026-12-18):**
+  - Every crf-admin step is **rehearsed on a disposable Directus** (crf-admin 0137 precedent) before production.
+  - The Staff data-loss fix is a **separate, urgent crf-staff item (drumlet 0019)**, and this plan depends on it.
+  - All 6 findings of plan review r3 were accepted.
 - **r2 → r3:** all 7 findings of plan review r2 were accepted. **crf-admin has no dev Directus**: the only instance is production (`directus-crfadmin`). Every crf-admin step therefore targets production and follows the house pattern: dry run, snapshot, owner-approved apply, additive changes only. The integrated check uses a staff-only test message in production while becreative runs as a preview build with the gate on. Families see nothing until the production gate is turned on at the end.
 
 | Repo | Verify | Default branch | Lead |
@@ -50,7 +54,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
      - optional `vm`, `vo` and `rv`
      - voice fields as the encoder writes them: `st: "dm"` with `i`/`g`, `st: "sf"` with `sf`, or `st: "k"` with `ki`/`ks`. A track with no `st` uses the decoder's default voice and is accepted, because the encoder emits that form for some tracks.
    - **Pages:** `pg` holds at least 1 page. Each page has:
-     - optional `n` (page name; the encoder always writes it)
+     - optional `n` (page name; the encoder omits default names)
      - optional `h`: an array of `[step, label]` tuples
      - `s`: one entry per track. An entry is either numeric `0` (a silent track on this page) or a string of **exactly `sp` step tokens**. A token is one velocity digit, or a parenthesised multi-hit group such as `(3,0,3)`, which counts as one step.
      - optional `k`, as in 0018: `0` or exactly `sp` symbols from `RLB-`. Sticking may mark rests (ledger S40).
@@ -60,7 +64,10 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 2. **Codec API** (`@pepperhorn/drumlet-player/codec`, 0.2.0):
    - **Packaging:** ESM, with no React, DOM, audio or verovio imports. It runs on Node 20 or later.
    - `validateV4(x: unknown): { ok: true; payload: V4Payload } | { ok: false; errors: { path: string; message: string }[] }`. This is the strict validator.
-   - `decodeShare(codeOrUrl: string): V4Payload | null`. Decodes with the app decoder, then re-encodes to canonical form.
+   - `decodeShare(codeOrUrl: string): V4Payload | null`. **Validates first, then normalises.**
+     - A v4 code is base64-decoded to raw JSON, and `validateV4` runs on that raw JSON **before** any normalisation, so invalid input (BPM 0, `RX--` sticking, a `3x000` step) returns null instead of being silently repaired.
+     - v1–v3 codes are upgraded version by version, then validated.
+     - Both ingress paths (share code and direct JSON) enforce the same grid bound as the app decoder (`shareCodec.ts:194`).
      - Accepts a bare code, `#s=…`, or a full drumlet.app URL.
      - Upgrades v1–v3 codes to v4 and fills in default voices.
      - Returns null unless the result passes `validateV4`.
@@ -84,12 +91,24 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
    | Identity | `groove_pattern` | `block_drumlet` | `messages_blocks` (m2a `item` → `block_drumlet`) |
    |---|---|---|---|
    | BeCreative App | read Contract 4 fields, published only (direct and nested) | read Contract 4 fields | read, existing fields unchanged |
-   | Staff Portal (scoped) and the Staff Studio role | read all fields and statuses, create, update; **no delete** | read, create, update, delete (grant **C1b**, see below) | m2a target `block_drumlet`: create and update (grant **C1b**) |
+   | Staff Portal (scoped) and the Staff Studio role | read (C1a); create, update (C1c); **never delete** | read (C1a); create, update, delete (C1b) | m2a target `block_drumlet`: create and update (C1b) |
    | any other non-admin | none | none | unchanged |
 
    `messages_blocks.item` keeps all its existing allowed collections. `block_drumlet` is appended to them.
 
-   **Grants come in two stages.** **C1a**, with the schema, grants the BeCreative App reads and the staff reads and writes on `groove_pattern`. **C1b** grants the staff write access to `block_drumlet` and the ability to attach it through `messages_blocks`. C1b is applied only after S1 is deployed to Staff production and AC9 passes there. Until then, no non-admin identity can attach a Drumlet block, so Staff's full-replace save has nothing to drop.
+   **Grants come in three stages, each applied and read back on its own:**
+   - **C1a**, with the schema:
+     - creates `groove_pattern` and `block_drumlet`, **but does not add `block_drumlet` to the `messages_blocks.item` targets yet**, so nothing can be attached
+     - grants the BeCreative App its reads
+     - grants staff **read only** on both collections
+   - **C1c**, after the C2 hook is deployed and its valid and invalid write probes pass in that environment:
+     - grants staff create and update on `groove_pattern`
+     - checks existing rows with `validateV4` first
+     - if the hook is rolled back, C1c is revoked again
+   - **C1b**, only after drumlet 0019 (the Staff preserve fix) is in Staff production:
+     - appends `block_drumlet` to the `messages_blocks.item` targets
+     - grants staff block writes
+     - before granting, an effective-permission probe confirms that direct and nested junction writes are limited as intended, including linking an existing item by scalar id
 
 ## Verification risks
 
@@ -112,7 +131,20 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - With the gate on, the query runs through a bounded fallback built on the existing `requestWwwoMessages` retry. If Directus refuses a drumlet field, or the `block_drumlet` collection can't be read, the query retries without the drumlet fields. Existing WWWO retry behaviour is kept.
   - B1 tests, using a fake client and a mixed-block message: (a) a refused nested `pattern` field, (b) an unreadable `block_drumlet` collection, and (c) a WWWO field refusal at the same time. In every case, legacy content comes back unchanged. When the junction is still visible, Drumlet blocks render the "Groove unavailable" card.
   - I1 repeats (a) and (b) against production Directus (by temporarily querying with an identity that lacks the grant) before B1 merges.
-- **Boundary C1/C2 → S1 (data loss).** The C1b grant (staff attach) waits for S1 in Staff production plus AC9 passing there. Studio admins could attach a block before that. The runbook tells admins not to, and I1 uses a staff-only test message.
+- **Disposable Directus rehearsal (R0, before any production write).**
+  - Directus at the production version, on loopback, with PostgreSQL, following crf-admin `docs/evidence/0137/t1-postgres-fixture.md`.
+  - It is loaded with a **schema-only** snapshot of production (`schema snapshot`, no customer rows) plus synthetic rows: a test family, members, channel and messages with mixed blocks.
+  - C1a, C2 (hook and seed), C1c and C1b all run there first, with the same scripts and identities (the policies are copied from the snapshot).
+  - The full I1 check runs there too, against the becreative preview pointed at the fixture, including the Studio paste-only save.
+  - Production steps start only after the rehearsal record is committed in crf-admin `docs/evidence/0017/`.
+- **Boundary → drumlet 0019 (data loss).** No `block_drumlet` can be attached anywhere until C1b. C1b waits for 0019 in Staff production. The race between a Studio attach and a Staff save is 0019's acceptance A3.
+- **Production test fixture.** Production checks use a **synthetic test family and channel** that are verified before use:
+  - zero real members or recipients
+  - `is_broadcast_message=false`
+  - the message stays unpublished except during the preview check, and notifications are checked as not sent
+  - the share secret is used only inside the restricted preview test
+
+  Afterwards, the fixture message is archived, its share link is read back as invalid, and the synthetic family is removed.
 - **Recovery (C1).** The runbook, modelled on `docs/runbooks/0165-apple-music.md`, covers:
   - **Before apply:** a drift check against the plan.
   - **Partial apply:** a re-plan shows only the remaining steps, and apply resumes with a new snapshot.
@@ -162,7 +194,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Release:** after merge, the lead tags `player-v0.2.0` (owner OK) and checks `npm view @pepperhorn/drumlet-player@0.2.0`.
 
 ### C1 — schema, grants, runbook (crf-admin)
-- **Depends on:** B0 (no schema change until the player approach is confirmed). It can run alongside T1.
+- **Depends on:** B0 (no schema change until the player approach is confirmed). It can run alongside T1. Every production apply follows a passing R0 rehearsal of the same stage.
 - **Kind:** impl
 - **Risk:** high (schema, grants, live Directus)
 - **Owns (crf-admin):**
@@ -170,6 +202,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - `scripts/drumlet-blocks/package.json` and its lockfile (C2 adds dependencies later in its own PR)
   - `scripts/drumlet-blocks/README.md`
   - `docs/runbooks/0017-drumlet-blocks.md`
+  - `scripts/drumlet-blocks/fixture/**`: the R0 disposable Directus setup (containers, production schema-only snapshot import, synthetic family, channel and messages, teardown) and `docs/evidence/0017/`
 - **Acceptance:** spec AC1, plus:
   - The dry run sends only GETs and SELECTs. `--apply` writes a `0600` snapshot first.
   - It creates:
@@ -177,17 +210,21 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     - the `groove.patterns` o2m alias
     - `block_drumlet` with the spec fields
   - It appends `block_drumlet` to the `messages_blocks.item` allowed collections and keeps the existing ones.
-  - It applies Contract 5, stage C1a only. `grants.mjs --stage c1b` applies C1b as a separate, separately approved command.
+  - It applies Contract 5 in stages: `--stage c1a` (schema plus reads, no m2a target), `--stage c1c` (staff pattern writes) and `--stage c1b` (m2a target plus staff block writes). Each stage is a separate command with its own approval and readback. `c1b` refuses to run unless it is given `--staff-preserve-verified <0019 evidence path>`.
+  - **Studio field config:** `drumlet` is NOT NULL in the database, but its field meta is `required: false`, so Studio submits a paste-only form and the hook fills `drumlet` before the insert. `share_code` is a nullable input placed above `drumlet`.
   - **Readback** runs with the real BeCreative App identity and the Staff identity (not only by checking the permission rows):
     - published, draft and archived patterns, read directly and nested through `block_drumlet` and `messages_blocks`
     - B1's query fixture (`drumlet-message-query.json`, copied from Contract 4 until B1 exists), run on a mixed-block staff-only test message
     - a check that no non-admin identity can delete patterns
   - A second plan run is empty.
   - The runbook has the Recovery steps above.
-- **Verify:** `cd scripts/drumlet-blocks && npm ci && npm test`, then a production dry run. Apply C1a with the owner's OK. Apply C1b later, after S1 is in Staff production and AC9 passes, with a second OK.
+- **Verify:**
+  1. `cd scripts/drumlet-blocks && npm ci && npm test`
+  2. The R0 rehearsal of all stages, with evidence in `docs/evidence/0017/`.
+  3. A production dry run, then C1a (owner OK). C1c comes after C2's production hook probes (OK). C1b comes after 0019 is in Staff production (OK).
 
 ### C2 — insert-only seed + share-code hook, deployed (crf-admin)
-- **Depends on:** T1 published, C1 applied to the target
+- **Depends on:** T1 published, C1a applied to the target
 - **Kind:** impl
 - **Risk:** low
 - **Owns (crf-admin):**
@@ -204,7 +241,8 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - When `share_code` is set, it decodes the code into `drumlet` and clears `share_code`. This makes paste-only creation work even though `drumlet` is required.
   - On any write that changes `drumlet`, directly or through `share_code`, it recomputes `sticking`, `bpm` and `time_sig`.
   - A partial update that doesn't touch either field leaves the derived fields alone.
-  - Invalid input throws `InvalidPayloadError` with the field path, and the row is unchanged.
+  - Invalid input throws Directus `FailedValidationError`s (one per field, with `field` and `type` set), which Studio shows inline. The row is unchanged.
+  - The hook validates raw input with `validateV4` before any normalisation (Contract 2), so a well-formed share code carrying invalid v4 data is rejected.
 - **Acceptance:** spec AC2, AC3, plus:
   - **Seed tests (fake Directus):**
     - the first run makes 98 creates
@@ -214,7 +252,14 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     - the seeded content (tracks, steps, sticking, bpm) matches `stockRhythmsAsV4`
   - **Hook tests:** each case in the hook rules above.
   - **Deploy:** `scripts/deploy-extension.sh drumlet-pattern` targets the production sidecar (`DEPLOY_SIDECAR` defaults to `root@directus-crfadmin`), the only instance. It needs the owner's OK, an explicit `DEPLOY_SIDECAR` on the command line, and the Directus restart the script prints afterwards. The runbook records the command, the rollback lines the script prints, and the hook readback (extension listed, and a create with a bad `share_code` returns the field error).
-  - **AC3 in Studio (production, test rows):** paste a share link into a new draft pattern, save, and see the decoded fields. Paste a bad code and see the field error. Archive the test row afterwards. Record both.
+  - **AC3 in Studio, first on R0, then on production after deploy:**
+    - paste a valid share link into a new draft pattern and save; the decoded fields appear
+    - a bad code shows an inline field error
+    - a well-formed code with invalid v4 data (BPM 0) shows an inline field error
+    - a direct JSON edit recomputes the derived fields
+    - a partial update leaves the derived fields alone
+
+    Production test rows are archived afterwards. All results are recorded. These probes gate C1c.
   - The seed runs only after the hook readback passes.
 - **Verify:** the seed and extension `npm test`, then the production deploy and readback, the seed `--apply` (owner OK) and a rerun showing 0 writes.
 
@@ -251,29 +296,17 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     - jsDelivr kit fetches succeeding with no CSP report
   - Lighthouse, mobile preset: CLS on a one-block lesson page against the same page on `master`. Pass means CLS ≤ 0.1 and no more than 0.02 above the baseline.
 
-### S1 — preserve non-editable blocks + label (crf-staff)
-- **Depends on:** C1a applied
-- **Kind:** impl
-- **Risk:** high (data-loss path)
-- **Approach: preserve on the server.** On save, `update.ts` reads the message's stored junctions independently. It keeps every junction whose collection the editor can't author, with the same junction id, item id and relative sort position, whatever the client sends. Client `preserve` drafts become a display hint, not a requirement. This covers older clients and omitted or stale preserve entries.
-- **Owns (crf-staff):**
-  - `src/pages/api/messages/update.ts`: the server-side preserve, and including the stored junction primary key in the full-replacement payload
-  - `src/lib/data/message-fields.ts` and `src/lib/data/messages-page-data.ts`: project the item `id` and `collection` for every block, so the editor can list non-editable blocks
-  - `src/pages/messages/[id]/edit.astro`, `src/components/message/MessageComposer.tsx` and the block registry it uses: show non-editable blocks as read-only "kept as is" cards
-  - `src/lib/feedback-rules.ts`: `block_drumlet: 'Groove'`
-  - tests for all of the above
-- **Acceptance:** spec AC9.
-  - A message with a `block_drumlet` and a `block_score` between two editable blocks keeps the same junction ids, item ids and order through a Staff edit of unrelated text, both with and without client preserve entries.
-  - A client draft that references a non-editable item not attached to this message returns 409 before any write.
-  - The `block_wwwo` behaviour is unchanged.
-- **Verify:** crf-staff verify, then on Staff staging against production Directus with a staff-only test message: attach in Studio as admin, edit in Staff, and confirm the junction rows and that a family-route preview plays the block. Then deploy to Staff production and repeat. AC9 passing in production unlocks C1b.
-- **Note:** `block_score` and `block_tickle_me` are probably dropped by Staff edits today. The crf-staff lead confirms this first and, if so, ships the server-side preserve as its own urgent fix ahead of the label.
+### S1 — Staff preservation (now drumlet 0019, crf-staff)
+- Moved out of this plan by owner decision on 2026-12-18. See `docs/handoffs/2026-12-18-0019-staff-preserve-blocks--drumlet-lead-to-crf-staff-lead.md`.
+- 0019 makes Staff saves send explicit M2A changes for editable junctions only, so a text-only save omits `blocks`, races are covered, and the `block_drumlet` label is added. It also checks the existing data loss for `block_score` and `block_tickle_me`.
+- **This plan depends on it:** C1b requires 0019 in Staff production. I1 re-checks spec AC9 with a real `block_drumlet`.
 
 ### I1 — integrated check, pre-merge for B1 (this lead)
-- **Depends on:** C2 deployed and seeded (production), S1 in Staff production, C1b applied, B1 candidate as a preview build pointed at production Directus with the gate on
+- **Depends on:** the R0 rehearsal passed, C2 deployed and seeded in production, C1c and C1b applied, 0019 in Staff production, and the B1 candidate as a preview build pointed at production Directus with the gate on
 - **Checks:**
-  - AC5–AC7 and AC9 end to end with real identities, on a staff-only test message in a test channel: a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
-  - Fallback cases (a) and (b), using an identity without the drumlet grant.
+  - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
+  - Fallback cases (a) and (b), using an identity without the drumlet grant. Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
+  - The fixture cleanup readback.
   - The family page and the shared-message page play the block, and the sticking line shows.
   - The draft pattern is refused.
   - Existing messages render unchanged with the gate on and off.
@@ -281,7 +314,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Gate:** B1 merges only after I1 passes. The production gate is turned on afterwards, with the owner's OK and after C1, C2 and S1 are in production.
 
 ## Merge order
-B0 → T1 → release 0.2.0 → C1 (merge and apply C1a after B0, alongside T1) → C2 (deploy hook, seed) → S1 (preserve fix may go first) → C1b → I1 → B1 (gate off) → production gate on (owner OK)
+0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged → **R0 rehearsal** (C1a, C2, C1c, C1b, I1 on disposable Directus) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
 
 ## Risks
 - becreative master auto-deploys. B1 ships with `DRUMLET_BLOCKS_ENABLED` off. Until it is on, production queries don't change.
