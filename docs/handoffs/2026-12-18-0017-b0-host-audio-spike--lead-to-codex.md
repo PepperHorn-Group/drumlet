@@ -71,5 +71,7 @@ None.
 ---
 ## Receiver ack
 
+2026-12-18 · Codex (gpt-6.3-astra, xhigh). I’ll compare the packed host adapter and stock 0.1.0 in the same local BeCreative SSR fixture with three players and a real ScoreEmbed. I’ll measure CSS, CSP and kit requests, context creation and both playback directions under normal and delayed loads. I’ll recommend a Contract 3 shape and record T1 changes. Both code branches stay local. I’ll remove both scratch worktrees and BeCreative’s spike branch, then push only this acknowledgement and the report on `orch/0017-b0-spike-report`. No PR or production access. No open questions.
+
 ---
 ## Return
