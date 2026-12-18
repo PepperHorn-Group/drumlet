@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r9)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r10)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r9 → r10 (C1 findings on R0, 2026-12-19; attachment choice by the owner):** leaving `block_drumlet` out of the m2a targets stops Studio and nested writes only, so every stage checks for stray junctions. The tiers-on query shapes are expected to return 403 until `access_tier` exists.
 - **r8 → r9 (handoff review r3, 2026-12-19):** the C1b evidence flag is required for `--apply` only. Production I1 blocks view-receipt writes. A named Studio administrator runs the pre-grant AC3 probes. AC9 evidence is split the same way as AC5.
 - **r7 → r8 (handoff review r2, 2026-12-19):** the fixture is pinned to becreative `65caeb76` with the sort and both access-tier variants. The C1 merge gate is separated from the full R0 record. The R0 policies come from the permission export, and R0 runs the real feedback hook. The I1 evidence is split (inline family playback is proved on R0 with a broadcast; production stays non-broadcast). B1 filters gated junctions before every derived output, PDF included.
 - **r6 → r7 (handoff review r1, 2026-12-19):** C1 owns the canonical query fixture (both query variants), and B1 copies it. R0 follows the production stage order and starts with a permission-parity feasibility check. The drumlet lead coordinates R0 across the three repos.
@@ -101,7 +102,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 4. **Directus shape that becreative reads**. Both message routes already request `blocks.item.*`. Directus ignores collection-scoped M2A paths (`blocks.item:block_drumlet.…`) next to that wildcard: see `becreative/src/lib/wwwo-view.ts:53`, checked live on 2026-10-25. So:
    - The block's scalar fields (`title, caption, chrome, view, display, bpm, show_sticking, pattern`) arrive through the existing `blocks.item.*`.
    - The pattern is expanded with **generic nested paths**: `blocks.item.pattern.id`, `.label`, `.drumlet`, `.sticking`, `.bpm`, `.time_sig` and `.status`. Only `block_drumlet` has a `pattern` field, so the paths expand only there, the same way WWWO's `songs` paths do.
-   - These paths live in one exported constant, `DRUMLET_BLOCK_FIELDS`, in `becreative/src/lib/drumlet-blocks.ts`. **C1 owns the canonical query fixture**, `crf-admin/scripts/drumlet-blocks/fixture/drumlet-message-query.json`. It holds both becreative query variants as they are today (family member messages and the shared message by secret, with their own filters, field lists and limits), each with `DRUMLET_BLOCK_FIELDS` added. It is pinned to becreative `65caeb76` (`src/lib/directus.ts`), keeps each query's sort (the family query sorts by `-date_created`), and has both `PUBLIC_ACCESS_TIERS` variants (off and on), so it holds 4 query shapes, each labelled. C1's readback replays it. B1 copies it byte-for-byte into `becreative/src/lib/__fixtures__/drumlet-message-query.json`, and a test checks that its queries match. Any change goes through the drumlet lead and updates both copies.
+   - These paths live in one exported constant, `DRUMLET_BLOCK_FIELDS`, in `becreative/src/lib/drumlet-blocks.ts`. **C1 owns the canonical query fixture**, `crf-admin/scripts/drumlet-blocks/fixture/drumlet-message-query.json`. It holds both becreative query variants as they are today (family member messages and the shared message by secret, with their own filters, field lists and limits), each with `DRUMLET_BLOCK_FIELDS` added. It is pinned to becreative `65caeb76` (`src/lib/directus.ts`), keeps each query's sort (the family query sorts by `-date_created`), and has both `PUBLIC_ACCESS_TIERS` variants (off and on), so it holds 4 query shapes, each labelled. C1's readback replays it. **Expected results:** a replay passes when its result with `DRUMLET_BLOCK_FIELDS` matches its result without them, apart from the Drumlet data. Both tiers-off shapes must return 200 through becreative's existing `requestWwwoMessages` fallback. Both tiers-on shapes are recorded as "expected 403 until `access_tier` exists", since neither `messages_blocks` nor `sheets` has that field in production. B1 copies it byte-for-byte into `becreative/src/lib/__fixtures__/drumlet-message-query.json`, and a test checks that its queries match. Any change goes through the drumlet lead and updates both copies.
    - Grants: the BeCreative App reads the `block_drumlet` scalar fields, **including the parent `pattern`**, and only published `groove_pattern` rows.
 5. **Effective grant matrix (C1)**. Every cell is verified by readback with the real identity:
 
@@ -115,9 +116,10 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 
    **Grants come in three stages, each applied and read back on its own:**
    - **C1a**, with the schema:
-     - creates `groove_pattern` and `block_drumlet`, **but does not add `block_drumlet` to the `messages_blocks.item` targets yet**, so nothing can be attached
+     - creates `groove_pattern` and `block_drumlet`, **but does not add `block_drumlet` to the `messages_blocks.item` targets yet**, so Studio and nested writes can't attach it. A direct API write with a scalar item id still can (see the stray-junction check below)
      - grants the BeCreative App its reads
      - grants staff **read only** on both collections
+   - **Stray-junction check (owner decision, 2026-12-19).** Directus 12.7.0 accepts a direct `messages_blocks` write with `collection: "block_drumlet"` and a scalar item id, whatever the m2a target list says, because Staff, Staff Portal (scoped) and MCP already hold unrestricted create and update grants there. The owner accepted this rather than change the live grants or add a database constraint. So the C1a, C1c and C1b dry runs, the start of each apply, and each readback count `messages_blocks` rows with `collection = block_drumlet`. Before C1b is applied the count must be 0. Otherwise the stage stops and reports the rows; it never deletes them. R0 also proves that a stray junction doesn't break either message query after C1a, as the BeCreative App identity.
    - **C1c**, after the C2 hook is deployed and its valid and invalid write probes pass in that environment:
      - grants staff create and update on `groove_pattern`
      - checks existing rows with `validateV4` first
@@ -125,7 +127,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
    - **C1b**, only after drumlet 0019 (the Staff preserve fix) is in Staff production:
      - appends `block_drumlet` to the `messages_blocks.item` targets
      - grants staff block writes
-     - before granting, an effective-permission probe confirms that direct and nested junction writes are limited as intended, including linking an existing item by scalar id
+     - before granting, an effective-permission probe confirms that **nested** junction writes to `block_drumlet` are refused, and records that scalar-id writes are accepted (a known limit of the existing `messages_blocks` grants)
 
 ## Verification risks
 
@@ -169,7 +171,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - C1a, C2 (hook and seed), C1c and C1b all run there first, with the same scripts and identities (the policies come from the read-only permission export, not the schema snapshot).
   - The full I1 check runs there too, against the becreative preview pointed at the fixture, including the Studio paste-only save.
   - Production steps start only after the rehearsal record is committed in crf-admin `docs/evidence/0017/`.
-- **Boundary → drumlet 0019 (data loss).** No `block_drumlet` can be attached anywhere until C1b. C1b waits for 0019 in Staff production. The race between a Studio attach and a Staff save is 0019's acceptance A3.
+- **Boundary → drumlet 0019 (data loss).** Studio and nested writes can't attach a `block_drumlet` until C1b. A deliberate scalar-id API call can, which the stray-junction check in Contract 5 covers. C1b waits for 0019 in Staff production. The race between a Studio attach and a Staff save is 0019's acceptance A3.
 - **Production test fixture.** Production checks use a **synthetic test family and channel** that are verified before use:
   - zero real members or recipients
   - `is_broadcast_message=false`
