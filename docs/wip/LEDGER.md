@@ -5,12 +5,14 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0017
+Next ID: 0019
 
 ## Active
 
 | K | Title | Status | Waiting on | Owner (provider/model) | Branch | PR | Worktree | T3 task/thread | Spec | Plan | Latest handoff | Updated |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0017 | Drumlet block: groove pattern library (crf-admin) played in becreative (cross-repo: crf-admin, becreative, crf-staff) | specced | human: approve spec 0017 (3 open questions) | lead | — | — | — | — | [spec](../specs/0017-drumlet-block.md) | — | — | 2026-12-18 |
+| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | dispatched | child 0018-impl-r1 | codex/gpt-6.2-sol high | orch/0018-sticking | — | created by T3 | 0018-impl-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [handoff](../handoffs/2026-12-18-0018-sticking--lead-to-codex.md) | 2026-12-18 |
 
 ## Done / closed
 
@@ -94,6 +96,7 @@ Next ID: 0017
 Last health scan: never
 
 ## Log
+2026-12-18 ph-orch kit v6 → v11.1 (#55, d88af59), plus a context profile in .claude/settings.json. 0017 specced: owner chose a pattern library (crf-admin `groove_pattern`, drumlet v4 JSON, linked to the `groove` styles) over JSON on the block. becreative/crf-admin/crf-staff halves get handed to their leads after spec approval. 0018 (crf-admin 0154-t1 sticking) taken into this repo with owner OK, dispatched to codex gpt-6.2-sol high.
 <!-- One line per status change, newest first: YYYY-MM-DD NNNN old→new — note -->
 2026-11-28 0016 merged (#54; auto-merge, 50 code lines). No active rows remain
 2026-11-28 0016 dispatched→in-review — PR #54 head 6c31fa2 (268 tests); review r1 claudeAgent claude-opus-5-5
