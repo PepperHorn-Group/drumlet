@@ -12,7 +12,7 @@ Next ID: 0019
 | K | Title | Status | Waiting on | Owner (provider/model) | Branch | PR | Worktree | T3 task/thread | Spec | Plan | Latest handoff | Updated |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0017 | Drumlet block: groove pattern library (crf-admin) played in becreative (cross-repo: crf-admin, becreative, crf-staff) | specced | human: approve spec 0017 (3 open questions) | lead | — | — | — | — | [spec](../specs/0017-drumlet-block.md) | — | — | 2026-12-18 |
-| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | dispatched | child 0018-impl-r1 | codex/gpt-6.2-sol high | orch/0018-sticking | — | created by T3 | 0018-impl-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [handoff](../handoffs/2026-12-18-0018-sticking--lead-to-codex.md) | 2026-12-18 |
+| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | in-review | review 0018-review-r1 | codex/gpt-6.2-sol high | orch/0018-sticking | [#58](https://github.com/PepperHorn-Group/drumlet/pull/58) | /home/shaun/.t3/worktrees/drumlet/t3-3a4da9d7-d760616b906d3d98 | 0018-review-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [return](../handoffs/2026-12-18-0018-sticking--codex-to-lead.md) | 2026-12-18 |
 
 ## Done / closed
 
@@ -97,6 +97,7 @@ Last health scan: never
 
 ## Log
 2026-12-18 ph-orch kit v6 → v11.1 (#55, d88af59), plus a context profile in .claude/settings.json. 0017 specced: owner chose a pattern library (crf-admin `groove_pattern`, drumlet v4 JSON, linked to the `groove` styles) over JSON on the block. becreative/crf-admin/crf-staff halves get handed to their leads after spec approval. 0018 (crf-admin 0154-t1 sticking) taken into this repo with owner OK, dispatched to codex gpt-6.2-sol high.
+2026-12-18 0018 dispatched→in-review: PR #58 head be6d2e2 (284 tests, 98 stock codes byte-identical). Earlier: blocked on App.tsx ownership, unblocked by amendment r1 (#57). Review r1 claudeAgent claude-opus-5-5 high, task node:delegated-task:command%3Amcp%3Adf3f5379-2a0a-4ed9-871f-00300984c32f%3Adelegate-task%3A0018-review-r1
 <!-- One line per status change, newest first: YYYY-MM-DD NNNN old→new — note -->
 2026-11-28 0016 merged (#54; auto-merge, 50 code lines). No active rows remain
 2026-11-28 0016 dispatched→in-review — PR #54 head 6c31fa2 (268 tests); review r1 claudeAgent claude-opus-5-5
