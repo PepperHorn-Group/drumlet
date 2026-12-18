@@ -3,6 +3,7 @@ import {
   forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo,
   useReducer, useRef, useState, type CSSProperties, type Ref,
 } from 'react';
+import type { AudioHost } from '../audio/sharedAudioContext.js';
 import EndlessGrid from '../components/EndlessGrid.js';
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
@@ -22,6 +23,7 @@ export interface DrumletPlayerProps {
   theme?: 'light' | 'dark';
   bpm?: number;
   assetBaseUrl?: string;
+  audioHost?: AudioHost;
   className?: string;
   onReady?(): void;
   onPlay?(): void;

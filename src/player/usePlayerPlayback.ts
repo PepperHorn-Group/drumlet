@@ -7,7 +7,7 @@ import type { SequencerState, Track } from '../state/sequencerReducer.js';
 import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 
-type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'onPlay' | 'onStop' | 'onError' | 'onStep'>;
+type PlaybackOptions = Pick<DrumletPlayerProps, 'audioHost' | 'assetBaseUrl' | 'onPlay' | 'onStop' | 'onError' | 'onStep'>;
 
 let kitQueue = Promise.resolve();
 
@@ -53,7 +53,7 @@ function prepareInstruments(audio: AudioEngineApi, state: SequencerState, canLoa
 
 export function usePlayerPlayback(state: SequencerState, options: PlaybackOptions) {
   const id = useId();
-  const audio = useAudioEngine();
+  const audio = useAudioEngine(options.audioHost);
   const stateRef = useRef(state);
   const optionsRef = useRef(options);
   const request = useRef<symbol | null>(null);
@@ -87,12 +87,16 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
     finish();
   }, [finish, stopTransport]);
 
+  const [owner] = useState(() => ({ stop }));
+
   const play = useCallback(async () => {
     if (request.current !== null) return;
     const token = Symbol();
     request.current = token;
     try {
-      const releaseClaim = claimPlayback(id, stop);
+      const host = optionsRef.current.audioHost;
+      if (host) host.claim(owner);
+      const releaseClaim = host ? () => host.release(owner) : claimPlayback(id, stop);
       if (request.current !== token) {
         releaseClaim();
         return;
@@ -124,7 +128,7 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
     started.current = true;
     setIsStarting(false);
     optionsRef.current.onPlay?.();
-  }, [audio, id, startTransport, stop]);
+  }, [audio, id, owner, startTransport, stop]);
 
   useLayoutEffect(() => () => {
     request.current = null;

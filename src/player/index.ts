@@ -5,3 +5,4 @@ export { resolveChrome } from './chrome.js';
 export type { PlayerChrome } from './chrome.js';
 export { GrooveError } from './resolveGroove.js';
 export type { GrooveInput } from './resolveGroove.js';
+export type { AudioHost } from '../audio/sharedAudioContext.js';

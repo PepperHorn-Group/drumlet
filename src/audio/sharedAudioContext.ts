@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: MIT
+type PlaybackOwner = { stop(): void };
+export interface AudioHost {
+  getAudio(): { context: AudioContext; master: AudioNode } | null;
+  resume(context: AudioContext): Promise<boolean>;
+  claim(owner: PlaybackOwner): void;
+  release(owner: PlaybackOwner): void;
+}
+
 type AudioState = 'running' | 'suspended';
 
 interface SharedAudio {

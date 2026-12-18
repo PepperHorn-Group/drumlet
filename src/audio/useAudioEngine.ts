@@ -5,7 +5,7 @@ import { DrumMachine, Soundfont, Sampler, Reverb } from 'smplr';
 import { resolveGroup } from './drumGroups.js';
 import { getMidiVelocity } from './velocityConfig.js';
 import { loadKitManifest, loadKitSample, resolveKitSampleKey } from './customKits.js';
-import { acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext } from './sharedAudioContext.js';
+import { type AudioHost, acquireAudioContext, releaseAudioContext, setAudioActive, waitForAudioContext } from './sharedAudioContext.js';
 import type { Track, VelMode } from '../state/sequencerReducer.js';
 
 // Audio internals stay loosely typed — smplr has no bundled types and the
@@ -42,6 +42,8 @@ type StoppableAudioEngine = AudioEngineApi & Required<Pick<AudioEngineApi, 'stop
 interface EngineGraph {
   id: string;
   ctx: AudioContext;
+  host?: AudioHost;
+  active?: boolean;
   master: GainNode;
   reverb?: { input: AudioNode; connect(output: AudioNode): void; ready(): Promise<unknown> };
   loading: Set<string>;
@@ -49,25 +51,36 @@ interface EngineGraph {
 
 let nextEngineId = 0;
 
-export function useAudioEngine(): StoppableAudioEngine {
+export function useAudioEngine(host?: AudioHost): StoppableAudioEngine {
   const graphRef = useRef<EngineGraph | null>(null);
   const instrumentsRef = useRef<Map<string, InstrumentEntry>>(new Map());
 
   const getGraph = useCallback((): EngineGraph => {
     if (!graphRef.current) {
-      const ctx = acquireAudioContext();
+      const shared = host?.getAudio();
+      if (host && !shared) throw new Error('Host audio unavailable');
+      const ctx = shared ? shared.context : acquireAudioContext();
       const master = ctx.createGain();
-      master.connect(ctx.destination);
-      graphRef.current = { id: `drumlet-engine-${++nextEngineId}`, ctx, master, loading: new Set() };
+      master.connect(shared ? shared.master : ctx.destination);
+      graphRef.current = { id: `drumlet-engine-${++nextEngineId}`, ctx, master, host, loading: new Set() };
     }
     return graphRef.current;
-  }, []);
+  }, [host]);
 
   const getContext = useCallback(() => getGraph().ctx, [getGraph]);
 
   const ensureRunning = useCallback(async (): Promise<AudioContext> => {
-    const { ctx, master, id } = getGraph();
+    const graph = getGraph();
+    const { ctx, master, id } = graph;
     master.gain.value = 1;
+    if (graph.host) {
+      if (!graph.active) {
+        graph.active = true;
+        if (!await graph.host.resume(ctx)) throw new Error('Host resume failed');
+      }
+      if (ctx.state !== 'running') throw new Error('Host audio interrupted');
+      return ctx;
+    }
     setAudioActive(id, true);
     await waitForAudioContext();
     return ctx;
@@ -79,7 +92,8 @@ export function useAudioEngine(): StoppableAudioEngine {
     graph.master.gain.value = 0;
     // Explicit time also handles kit voices without a release envelope.
     for (const { instrument } of instrumentsRef.current.values()) instrument.stop({ time: 0 });
-    setAudioActive(graph.id, false);
+    if (!graph.host) setAudioActive(graph.id, false);
+    graph.active = false;
   }, []);
 
   useLayoutEffect(() => {
@@ -95,8 +109,10 @@ export function useAudioEngine(): StoppableAudioEngine {
       }
       instruments.clear();
       graph.reverb?.input.disconnect();
-      setAudioActive(graph.id, false);
-      releaseAudioContext();
+      if (!graph.host) {
+        setAudioActive(graph.id, false);
+        releaseAudioContext();
+      }
     };
   }, []);
 
