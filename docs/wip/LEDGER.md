@@ -11,13 +11,13 @@ Next ID: 0019
 
 | K | Title | Status | Waiting on | Owner (provider/model) | Branch | PR | Worktree | T3 task/thread | Spec | Plan | Latest handoff | Updated |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0017 | Drumlet block: groove pattern library (crf-admin) played in becreative (cross-repo: crf-admin, becreative, crf-staff) | specced | human: approve spec 0017 (3 open questions) | lead | — | — | — | — | [spec](../specs/0017-drumlet-block.md) | — | — | 2026-12-18 |
-| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | ready | human: merge OK for #58 (~400 code lines, over the 50-line auto-merge limit) | codex/gpt-6.2-sol high | orch/0018-sticking | [#58](https://github.com/PepperHorn-Group/drumlet/pull/58) | /home/shaun/.t3/worktrees/drumlet/t3-3a4da9d7-d760616b906d3d98 | 0018-review-r1 | [crf-admin 0154](https://github.com/pepperhorn/crf-admin/blob/main/docs/specs/0154-promote-attachment-scan.md) | handoff | [return](../handoffs/2026-12-18-0018-sticking--codex-to-lead.md) | 2026-12-18 |
+| 0017 | Drumlet block: groove pattern library (crf-admin) played in becreative (cross-repo: crf-admin, becreative, crf-staff) | planned | review 0017-planreview-r1 | lead | — | — | — | — | [spec](../specs/0017-drumlet-block.md) | [plan](../plans/0017-drumlet-block.md) | — | 2026-12-18 |
 
 ## Done / closed
 
 | K | Title | PR | Merged | Notes |
 |---|---|---|---|---|
+| 0018 | Sticking R/L/B in v4 codec + pads (crf-admin 0154-t1) | https://github.com/PepperHorn-Group/drumlet/pull/58 | 2026-12-18 (4dcdd97) | 1 review round (opus, approve at be6d2e2); owner OK; main verify ✓ 284 tests; notes → S39–S43 |
 | 0016 | [quick] Endless downloads have no mid-strip title | https://github.com/pepperhorn/drumlet/pull/54 | 2026-11-28 | auto-merged (50 code lines, approve, CI green) |
 | 0015 | [quick] No title fragment in the endless notation strip | https://github.com/pepperhorn/drumlet/pull/53 | 2026-11-28 | auto-merged (28 code lines, approve, CI green) |
 | 0014 | [quick] Paged→Endless notation no longer leaves a stale score | https://github.com/pepperhorn/drumlet/pull/52 | 2026-11-28 | auto-merged (38 code lines, approve, CI green) |
@@ -102,6 +102,8 @@ Last health scan: never
 
 ## Log
 2026-12-18 ph-orch kit v6 → v11.1 (#55, d88af59), plus a context profile in .claude/settings.json. 0017 specced: owner chose a pattern library (crf-admin `groove_pattern`, drumlet v4 JSON, linked to the `groove` styles) over JSON on the block. becreative/crf-admin/crf-staff halves get handed to their leads after spec approval. 0018 (crf-admin 0154-t1 sticking) taken into this repo with owner OK, dispatched to codex gpt-6.2-sol high.
+2026-12-18 0017 specced→planned: spec approved by owner with default answers to all 3 questions. Plan docs/plans/0017-drumlet-block.md (T1 drumlet, C1/C2 crf-admin, B1 becreative, S1 crf-staff, I1 lead). Plan review required (schema, grants, public API).
+2026-12-18 0018 ready→merged→closed: owner OK, #58 squash 4dcdd97 at reviewed head be6d2e2; main verify ✓ (284 tests). Fixture + kit keys for the crf-admin scan worker are in the return handoff. The "Protect main" ruleset admin bypass (repository role 5, always) was restored at the owner's request.
 2026-12-18 0018 in-review→ready: review r1 (claude-opus-5-5) approve at be6d2e2, CI green, https://github.com/PepperHorn-Group/drumlet/pull/58#pullrequestreview-6404391648. Over 50 code lines, so waiting on owner merge OK. Non-blocking notes → S39–S43.
 2026-12-18 0018 dispatched→in-review: PR #58 head be6d2e2 (284 tests, 98 stock codes byte-identical). Earlier: blocked on App.tsx ownership, unblocked by amendment r1 (#57). Review r1 claudeAgent claude-opus-5-5 high, task node:delegated-task:command%3Amcp%3Adf3f5379-2a0a-4ed9-871f-00300984c32f%3Adelegate-task%3A0018-review-r1
 <!-- One line per status change, newest first: YYYY-MM-DD NNNN old→new — note -->

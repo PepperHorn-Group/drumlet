@@ -7,7 +7,7 @@
 - **PR:** <url once opened>
 - **Base commit:** d88af59
 - **Port (if running a server):** 5380
-- **Status:** open (amended 2026-12-18, see "Amendment r1")
+- **Status:** closed (amended 2026-12-18, see "Amendment r1")
 
 ## Goal
 

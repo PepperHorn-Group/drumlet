@@ -1,7 +1,7 @@
 # 0017 — Drumlet block: groove patterns from crf-admin, played in becreative
 
-- **Status:** draft
-- **Ledger:** 0017 · **Plan:** ../plans/0017-drumlet-block.md (after approval)
+- **Status:** approved (owner, 2026-12-18)
+- **Ledger:** 0017 · **Plan:** ../plans/0017-drumlet-block.md
 - **Author:** lead · **Date:** 2026-12-18
 - **Repos:** drumlet (this spec, the player), crf-admin (schema, grants, seed), becreative (block), crf-staff (block label only)
 
@@ -110,9 +110,10 @@ Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:
 
 ## Open questions
 
-1. Should Directus Studio's `share_code` paste use a crf-admin hook extension (proposed) or a flow? Proposed: a hook in `crf-admin/extensions`, since flows can't import the codec package.
-2. Who reviews the stock-to-style mapping table? Proposed: the owner, as a CSV in the seed PR.
-3. Should kit samples be self-hosted on becreative or loaded from jsDelivr? Proposed: jsDelivr in v1, matching PepperScore sounds.
+None. Resolved by the owner on 2026-12-18, all with the proposed defaults:
+1. A crf-admin hook extension decodes a pasted `share_code`, not a flow.
+2. The owner reviews the stock-to-style mapping as a CSV in the seed PR.
+3. Kit samples load from jsDelivr in v1.
 
 ## Follow-ups (not in this item)
 
