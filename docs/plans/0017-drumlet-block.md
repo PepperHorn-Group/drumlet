@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r7)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r8)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r7 → r8 (handoff review r2, 2026-12-19):** the fixture is pinned to becreative `65caeb76` with the sort and both access-tier variants. The C1 merge gate is separated from the full R0 record. The R0 policies come from the permission export, and R0 runs the real feedback hook. The I1 evidence is split (inline family playback is proved on R0 with a broadcast; production stays non-broadcast). B1 filters gated junctions before every derived output, PDF included.
 - **r6 → r7 (handoff review r1, 2026-12-19):** C1 owns the canonical query fixture (both query variants), and B1 copies it. R0 follows the production stage order and starts with a permission-parity feasibility check. The drumlet lead coordinates R0 across the three repos.
 - **r5 → r6:** Contract 3 amended after the B0 spike: a lazy `getAudio()` with the host `master`, a gesture-time `resume`, a claim before loading with identity-safe release, and a deferred `smplr` import.
 - **r3 → r4 (owner decisions, 2026-12-18):**
@@ -99,7 +100,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 4. **Directus shape that becreative reads**. Both message routes already request `blocks.item.*`. Directus ignores collection-scoped M2A paths (`blocks.item:block_drumlet.…`) next to that wildcard: see `becreative/src/lib/wwwo-view.ts:53`, checked live on 2026-10-25. So:
    - The block's scalar fields (`title, caption, chrome, view, display, bpm, show_sticking, pattern`) arrive through the existing `blocks.item.*`.
    - The pattern is expanded with **generic nested paths**: `blocks.item.pattern.id`, `.label`, `.drumlet`, `.sticking`, `.bpm`, `.time_sig` and `.status`. Only `block_drumlet` has a `pattern` field, so the paths expand only there, the same way WWWO's `songs` paths do.
-   - These paths live in one exported constant, `DRUMLET_BLOCK_FIELDS`, in `becreative/src/lib/drumlet-blocks.ts`. **C1 owns the canonical query fixture**, `crf-admin/scripts/drumlet-blocks/fixture/drumlet-message-query.json`. It holds both becreative query variants as they are today (family member messages and the shared message by secret, with their own filters, field lists and limits), each with `DRUMLET_BLOCK_FIELDS` added. C1's readback replays it. B1 copies it byte-for-byte into `becreative/src/lib/__fixtures__/drumlet-message-query.json`, and a test checks that its queries match. Any change goes through the drumlet lead and updates both copies.
+   - These paths live in one exported constant, `DRUMLET_BLOCK_FIELDS`, in `becreative/src/lib/drumlet-blocks.ts`. **C1 owns the canonical query fixture**, `crf-admin/scripts/drumlet-blocks/fixture/drumlet-message-query.json`. It holds both becreative query variants as they are today (family member messages and the shared message by secret, with their own filters, field lists and limits), each with `DRUMLET_BLOCK_FIELDS` added. It is pinned to becreative `65caeb76` (`src/lib/directus.ts`), keeps each query's sort (the family query sorts by `-date_created`), and has both `PUBLIC_ACCESS_TIERS` variants (off and on), so it holds 4 query shapes, each labelled. C1's readback replays it. B1 copies it byte-for-byte into `becreative/src/lib/__fixtures__/drumlet-message-query.json`, and a test checks that its queries match. Any change goes through the drumlet lead and updates both copies.
    - Grants: the BeCreative App reads the `block_drumlet` scalar fields, **including the parent `pattern`**, and only published `groove_pattern` rows.
 5. **Effective grant matrix (C1)**. Every cell is verified by readback with the real identity:
 
@@ -150,7 +151,8 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - Directus at the production version, on loopback, with PostgreSQL, following crf-admin `docs/evidence/0137/t1-postgres-fixture.md`.
   - It is loaded with a **schema-only** snapshot of production (`schema snapshot`, no customer rows) plus synthetic rows: a test family, members, channel and messages with mixed blocks.
   - **Permission bootstrap.** Schema snapshots don't carry permission configuration. A read-only export from production (`GET /roles`, `/policies`, `/access`, `/permissions`) covers the BeCreative App and Staff Portal (scoped) policies, the Staff Studio role, and the policies on the `messages` feedback rules. It is imported into the fixture and bound to synthetic local users, one per identity. Before any 0017 stage runs, a **baseline effective-permission check** confirms that each synthetic identity reads and writes exactly as its production counterpart for `messages`, `messages_blocks` and the existing block collections. The export contains no user rows or tokens.
-  - **Feasibility first.** Field-limited permissions need a Directus licence (crf-admin 0073 handoff), so the disposable instance may not reproduce effective grants. The baseline effective-permission check is a go/no-go gate. If it fails, the crf-admin lead stops and escalates to the drumlet lead and the owner, who decide how to verify grants (for example, a licence key on the fixture, or live readback only).
+  - **Feasibility first.** Field-limited permissions need a Directus licence (crf-admin 0073 handoff), so the disposable instance may not reproduce effective grants. The baseline effective-permission check is a go/no-go gate. If it fails, the crf-admin lead stops and escalates to the drumlet lead and the owner, who decide how to verify grants (for example, a licence key on the fixture). Any exception to the R0-before-production rule needs a plan amendment approved by the owner.
+  - **Feedback hook on R0.** Install the built crf-admin `extensions/feedback` hook into the fixture's extensions folder and seed synthetic copies of its rule data, so 0019's A4c and the Recap parity check run against the real hook. A permission export alone can't exercise it.
   - **R0 sequence** (all on the fixture, in the **production order**):
     1. C1a, using the C1 scripts from the C1 PR branch
     2. C2: the hook installed into the fixture's extensions folder, and its AC3 probes
@@ -163,7 +165,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - **Coordination.** The drumlet lead coordinates R0. The crf-admin lead builds the fixture and shares its loopback URL and synthetic identities (stored in Infisical `dev`, never in git) with the becreative and crf-staff leads and the drumlet lead.
 
   Only the production C1b requires **deployed** 0019 evidence (Staff production). After C1b, the nested readback runs again in each environment.
-  - C1a, C2 (hook and seed), C1c and C1b all run there first, with the same scripts and identities (the policies are copied from the snapshot).
+  - C1a, C2 (hook and seed), C1c and C1b all run there first, with the same scripts and identities (the policies come from the read-only permission export, not the schema snapshot).
   - The full I1 check runs there too, against the becreative preview pointed at the fixture, including the Studio paste-only save.
   - Production steps start only after the rehearsal record is committed in crf-admin `docs/evidence/0017/`.
 - **Boundary → drumlet 0019 (data loss).** No `block_drumlet` can be attached anywhere until C1b. C1b waits for 0019 in Staff production. The race between a Studio attach and a Staff save is 0019's acceptance A3.
@@ -249,8 +251,9 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - The runbook has the Recovery steps above.
 - **Verify:**
   1. `cd scripts/drumlet-blocks && npm ci && npm test`
-  2. The R0 rehearsal of all stages, with evidence in `docs/evidence/0017/`.
-  3. A production dry run, then C1a (owner OK). C1c comes after C2's production hook probes (OK). C1b comes after 0019 is in Staff production (OK).
+  2. R0 evidence in `docs/evidence/0017/`: the feasibility check and C1a for the merge, then every stage for the full record (step 3).
+  3. **C1 merge gate:** step 1, the R0 permission-parity feasibility check passing, and C1a, C1c and C1b dry runs plus C1a applied on the fixture with direct readback. The full cross-repo R0 record (every stage, the B1 preview and fixture I1) is required before **production** C1a, not before the C1 merge.
+  4. A production dry run, then C1a (owner OK). C1c comes after C2's production hook probes (OK). C1b comes after 0019 is in Staff production (OK).
 
 ### C2 — insert-only seed + share-code hook, deployed (crf-admin)
 - **Depends on:** T1 published. C1a applied to the fixture for R0, and to production before the production steps.
@@ -290,7 +293,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 
     Production test rows are archived afterwards. All results are recorded. These probes gate C1c.
   - The seed runs only after the hook readback passes.
-- **Verify:** the seed and extension `npm test`, then the production deploy and readback, the seed `--apply` (owner OK) and a rerun showing 0 writes.
+- **Verify:** `git diff --check`; `cd scripts/drumlet-blocks && npm ci && npm test`; `cd extensions/drumlet-pattern && npm ci && npm test -- --maxWorkers=2 && npm run typecheck && npm run build`; then the production deploy and readback, the seed `--apply` (owner OK) and a rerun showing 0 writes.
 
 ### B1 — `block_drumlet` in becreative (becreative)
 - **Depends on:** T1 published, and C1 merged (the shape and the query fixture). It is built and tested against the R0 fixture first. I1 in production (synthetic test fixture) is a **pre-merge** gate.
@@ -304,6 +307,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - `src/components/drumlet/**`
   - `src/components/blocks/BlockDrumlet.astro`
   - `src/pages/family/member/[id].astro` and `src/pages/message/share/[sharedSecret].astro`: the `block_drumlet` cases and labels
+  - `src/pages/message/share/[sharedSecret]/pdf.astro`: skip gated or unreadable Drumlet junctions before its tier checks and collection dispatch
   - `src/lib/directus.ts`: the drumlet field wiring through the gate only
   - `src/lib/security-headers.ts`, if CSP needs it
   - `src/lib/analytics-privacy.ts`: the Groove events and `pattern_id`/`block_id` in its allowlist and sanitizer, plus tests
@@ -336,14 +340,14 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
   - Fallback cases (a) and (b), using an identity without the drumlet grant. Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
   - The fixture cleanup readback.
-  - The family page and the shared-message page play the block, and the sticking line shows.
+  - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays, with its sticking line, on the restricted shared-message page. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
   - The draft pattern is refused.
   - Existing messages render unchanged with the gate on and off.
   - Results go in this repo's ledger and GBrain.
 - **Gate:** B1 merges only after I1 passes. The production gate is turned on afterwards, with the owner's OK and after C1, C2 and S1 are in production.
 
 ## Merge order
-0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged → C2 and B1 candidates built → **R0 rehearsal** (permission bootstrap, then C1a, C2, C1c, C1b with fixture 0019 evidence, nested readback, B1 preview, I1) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
+0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged (unit tests, R0 feasibility, C1a on fixture) → C2 and B1 candidates built → **full R0 rehearsal** (permission bootstrap and feedback hook, then C1a → hook + probes → C1c → seed → C1b with fixture 0019 evidence → nested readback → B1 preview → I1 incl. broadcast inline playback) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
 
 ## Risks
 - becreative master auto-deploys. B1 ships with `DRUMLET_BLOCKS_ENABLED` off. Until it is on, production queries don't change.

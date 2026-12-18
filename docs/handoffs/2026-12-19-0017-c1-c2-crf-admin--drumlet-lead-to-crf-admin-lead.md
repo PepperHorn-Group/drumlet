@@ -13,7 +13,7 @@ crf-admin gets a `groove_pattern` library (drumlet v4 JSON, linked to the existi
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md` (approved 2026-12-18): AC1–AC3, AC9, the field list, and the crf-staff preserve section.
-- Plan r7: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r8: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contracts 1, 2, 4 and 5 (grammar, codec API, Directus shape, grant matrix)
   - Verification risks: the R0 rehearsal, the permission bootstrap, the production test fixture, Recovery
   - Tasks **C1** and **C2** (owned files, acceptance, verify), I1, and the merge order
@@ -72,6 +72,16 @@ These override anything above that they conflict with. Plan r7 carries the same 
 5. **Hook rollback order.** If the hook has to be rolled back after C1c, revoke C1c first, then remove the hook.
 6. **C1b also waits on the Staff promotion gates:** the crf-staff A7 staging click-through and the owner's promotion OK, then deployed evidence from Staff production.
 7. **Verify, from a cold checkout** (crf-admin `docs/verification.md`): run `git diff --check` at the root. In `scripts/drumlet-blocks`, run `npm ci && npm test`. In `extensions/drumlet-pattern`, run `npm ci && npm test -- --maxWorkers=2 && npm run typecheck && npm run build`, because `scripts/deploy-extension.sh` needs the built `dist/` and `package.json`. In the runbook, separate the R0 install (copy into the fixture's extensions folder) from the production ship (an explicit `DEPLOY_SIDECAR=root@directus-crfadmin`, then the Directus restart the script prints, with the owner's OK).
+
+## Amendment r2 (2026-12-19, after handoff review r2; plan r8)
+
+These override r1 and the body where they conflict.
+
+1. **Canonical fixture details.** Pin it to becreative `65caeb76` (`src/lib/directus.ts`). Keep each query's sort (the family query sorts by `-date_created`). Include both `PUBLIC_ACCESS_TIERS` variants (off and on), so the file holds 4 labelled query shapes.
+2. **C1 merge gate vs the full R0 record.** C1 merges after: the unit tests; the R0 permission-parity feasibility check passing; and C1a, C1c and C1b dry runs plus C1a applied on the fixture with direct readback. The full cross-repo R0 record (every stage in production order, the B1 preview, fixture I1) is required before **production** C1a.
+3. **R0 policies come from the read-only permission export**, not the schema snapshot. Any exception to R0-before-production (for example, if parity can't be reached) needs a plan amendment the owner approves. Don't settle for "live readback only" on your own.
+4. **Real feedback hook on R0.** Build `extensions/feedback` and install it into the fixture's extensions folder. Seed synthetic copies of its rule data, so the Staff A4c and Recap parity checks run against the real hook.
+5. **R0 needs a broadcast fixture message too.** becreative renders blocks inline on the family page only for broadcasts, so add one synthetic broadcast message with a Drumlet block on the fixture, alongside the non-broadcast test channel message. Production stays non-broadcast.
 
 ## Open questions
 

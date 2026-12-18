@@ -13,7 +13,7 @@ A message block `block_drumlet` (label "Groove") renders a Drumlet player for it
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md`: AC5–AC8 (and AC6 one-context/preemption), the SSR rule.
-- Plan r7: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r8: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contract 3 (amended `audioHost`) and Contract 4 (Directus shape, `DRUMLET_BLOCK_FIELDS`, generic `blocks.item.pattern.*` paths)
   - Verification risks: Boundary C1 → B1, fallback cases (a)–(c), the R0 rehearsal, the production test fixture
   - Task **B1** (owned files, analytics, acceptance, verify) and **I1** (the pre-merge gate)
@@ -64,6 +64,17 @@ These override anything above that they conflict with. Plan r7 carries the same 
 4. **Test with a real `block_drumlet` junction present.** The existing `blocks.item.*` query can return a Drumlet junction even when the gate is off. With the gate off, the renderer and the family block labels must skip Drumlet blocks, and the page must be byte-identical to `master`. Cover **every caller**, including the shared-message PDF (`src/pages/message/share/[sharedSecret]/pdf.astro` through `getMessageBySecret`). The PDF must keep its legacy output under a field refusal. In the degraded case, show "Groove unavailable" only when the junction is still visible.
 5. **Analytics.** Copy ScoreEmbed's first-play *timing* only. ScoreEmbed collects ancestor context, and the generic sanitizer accepts `message`, `member` and other keys, while the final scrubber can add a family identifier. Enforce the two-ID contract (`pattern_id`, `block_id`) at **final send**. Test both Groove events with valid ancestor and family identifiers plus arbitrary extra fields, and check that only the two IDs leave. Keep the existing event tests passing.
 6. **Merge and gate approvals.** I1 is run by the drumlet lead, and its production fixture writes need the owner's OK. Merging B1 to `master` (which auto-deploys) needs the owner's OK, with the gate off. Turning the gate on in production is a separate owner OK.
+
+## Amendment r2 (2026-12-19, after handoff review r2; plan r8)
+
+These override r1 and the body where they conflict.
+
+1. **Fixture details.** The canonical fixture is pinned to becreative `65caeb76`, keeps each query's sort, and has 4 labelled shapes (`PUBLIC_ACCESS_TIERS` off and on, for each of the 2 queries). Test the variant that matches the runtime setting.
+2. **Gate-off comparison, precisely.** The candidate with a Drumlet junction attached and the gate off must equal `master` rendering the **same message without that junction**. Filter gated or unreadable Drumlet junctions out **before** deriving previews (`previewText` uses the first block), family badges and labels, block indexes and tier notices.
+3. **The PDF route is yours:** `src/pages/message/share/[sharedSecret]/pdf.astro` is added to your owned files. Apply the same filter before its tier checks and collection dispatch. Its output under a refused or unreadable Drumlet field equals its legacy output.
+4. **"Groove unavailable"** shows only when the junction is still visible but its pattern can't be read. That is part of acceptance.
+5. **Analytics, the whole payload.** The test asserts the entire outgoing request for `groove_play` and `groove_stop`, not only `data`. The current scrubber keeps the family identifier in top-level `id` and `data.family`. Groove events must carry only `pattern_id` and `block_id` as event data, with no family identifier in either place. If that needs a per-event exception in the scrubber, it's in your owned file.
+6. **AC5 evidence split (for I1, which the drumlet lead runs).** Production I1 stays non-broadcast: the family feed shows the right card and "Groove" label, and the block plays on the restricted shared-message page. Inline family-page playback, which becreative renders only for broadcasts, is proved on R0 with a broadcast fixture message. Your preview must support both.
 
 ## Open questions
 
