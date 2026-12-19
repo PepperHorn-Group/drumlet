@@ -117,6 +117,10 @@ Fallback cases (a) and (b) run on R0 only, with two fixture identities made by t
 4. **The canonical query is also limited to the test message's id:** `_and` of the fixture's unchanged filter and the id. Fields, sort and identity stay the same. A test proves that the channel condition still decides the result (a wrong channel returns nothing). This shows grants and fields, not behaviour across the whole live feed, and the evidence should say so.
 5. The launcher change needs tests for each refusal and a fresh review with the runbook. #241's head doesn't change.
 
+## Amendment r10 (2026-12-19, link rows after the Staff save; plan r24)
+
+Accepted as proposed, and confirmed on live data: the owner's A7 save left `messages_channel` 11232 with `messages_id` null and created 11233 with the same channel. Both foreign keys are `SET NULL` on delete. The runbook follows plan r24, I1 write 4, write 5 and the cleanup rule. The owner's write list names the replaced link row and the `message_update_nonce` rows, which stay.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

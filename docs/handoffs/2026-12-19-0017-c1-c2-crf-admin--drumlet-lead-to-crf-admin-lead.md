@@ -154,6 +154,10 @@ Approved as a small reviewed PR, merged before production C1a. Set a fixed `vali
 
 Production I1 creates **no** family, member, interest, enrolment or session, so no side-effect research is needed for those rows.
 
+## Amendment r12 (2026-12-19, cleanup after a Staff save; plan r24)
+
+A Staff save replaces the message's `messages_channel` row: the old row keeps its channel with `messages_id` null, and a new row links both. The earlier cleanup rehearsal had no Staff save. On R0, with throwaway records: create the fixture, publish it, have the crf-staff lead save one text edit through the Staff build in a written turn, read the link rows by message and by channel, then remove both rows and the channel and read everything back. `message_update_nonce` rows stay.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
