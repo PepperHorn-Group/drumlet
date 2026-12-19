@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r22)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r23)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r22 → r23 (I1 launcher share mode, 2026-12-19):** the production launcher runs without a family or member, and "existing messages unchanged" is proved on R0 and by #241's gate-off comparison, never by opening a real family's message.
 - **r21 → r22 (R0 preview run 1, 2026-12-19):** the draft-interest route can't show the card, because becreative draws Messages only for enrolment channels. The member page is proved on R0 with an enrolment and session, and production I1 no longer creates a family, member or interest. The C2 hook also sends every refusal's reason to the top of the Studio form (handoff Amendment r11).
 - **r20 → r21 (sticking evidence, 2026-12-19):** the sticking line is proved on R0 only, because no stock pattern has sticking and production I1 publishes no pattern of its own.
 - **r19 → r20 (crf-admin S106, 2026-12-19):** `share_code` and `drumlet` get a fixed `validation_message`, as a small follow-up PR before production C1a.
@@ -388,7 +389,8 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays on the non-broadcast message's restricted share page.
   - **Evidence split for AC5.** R0 proves the member page: the card with the "Groove" label for a non-broadcast message, and inline playback for a broadcast. Production I1 keeps the message non-broadcast (isolation) and proves that the block plays on the restricted shared-message page. The sticking line, with `show_sticking` on and off, is proved on R0 with a synthetic published pattern, because none of the 98 stock patterns has sticking.
   - The draft pattern is refused.
-  - Existing messages render unchanged with the gate on and off.
+  - **Existing messages unchanged, gate on and off.** Proved on R0 and by #241's reviewed gate-off comparison (39 of 39). In production, the check is the fixture message's own text and score blocks with the gate on and off. No real family's message or share secret is opened.
+  - **Launcher.** `--production` allows only the share mode, with no family, member or sign-in. The canonical family query runs inside the launcher, through its GET-only proxy, and records only the HTTP status, whether the test message came back, and how many of its Groove blocks did. Nothing about any other message is logged or saved.
   - Results go in this repo's ledger and GBrain.
 - **Gate:** B1 merges only after I1 passes. The production gate is turned on afterwards, with the owner's OK and after C1, C2 and S1 are in production.
 

@@ -109,6 +109,13 @@ Fallback cases (a) and (b) run on R0 only, with two fixture identities made by t
 3. **The runbook** follows the shorter write list and cleanup in plan r22, I1. No admin email is expected any more, and no notification of any kind is allowed.
 4. The `channelIds.length > 0` guard stays as it is in #241. Changing it is a separate owner decision.
 
+## Amendment r9 (2026-12-19, launcher share mode; plan r23)
+
+1. **Share mode approved as proposed:** `--family` and `--member` both left out, one alone refused, and the only mode `--production` allows. `--channel` runs the canonical family query through the GET-only proxy, using #241's fixture copy.
+2. **That query's output:** HTTP status, whether the test message came back, and how many of its Groove blocks did. The result holds real messages, so never print, log or save anything else from it, error bodies included.
+3. **Existing messages unchanged** is proved on R0 and by #241's comparison. Production checks only the fixture's own legacy blocks.
+4. The launcher change needs tests for each refusal and a fresh review with the runbook. #241's head doesn't change.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
