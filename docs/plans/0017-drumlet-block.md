@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r11)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r12)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r11 → r12 (becreative intake, 2026-12-19):** B1 owns the gate's env name in `server-env.ts`, the PDF omits every Drumlet block, and the two-ID analytics contract covers the event body.
 - **r10 → r11 (2026-12-19):** C1b revoke and re-apply are defined: a revoke removes the staff block grants and keeps the m2a target, and the zero-count rule guards the first C1b only.
 - **r9 → r10 (C1 findings on R0, 2026-12-19; attachment choice by the owner):** leaving `block_drumlet` out of the m2a targets stops Studio and nested writes only, so every stage checks for stray junctions. The tiers-on query shapes are expected to return 403 until `access_tier` exists.
 - **r8 → r9 (handoff review r3, 2026-12-19):** the C1b evidence flag is required for `--apply` only. Production I1 blocks view-receipt writes. A named Studio administrator runs the pre-grant AC3 probes. AC9 evidence is split the same way as AC5.
@@ -314,14 +315,15 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - `src/components/drumlet/**`
   - `src/components/blocks/BlockDrumlet.astro`
   - `src/pages/family/member/[id].astro` and `src/pages/message/share/[sharedSecret].astro`: the `block_drumlet` cases and labels
-  - `src/pages/message/share/[sharedSecret]/pdf.astro`: skip gated or unreadable Drumlet junctions before its tier checks and collection dispatch
+  - `src/pages/message/share/[sharedSecret]/pdf.astro`: leave out **every** Drumlet junction in v1, readable or not, before its tier checks and collection dispatch. The PDF equals the legacy output in every gate state, the same way it has no case for `block_score` today.
+  - `src/lib/server-env.ts`: add `DRUMLET_BLOCKS_ENABLED` to the `ServerEnvName` union, nothing else
   - `src/lib/directus.ts`: the drumlet field wiring through the gate only
   - `src/lib/security-headers.ts`, if CSP needs it
   - `src/lib/analytics-privacy.ts`: the Groove events and `pattern_id`/`block_id` in its allowlist and sanitizer, plus tests
 - **Analytics:**
   - `groove_play` fires on the first play per block per page view, like `ScoreEmbed`'s first-play report.
   - `groove_stop` fires when a play ends after at least 1 s.
-  - Both carry `{ pattern_id, block_id }` and no personal data. A test sends both events through the final sanitizer with valid IDs plus extra fields, and the extra fields are dropped.
+  - Both carry `{ pattern_id, block_id }` and no personal data. **Scope:** the contract covers the event's JSON body, with no family identifier in `id` or `data.family`. Umami's own `x-umami-cache` header still puts the event in the same visit as the page's other events, so it can be joined to a family inside the Umami database. That is documented and accepted: the spec asks for tracking like `ScoreEmbed`, whose events already name the family. These events are therefore not anonymous, and nothing may describe them as such. A test sends both events through the final sanitizer with valid IDs plus extra fields, and the extra fields are dropped.
 - **Acceptance:** spec AC5, AC6, AC7 and AC8, plus:
   - With the gate off, the message queries and rendering are byte-for-byte the same as `master` (snapshot test).
   - With the gate on, cases (a), (b) and (c) in Verification risks return every existing message and block unchanged, and Drumlet blocks show "Groove unavailable".

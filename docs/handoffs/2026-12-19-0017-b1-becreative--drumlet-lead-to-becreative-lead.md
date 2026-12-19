@@ -13,7 +13,7 @@ A message block `block_drumlet` (label "Groove") renders a Drumlet player for it
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md`: AC5–AC8 (and AC6 one-context/preemption), the SSR rule.
-- Plan r11: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r12: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contract 3 (amended `audioHost`) and Contract 4 (Directus shape, `DRUMLET_BLOCK_FIELDS`, generic `blocks.item.pattern.*` paths)
   - Verification risks: Boundary C1 → B1, fallback cases (a)–(c), the R0 rehearsal, the production test fixture
   - Task **B1** (owned files, analytics, acceptance, verify) and **I1** (the pre-merge gate)
@@ -91,6 +91,12 @@ These override r1 and the body where they conflict.
 1. **Start now.** C1 is merged: crf-admin `2fcb97c48d44e339683919d39896b9f0dc610d04` (PR pepperhorn/crf-admin#219). The canonical query fixture is `scripts/drumlet-blocks/fixture/drumlet-message-query.json`, blob `39d78972a6c260e75085afab2af5fb5e1016e4a8`. After copying it, check that `git hash-object` gives the same SHA. It is pinned to becreative `65caeb76`, which was still `origin/master` at dispatch.
 2. **R0 state.** The fixture Directus runs at `http://127.0.0.1:6901` on this machine, with **C1a only**: the collections and reads exist, but the m2a target doesn't. Build and unit-test B1 against a fake client first. The R0 preview click-through waits until C2, C1c, the seed and C1b are applied there. The drumlet lead will say when.
 3. **R0 is shared and the crf-admin lead owns it.** Use the BeCreative App identity from Infisical `dev`, and ask the crf-admin lead for any rows you need. Don't write to R0, restart it or tear it down.
+
+## Amendment r6 (2026-12-19, becreative intake questions; plan r12)
+
+1. **`src/lib/server-env.ts` is added to your owned files**, limited to adding `DRUMLET_BLOCKS_ENABLED` to the `ServerEnvName` union.
+2. **The PDF leaves out every Drumlet block in v1**, readable or not, in every gate state. Its output equals the legacy output. This replaces "gated or unreadable" in Amendment r2 item 3. It matches `block_score`, which the PDF route has no case for.
+3. **Analytics contract = the JSON body.** Amendment r2 item 5's "entire outgoing request" means the whole body: assert all of it, with no family identifier in `id` or `data.family`. The shared visit through Umami's `x-umami-cache` header is documented and accepted. Don't change `src/pages/u/api/send.ts`. Note the limit in a code comment beside the Groove rule, and don't call these events anonymous.
 
 ## Open questions
 
