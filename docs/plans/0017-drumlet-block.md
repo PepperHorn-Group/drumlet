@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r17)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r18)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r17 → r18 (crf-admin side-effects report, 2026-12-19):** the I1 fixture avoids the AI summary job, the shared first-name list and the stage-name reminder, and cleanup removes join rows before their parents.
 - **r16 → r17 (I1 launcher review r3, 2026-12-19):** the member reaches the test channel through a draft interest (to be proved on R0 before the owner is asked), the test channel has notifications off, and the admin email that a new family triggers is expected.
 - **r15 → r16 (I1 launcher review r2, 2026-12-19):** the I1 write list names every block and every cleanup step, and the R0 fallback runs come before any production step.
 - **r14 → r15 (I1 launcher review r1, 2026-12-19):** production I1 needs an owner OK that names its writes, notification checks after the publish and the Staff save, a published control for AC7, and no uploaded score file in the fixture.
@@ -365,11 +366,14 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - The fixture cleanup readback.
   - **Owner OK for the production writes.** The launcher is read-only, but the I1 procedure writes. Before I1, the owner approves exactly this list, and nothing outside it is written:
     1. Create the synthetic family, member, channel, message and one draft pattern, with the join rows that link them. Also create one **draft interest** whose `this_channel` is the test channel, and one `member_interests` row linking it to the member. Create the channel with `new_message_notification=false`. Set the family's contact details in the create itself (an `@example.com` address, no mobile number) and never update the family afterwards.
+       - **Family:** created as published, with `published_at` left empty. Never call the family publish webhook. The address is one that no guest checkout uses.
+       - **Member:** a first name already in `admin_transcribe.known_first_names` (read the list just before I1), and no `rockstar_profile` field.
+       - **Message:** `this_tldr` is set to a short synthetic text in the create, so the half-hourly AI summary job skips it. Read it back as non-empty before the publish and after the Staff save. If it's empty, clean up at once.
     2. In Studio, before publishing, add 5 blocks to the message: 1 legacy text block, 3 Drumlet blocks and 1 PepperScore block (inline ABC). The Drumlet blocks and the AC7 control use seeded stock patterns, so no published pattern is created.
     3. Publish the message.
     4. Save one text edit in Staff.
-    5. Clean up straight after the gate-off run: archive the message (its blocks stay on it), archive the draft pattern, then remove the `member_interests` row, interest, member, family and channel.
-  - **Cleanup rule.** Remove rows only by the ids recorded at creation. Before each removal, read what references the row and the relation's delete rule. If removing it would change or delete anything except the fixture's own join rows, leave it unlinked and report it. Read everything back at the end.
+    5. Clean up straight after the gate-off run: archive the message (its blocks stay on it), archive the draft pattern, then remove in this order: the `member_interests` row, the interest, the `messages_channel` row, the `channel_channel_links` rows and any `messages_message_from` rows that point to the member or family, the `member_family` row, the member, the family, the channel.
+  - **Cleanup rule.** Remove rows only by the ids recorded at creation. Before each removal, read what references the row and the relation's delete rule. If removing it would change or delete anything except the fixture's own join rows, leave it unlinked and report it. Read every recorded id back at the end. The crf-admin lead tests this order on R0 with throwaway records first. Details: crf-admin `docs/handoffs/2026-12-19-0170-r8-i1-side-effects--crf-admin-lead-to-drumlet-lead.md`.
   - **Order.** The R0 fallback runs finish before any production step, so the message is never left published while something waits. If any step or check fails after the first row is created, published or not, clean up first, then investigate.
   - **Proof of the archive:** read the message back by id and see `status=archived`. The share page's redirect alone isn't proof, because it redirects the same way when a read fails.
   - **How the member reaches the channel.** The member page finds channels only through an enrolment's session, an instrument or an interest (`src/pages/family/member/[id].astro` at `460c0962`). The draft interest is the chosen route. **The list above isn't final, and the owner isn't asked, until R0 proves** that the BeCreative App reads a draft interest through `member_interests`, that the card appears, and that the cleanup leaves nothing behind. If the App can't read it, stop: the enrolment and session route needs its own amendment.
