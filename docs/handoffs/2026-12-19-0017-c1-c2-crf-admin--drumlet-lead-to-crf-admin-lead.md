@@ -110,6 +110,15 @@ This narrows Amendment r4 item 1.
 3. **Fractional BPM is refused by the hook** with an inline field error ("BPM must be a whole number"), on `share_code` or `drumlet`. Never round. `validateV4` doesn't change.
 4. The review's runbook finding is accepted (`npm ci` in `scripts/drumlet-blocks` before C1c), and so are the empty-string `share_code` and `.gitignore` clean-ups. All of it goes in one fix round with a fresh review.
 
+## Amendment r7 (2026-12-19, fallback identities; plan r14)
+
+On R0 only, after C1b and with the broadcast and non-broadcast fixture messages in place, add two identities that copy the BeCreative App's reads:
+
+- **(a)** without the `groove_pattern` read.
+- **(b)** without the `groove_pattern` and `block_drumlet` reads.
+
+Put their tokens in Infisical `apps`, env `dev`, `/crf-admin`, as `DRUMLET_R0_FALLBACK_A_TOKEN` and `DRUMLET_R0_FALLBACK_B_TOKEN`. Nothing like this is created in production.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

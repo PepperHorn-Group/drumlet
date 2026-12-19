@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r13)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r14)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r13 → r14 (fallback identities, 2026-12-19):** fallback cases (a) and (b) are proved on R0 with two fixture-only identities, not against production, because no production identity reads messages without the Drumlet grants.
 - **r12 → r13 (C2 review r1, 2026-12-19):** C2 adds 23 owner-approved groove styles as their own insert-only stage before the seed, `sticking` becomes a `text` field, and the hook refuses a fractional BPM.
 - **r11 → r12 (becreative intake, 2026-12-19):** B1 owns the gate's env name in `server-env.ts`, the PDF omits every Drumlet block, and the two-ID analytics contract covers the event body.
 - **r10 → r11 (2026-12-19):** C1b revoke and re-apply are defined: a revoke removes the staff block grants and keeps the m2a target, and the zero-count rule guards the first C1b only.
@@ -153,7 +154,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - B1 adds `DRUMLET_BLOCK_FIELDS` to the message queries only when the server-side gate `DRUMLET_BLOCKS_ENABLED` is on. It defaults to off.
   - With the gate on, the query runs through a bounded fallback built on the existing `requestWwwoMessages` retry. If Directus refuses a drumlet field, or the `block_drumlet` collection can't be read, the query retries without the drumlet fields. Existing WWWO retry behaviour is kept.
   - B1 tests, using a fake client and a mixed-block message: (a) a refused nested `pattern` field, (b) an unreadable `block_drumlet` collection, and (c) a WWWO field refusal at the same time. In every case, legacy content comes back unchanged. When the junction is still visible, Drumlet blocks render the "Groove unavailable" card.
-  - I1 repeats (a) and (b) against production Directus (by temporarily querying with an identity that lacks the grant) before B1 merges.
+  - **R0 repeats (a) and (b) against real Directus 12.7.0** before B1 merges, with two fixture-only identities made by the crf-admin lead. Both copy the BeCreative App's reads. For (a), only the `groove_pattern` read is missing. For (b), the `block_drumlet` read is missing too. No identity or grant is created or changed in production for this.
 - **Disposable Directus rehearsal (R0, before any production write).**
   - Directus at the production version, on loopback, with PostgreSQL, following crf-admin `docs/evidence/0137/t1-postgres-fixture.md`.
   - It is loaded with a **schema-only** snapshot of production (`schema snapshot`, no customer rows) plus synthetic rows: a test family, members, channel and messages with mixed blocks.
@@ -357,7 +358,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Depends on:** the R0 rehearsal passed, C2 deployed and seeded in production, C1c and C1b applied, 0019 in Staff production, and the B1 candidate as a preview build pointed at production Directus with the gate on
 - **Checks:**
   - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
-  - Fallback cases (a) and (b), using an identity without the drumlet grant. Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
+  - Fallback cases (a) and (b), **on R0 only**, with the two fixture identities in Verification risks (Boundary C1 → B1). Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
   - The fixture cleanup readback.
   - **No view receipts in production I1.** The synthetic member's feed also lists real published broadcasts, and viewing their cards posts receipts that write `message_family_views` rows. In the production I1 browser session, block the receipt POSTs (the request from `src/lib/message-viewport.ts`), and record that no such row was written for the synthetic family.
   - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays through the non-broadcast card's restricted share link.

@@ -98,6 +98,10 @@ These override r1 and the body where they conflict.
 2. **The PDF leaves out every Drumlet block in v1**, readable or not, in every gate state. Its output equals the legacy output. This replaces "gated or unreadable" in Amendment r2 item 3. It matches `block_score`, which the PDF route has no case for.
 3. **Analytics contract = the JSON body.** Amendment r2 item 5's "entire outgoing request" means the whole body: assert all of it, with no family identifier in `id` or `data.family`. The shared visit through Umami's `x-umami-cache` header is documented and accepted. Don't change `src/pages/u/api/send.ts`. Note the limit in a code comment beside the Groove rule, and don't call these events anonymous.
 
+## Amendment r7 (2026-12-19, fallback identities; plan r14)
+
+Fallback cases (a) and (b) run on R0 only, with two fixture identities made by the crf-admin lead: (a) lacks the `groove_pattern` read, (b) also lacks the `block_drumlet` read. Production I1 uses only the normal BeCreative App token. Keep the launcher's `--token-env`, because the R0 runs need it, and move cases (a) and (b) to the R0 part of the runbook.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
