@@ -127,6 +127,10 @@ On R0 only, after the C2 fix round and in your own write turn, add one **draft**
 2. Every flow and extension hook that fires in production when a family, member, channel, interest, `member_interests` or message row is created, updated or deleted the way plan r17's I1 list does.
 3. The delete rules on every relation to `interests`, `member`, `family` and `channel`, and whether the I1 cleanup order works.
 
+## Amendment r9 (2026-12-19, fractional BPM message)
+
+This relaxes Amendment r6 item 3. The save must be refused, the right field (`share_code` or `drumlet`) marked invalid, and the form summary must say "BPM must be a whole number". The field's own text may be Directus's standard message. Record it as a known limit in PR #220 and check it once in Studio on R0.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
