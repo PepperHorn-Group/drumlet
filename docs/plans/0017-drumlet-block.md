@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r12)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r13)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r12 → r13 (C2 review r1, 2026-12-19):** C2 adds 23 owner-approved groove styles as their own insert-only stage before the seed, `sticking` becomes a `text` field, and the hook refuses a fractional BPM.
 - **r11 → r12 (becreative intake, 2026-12-19):** B1 owns the gate's env name in `server-env.ts`, the PDF omits every Drumlet block, and the two-ID analytics contract covers the event body.
 - **r10 → r11 (2026-12-19):** C1b revoke and re-apply are defined: a revoke removes the staff block grants and keeps the m2a target, and the zero-count rule guards the first C1b only.
 - **r9 → r10 (C1 findings on R0, 2026-12-19; attachment choice by the owner):** leaving `block_drumlet` out of the m2a targets stops Studio and nested writes only, so every stage checks for stray junctions. The tiers-on query shapes are expected to return 403 until `access_tier` exists.
@@ -163,7 +164,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
     1. C1a, using the C1 scripts from the C1 PR branch
     2. C2: the hook installed into the fixture's extensions folder, and its AC3 probes
     3. C1c
-    4. the seed, then a rerun with 0 writes
+    4. the new groove styles, then the seed, each with a rerun showing 0 writes
     5. C1b, using `--staff-preserve-verified` with **fixture** evidence: a Staff build of crf-staff `dev` that contains 0074 and 0076, run against the fixture, passes 0019's A1–A4
     6. the nested Drumlet readback with each identity
     7. the B1 candidate as a local preview build pointed at the fixture (loopback URL and fixture-only identity, never the production default), with the gate on
@@ -267,18 +268,27 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Risk:** low
 - **Owns (crf-admin):**
   - `scripts/drumlet-blocks/seed.mjs`, `scripts/drumlet-blocks/test/seed*.test.mjs`, `scripts/drumlet-blocks/stock-groove-map.csv`
+  - `scripts/drumlet-blocks/styles.mjs`, `scripts/drumlet-blocks/new-groove-styles.csv`, `scripts/drumlet-blocks/test/styles*.test.mjs` (new)
+  - `scripts/drumlet-blocks/schema.mjs` and its test: only the `groove_pattern.sticking` type change from `string` to `text`
   - the dependency additions to `scripts/drumlet-blocks/package.json` and its lockfile
   - `extensions/drumlet-pattern/**` (new hook extension)
-  - `docs/runbooks/0017-drumlet-blocks.md`: hook deploy section only
+  - `docs/runbooks/0017-drumlet-blocks.md`: hook deploy, styles, seed and dependency-install sections
+- **New groove styles: insert-only, a separate stage just before the seed.**
+  - The owner approved the 23 styles on 2026-12-19. That approves the list, not the production write, which needs its own owner OK after the R0 run.
+  - The script matches on `code`, never updates or deletes an existing style, is a GET-only dry run by default, and writes a `0600` snapshot and the list of created ids on `--apply`. It stops before any write if a code is ambiguous, or if a new style's name already exists under another code.
+  - Any description or other public text for a new style is in the CSV and reviewed by the owner, because it shows on becreative's public Grooves page.
+  - Rollback never deletes a style that anything references. The runbook lists the created ids and the reference check.
 - **Seed policy: insert-only.**
   - The seed creates a stock row only when no row has that `stock_id`. It never updates or un-archives an existing row, so staff edits and archive choices stand.
   - New rows are `published`, with `bpm`, `time_sig`, `level`, `description`, `tip` and `sticking` (via `stickingLine`) filled.
-  - `groove` is linked from the CSV, which the owner reviews in this PR. Unmapped rows stay null.
+  - `groove` is linked from the CSV, which the owner reviews in this PR. With the new styles, all 98 rows are mapped. The seed stops before any write if a mapped code is missing.
 - **Hook:**
   - It runs on `groove_pattern` create and update.
   - When `share_code` is set, it decodes the code into `drumlet` and clears `share_code`. This makes paste-only creation work even though `drumlet` is required.
   - On any write that changes `drumlet`, directly or through `share_code`, it recomputes `sticking`, `bpm` and `time_sig`.
   - A partial update that doesn't touch either field leaves the derived fields alone.
+  - A payload whose `b` isn't a whole number is refused with the inline field error, on `share_code` or `drumlet` depending on the input. The hook never rounds, because the column would then disagree with the payload. `validateV4` keeps accepting fractions.
+  - `sticking` is stored in full, never truncated. Tests cover a pattern with more than eight 16-step pages.
   - Invalid input throws Directus `FailedValidationError`s (one per field, with `field` and `type` set), which Studio shows inline. The row is unchanged.
   - The hook validates raw input with `validateV4` before any normalisation (Contract 2), so a well-formed share code carrying invalid v4 data is rejected.
 - **Acceptance:** spec AC2, AC3, plus:
@@ -358,7 +368,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 - **Gate:** B1 merges only after I1 passes. The production gate is turned on afterwards, with the owner's OK and after C1, C2 and S1 are in production.
 
 ## Merge order
-0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged (unit tests, R0 feasibility, C1a on fixture) → C2 and B1 candidates built → **full R0 rehearsal** (permission bootstrap and feedback hook, then C1a → hook + probes → C1c → seed → C1b with fixture 0019 evidence → nested readback → B1 preview → I1 incl. broadcast inline playback) → production: C1a → C2 hook deploy + probes → C1c → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
+0019 (crf-staff, now, in parallel) · B0 → T1 → release 0.2.0 → C1 merged (unit tests, R0 feasibility, C1a on fixture) → C2 and B1 candidates built → **full R0 rehearsal** (permission bootstrap and feedback hook, then C1a → hook + probes → C1c → new styles → seed → C1b with fixture 0019 evidence → nested readback → B1 preview → I1 incl. broadcast inline playback) → production: C1a → C2 hook deploy + probes → C1c → new styles → seed → (0019 in Staff prod) → C1b → I1 → B1 merged (gate off) → production gate on (owner OK)
 
 ## Risks
 - becreative master auto-deploys. B1 ships with `DRUMLET_BLOCKS_ENABLED` off. Until it is on, production queries don't change.

@@ -44,8 +44,8 @@ The canonical stored form is the **decoded Drumlet v4 payload as JSON**: the sam
 | `groove` | m2o → `groove`, nullable | style taxonomy |
 | `drumlet` | json, required | v4 payload, validated on save |
 | `share_code` | string, nullable, write helper | paste a drumlet.app link or code; a hook decodes it into `drumlet`, then clears it |
-| `sticking` | string, nullable | readable copy derived from `drumlet` (e.g. `R L R R L R L L`) |
-| `bpm` | integer | default tempo, copied from the payload |
+| `sticking` | text, nullable | readable copy derived from `drumlet` (e.g. `R L R R L R L L`) |
+| `bpm` | integer | default tempo, copied from the payload; a payload with a fractional tempo is refused with a field error |
 | `time_sig` | string | e.g. `4/4` |
 | `level` | beginner \| intermediate \| advanced, nullable | |
 | `description`, `tip` | text, nullable | |
@@ -108,6 +108,10 @@ Add `block_drumlet: 'Groove'` to the block labels in `src/lib/feedback-rules.ts:
 - [ ] AC7 — A family-facing direct request for a draft or archived pattern returns nothing.
 - [ ] AC9 — A Drumlet block added in Studio survives an unrelated text edit saved from the Staff message editor, and it still plays for the family (inline on the family page for a broadcast message, proved on R0; through the restricted share link for the non-broadcast production fixture; see plan I1).
 - [ ] AC8 — becreative and drumlet verify commands pass. Lighthouse on a lesson page with one block shows no CLS regression from the island.
+
+## Amendment (2026-12-19)
+
+The owner reviewed the stock mapping and approved 23 new `groove` styles next to the existing 22, so all 98 stock rhythms have a style. The list is in crf-admin `docs/handoffs/2026-12-19-0170-t2-c2-decisions--crf-admin-lead-to-drumlet-lead.md`. The new styles also become choices for songs, sheets and artists, and show on becreative's public Grooves page after its next rebuild.
 
 ## Open questions
 

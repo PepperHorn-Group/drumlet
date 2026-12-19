@@ -13,7 +13,7 @@ crf-admin gets a `groove_pattern` library (drumlet v4 JSON, linked to the existi
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md` (approved 2026-12-18): AC1–AC3, AC9, the field list, and the crf-staff preserve section.
-- Plan r11: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r13: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contracts 1, 2, 4 and 5 (grammar, codec API, Directus shape, grant matrix)
   - Verification risks: the R0 rehearsal, the permission bootstrap, the production test fixture, Recovery
   - Tasks **C1** and **C2** (owned files, acceptance, verify), I1, and the merge order
@@ -102,6 +102,13 @@ This narrows Amendment r4 item 1.
 2. **The zero-count rule** applies only while the m2a target is absent. Once it is present, report the count and continue.
 3. **Every C1b `--apply`, re-applies included,** still needs the owner's OK and a current `--staff-preserve-verified` path for the Staff production build running at that time.
 4. **Full R0 record (not a C1 merge gate):** apply C1b, attach a block, revoke, then save a text edit and an editable-block reorder through the Staff build. The Drumlet block must survive both. Then re-apply.
+
+## Amendment r6 (2026-12-19, C2 decisions; plan r13)
+
+1. **23 new groove styles: yes, in C2.** An insert-only script with a reviewed CSV, run as its own stage **after C1c and just before the seed**, with its own owner OK in production. Match on `code`; never update or delete. Stop before any write if a code is ambiguous or a new name already exists under another code. Put any description or other public text in the CSV for the owner's review.
+2. **`groove_pattern.sticking` becomes `text`.** C2 owns that one field change in `schema.mjs` and its test. Update R0's column, then show an empty C1a replan. Test a pattern with more than eight 16-step pages. Never truncate.
+3. **Fractional BPM is refused by the hook** with an inline field error ("BPM must be a whole number"), on `share_code` or `drumlet`. Never round. `validateV4` doesn't change.
+4. The review's runbook finding is accepted (`npm ci` in `scripts/drumlet-blocks` before C1c), and so are the empty-string `share_code` and `.gitignore` clean-ups. All of it goes in one fix round with a fresh review.
 
 ## Open questions
 
