@@ -13,7 +13,7 @@ A message block `block_drumlet` (label "Groove") renders a Drumlet player for it
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md`: AC5–AC8 (and AC6 one-context/preemption), the SSR rule.
-- Plan r10: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r11: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contract 3 (amended `audioHost`) and Contract 4 (Directus shape, `DRUMLET_BLOCK_FIELDS`, generic `blocks.item.pattern.*` paths)
   - Verification risks: Boundary C1 → B1, fallback cases (a)–(c), the R0 rehearsal, the production test fixture
   - Task **B1** (owned files, analytics, acceptance, verify) and **I1** (the pre-merge gate)
@@ -85,6 +85,12 @@ These override r1 and the body where they conflict.
 
 1. **Access tiers.** `messages_blocks.access_tier` and `sheets.access_tier` don't exist in production, so the two tiers-on shapes return 403 today, before any Drumlet field is added. Test tiers-on against a fake client. **Don't turn on `PUBLIC_ACCESS_TIERS`**: it would break both message queries until those fields exist.
 2. **Stray junctions.** A `block_drumlet` junction can exist before the feature is live, through a direct API write. The gate-off filter in Amendment r2 item 2 must cover it, including one whose item can't be read.
+
+## Amendment r5 (2026-12-19): start signal, C1 is merged
+
+1. **Start now.** C1 is merged: crf-admin `2fcb97c48d44e339683919d39896b9f0dc610d04` (PR pepperhorn/crf-admin#219). The canonical query fixture is `scripts/drumlet-blocks/fixture/drumlet-message-query.json`, blob `39d78972a6c260e75085afab2af5fb5e1016e4a8`. After copying it, check that `git hash-object` gives the same SHA. It is pinned to becreative `65caeb76`, which was still `origin/master` at dispatch.
+2. **R0 state.** The fixture Directus runs at `http://127.0.0.1:6901` on this machine, with **C1a only**: the collections and reads exist, but the m2a target doesn't. Build and unit-test B1 against a fake client first. The R0 preview click-through waits until C2, C1c, the seed and C1b are applied there. The drumlet lead will say when.
+3. **R0 is shared and the crf-admin lead owns it.** Use the BeCreative App identity from Infisical `dev`, and ask the crf-admin lead for any rows you need. Don't write to R0, restart it or tear it down.
 
 ## Open questions
 
