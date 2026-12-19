@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r20)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r21)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r20 → r21 (sticking evidence, 2026-12-19):** the sticking line is proved on R0 only, because no stock pattern has sticking and production I1 publishes no pattern of its own.
 - **r19 → r20 (crf-admin S106, 2026-12-19):** `share_code` and `drumlet` get a fixed `validation_message`, as a small follow-up PR before production C1a.
 - **r18 → r19 (Staff push, 2026-12-19):** I1 publishes in Studio, never in Staff, and the channel and message have no staff recipients.
 - **r17 → r18 (crf-admin side-effects report, 2026-12-19):** the I1 fixture avoids the AI summary job, the shared first-name list and the stage-name reminder, and cleanup removes join rows before their parents.
@@ -385,7 +386,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - **AC6:** the fixture's score block uses no uploaded file, because the preview refuses asset requests.
   - **No view receipts in production I1.** The synthetic member's feed also lists real published broadcasts, and viewing their cards posts receipts that write `message_family_views` rows. In the production I1 browser session, block the receipt POSTs (the request from `src/lib/message-viewport.ts`), and record that no such row was written for the synthetic family.
   - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays through the non-broadcast card's restricted share link.
-  - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays, with its sticking line, on the restricted shared-message page. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
+  - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays on the restricted shared-message page. The sticking line, with `show_sticking` on and off, is proved on R0 with a synthetic published pattern, because none of the 98 stock patterns has sticking. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
   - The draft pattern is refused.
   - Existing messages render unchanged with the gate on and off.
   - Results go in this repo's ledger and GBrain.
