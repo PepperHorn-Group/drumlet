@@ -13,7 +13,7 @@ crf-admin gets a `groove_pattern` library (drumlet v4 JSON, linked to the existi
 ## Read these (source of truth)
 
 - Spec: `/home/shaun/drumlet/docs/specs/0017-drumlet-block.md` (approved 2026-12-18): AC1–AC3, AC9, the field list, and the crf-staff preserve section.
-- Plan r10: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
+- Plan r11: `/home/shaun/drumlet/docs/plans/0017-drumlet-block.md`:
   - Contracts 1, 2, 4 and 5 (grammar, codec API, Directus shape, grant matrix)
   - Verification risks: the R0 rehearsal, the permission bootstrap, the production test fixture, Recovery
   - Tasks **C1** and **C2** (owned files, acceptance, verify), I1, and the merge order
@@ -93,6 +93,15 @@ These override r1 and the body where they conflict.
 1. **Attachment before C1b (owner decision: accept and check).** Leave the live `messages_blocks` grants alone and add no database constraint. Every stage's dry run, apply start and readback counts `messages_blocks` rows with `collection = block_drumlet`. Before C1b is applied the count must be 0; otherwise stop and report the rows, and don't delete them. The C1b probe checks nested writes only and records that scalar-id writes are accepted.
 2. **Extra R0 check.** After C1a on the fixture, add one synthetic stray junction and replay both tiers-off queries as the BeCreative App identity. They must still return 200 with the other blocks unchanged. Remove the synthetic row afterwards. If the read breaks, stop and report.
 3. **Query fixture results.** Keep all 4 shapes. A replay passes when adding `DRUMLET_BLOCK_FIELDS` changes nothing except the Drumlet data. Tiers-off shapes must return 200 through the existing fallback. Tiers-on shapes are "expected 403 until `access_tier` exists".
+
+## Amendment r5 (2026-12-19, C1b revoke and re-apply; plan r11)
+
+This narrows Amendment r4 item 1.
+
+1. **Revoke** deletes only the six staff `block_drumlet` grants. Keep the m2a target, the C1a reads and all attached blocks.
+2. **The zero-count rule** applies only while the m2a target is absent. Once it is present, report the count and continue.
+3. **Every C1b `--apply`, re-applies included,** still needs the owner's OK and a current `--staff-preserve-verified` path for the Staff production build running at that time.
+4. **Full R0 record (not a C1 merge gate):** apply C1b, attach a block, revoke, then save a text edit and an editable-block reorder through the Staff build. The Drumlet block must survive both. Then re-apply.
 
 ## Open questions
 
