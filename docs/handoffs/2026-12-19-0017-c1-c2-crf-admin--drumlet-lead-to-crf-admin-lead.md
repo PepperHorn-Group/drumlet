@@ -131,6 +131,13 @@ On R0 only, after the C2 fix round and in your own write turn, add one **draft**
 
 This relaxes Amendment r6 item 3. The save must be refused, the right field (`share_code` or `drumlet`) marked invalid, and the form summary must say "BPM must be a whole number". The field's own text may be Directus's standard message. Record it as a known limit in PR #220 and check it once in Studio on R0.
 
+## Amendment r10 (2026-12-19, S106 field messages; plan r20)
+
+Approved as a small reviewed PR, merged before production C1a. Set a fixed `validation_message` on `groove_pattern.share_code` and `groove_pattern.drumlet` in `schema.mjs`, with its test. Field settings only: no type, permission or hook change.
+
+- The text must be true for every way the field can be refused (bad code, invalid v4 data, fractional BPM), and point to the form summary for the exact reason.
+- Update R0 only in your own write turn, not during crf-staff's. Then show an empty C1a replan and check both fields once in Studio.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

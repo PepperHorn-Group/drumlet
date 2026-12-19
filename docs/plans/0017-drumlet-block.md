@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r19)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r20)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r19 → r20 (crf-admin S106, 2026-12-19):** `share_code` and `drumlet` get a fixed `validation_message`, as a small follow-up PR before production C1a.
 - **r18 → r19 (Staff push, 2026-12-19):** I1 publishes in Studio, never in Staff, and the channel and message have no staff recipients.
 - **r17 → r18 (crf-admin side-effects report, 2026-12-19):** the I1 fixture avoids the AI summary job, the shared first-name list and the stage-name reminder, and cleanup removes join rows before their parents.
 - **r16 → r17 (I1 launcher review r3, 2026-12-19):** the member reaches the test channel through a draft interest (to be proved on R0 before the owner is asked), the test channel has notifications off, and the admin email that a new family triggers is expected.
