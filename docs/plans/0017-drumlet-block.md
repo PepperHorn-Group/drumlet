@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r18)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r19)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r18 → r19 (Staff push, 2026-12-19):** I1 publishes in Studio, never in Staff, and the channel and message have no staff recipients.
 - **r17 → r18 (crf-admin side-effects report, 2026-12-19):** the I1 fixture avoids the AI summary job, the shared first-name list and the stage-name reminder, and cleanup removes join rows before their parents.
 - **r16 → r17 (I1 launcher review r3, 2026-12-19):** the member reaches the test channel through a draft interest (to be proved on R0 before the owner is asked), the test channel has notifications off, and the admin email that a new family triggers is expected.
 - **r15 → r16 (I1 launcher review r2, 2026-12-19):** the I1 write list names every block and every cleanup step, and the R0 fallback runs come before any production step.
@@ -370,7 +371,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
        - **Member:** a first name already in `admin_transcribe.known_first_names` (read the list just before I1), and no `rockstar_profile` field.
        - **Message:** `this_tldr` is set to a short synthetic text in the create, so the half-hourly AI summary job skips it. Read it back as non-empty before the publish and after the Staff save. If it's empty, clean up at once.
     2. In Studio, before publishing, add 5 blocks to the message: 1 legacy text block, 3 Drumlet blocks and 1 PepperScore block (inline ABC). The Drumlet blocks and the AC7 control use seeded stock patterns, so no published pattern is created.
-    3. Publish the message.
+    3. Publish the message **in Studio, never in Staff**: Staff sends its own push when its save is what publishes a message (crf-staff `src/pages/api/messages/update.ts:873`). As a second guard, the channel is created with `channel_always_include` empty and the message has no staff cc. Read both back before publishing.
     4. Save one text edit in Staff.
     5. Clean up straight after the gate-off run: archive the message (its blocks stay on it), archive the draft pattern, then remove in this order: the `member_interests` row, the interest, the `messages_channel` row, the `channel_channel_links` rows and any `messages_message_from` rows that point to the member or family, the `member_family` row, the member, the family, the channel.
   - **Cleanup rule.** Remove rows only by the ids recorded at creation. Before each removal, read what references the row and the relation's delete rule. If removing it would change or delete anything except the fixture's own join rows, leave it unlinked and report it. Read every recorded id back at the end. The crf-admin lead tests this order on R0 with throwaway records first. Details: crf-admin `docs/handoffs/2026-12-19-0170-r8-i1-side-effects--crf-admin-lead-to-drumlet-lead.md`.
