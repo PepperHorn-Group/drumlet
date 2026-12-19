@@ -102,6 +102,13 @@ These override r1 and the body where they conflict.
 
 Fallback cases (a) and (b) run on R0 only, with two fixture identities made by the crf-admin lead: (a) lacks the `groove_pattern` read, (b) also lacks the `block_drumlet` read. Production I1 uses only the normal BeCreative App token. Keep the launcher's `--token-env`, because the R0 runs need it, and move cases (a) and (b) to the R0 part of the runbook.
 
+## Amendment r8 (2026-12-19, member page on R0 only; plan r22)
+
+1. **Production I1 creates no family, member, interest, enrolment or session.** The member page (card, badge, inline broadcast) is proved on R0, where Member One gets an enrolment and session.
+2. **Production covers** the shared message page, playback, AC6, AC7, gate on and off, the Staff edit, and one read-only run of the canonical family query for the test channel.
+3. **The runbook** follows the shorter write list and cleanup in plan r22, I1. No admin email is expected any more, and no notification of any kind is allowed.
+4. The `channelIds.length > 0` guard stays as it is in #241. Changing it is a separate owner decision.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

@@ -138,6 +138,22 @@ Approved as a small reviewed PR, merged before production C1a. Set a fixed `vali
 - The text must be true for every way the field can be refused (bad code, invalid v4 data, fractional BPM), and point to the form summary for the exact reason.
 - Update R0 only in your own write turn, not during crf-staff's. Then show an empty C1a replan and check both fields once in Studio.
 
+## Amendment r11 (2026-12-19, hook reasons and the member page rows; plan r22)
+
+**S106: the small hook change is approved.** This replaces Amendment r10's "no hook change".
+
+1. Every refusal also sends its reason as `validation_message`, so it shows at the top of the form. What is accepted or refused must not change.
+2. A new pattern with no link and no data says "Paste a Drumlet link in Share Code".
+3. The `drumlet` field text becomes "Pattern data is missing or can't be used. See the reason at the top of the form." The `share_code` text stays.
+4. Tests cover all six refusals and an unchanged accept path. `dist/` is rebuilt, the PR gets a fresh review, and it merges before production C1a. On R0: install the bundle, restart once, repeat the hook probes, and check the messages in Studio.
+
+**R0 rows for the member page.** becreative draws Messages only for enrolment channels, so the draft interest isn't enough. On R0 only:
+
+1. One session with `session_comms_channel` = "R0 Drumlet" (not one the page treats as holding, `pending-enrolments`), one enrolment for Member One, and the `session_enrolment` row joining them.
+2. One Drumlet block with `show_sticking=false` that uses the sticking pattern, on the non-broadcast message.
+
+Production I1 creates **no** family, member, interest, enrolment or session, so no side-effect research is needed for those rows.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.

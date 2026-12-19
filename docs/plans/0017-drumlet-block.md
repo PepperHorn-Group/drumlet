@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r21)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r22)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r21 → r22 (R0 preview run 1, 2026-12-19):** the draft-interest route can't show the card, because becreative draws Messages only for enrolment channels. The member page is proved on R0 with an enrolment and session, and production I1 no longer creates a family, member or interest. The C2 hook also sends every refusal's reason to the top of the Studio form (handoff Amendment r11).
 - **r20 → r21 (sticking evidence, 2026-12-19):** the sticking line is proved on R0 only, because no stock pattern has sticking and production I1 publishes no pattern of its own.
 - **r19 → r20 (crf-admin S106, 2026-12-19):** `share_code` and `drumlet` get a fixed `validation_message`, as a small follow-up PR before production C1a.
 - **r18 → r19 (Staff push, 2026-12-19):** I1 publishes in Studio, never in Staff, and the channel and message have no staff recipients.
@@ -184,13 +185,13 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - The full I1 check runs there too, against the becreative preview pointed at the fixture, including the Studio paste-only save.
   - Production steps start only after the rehearsal record is committed in crf-admin `docs/evidence/0017/`.
 - **Boundary → drumlet 0019 (data loss).** Studio and nested writes can't attach a `block_drumlet` until C1b. A deliberate scalar-id API call can, which the stray-junction check in Contract 5 covers. C1b waits for 0019 in Staff production. The race between a Studio attach and a Staff save is 0019's acceptance A3.
-- **Production test fixture.** Production checks use a **synthetic test family and channel** that are verified before use:
+- **Production test fixture.** Production checks use a **synthetic test channel and message** that are verified before use (no family or member, see I1):
   - zero real members or recipients
   - `is_broadcast_message=false`
   - the message stays unpublished except during the preview check, and notifications follow the I1 rule
   - the share secret is used only inside the restricted preview test
 
-  Afterwards, the fixture message is archived, its share link is read back as invalid, the draft pattern is archived, and the synthetic interest, member, family and channel are removed (cleanup rule in I1).
+  Afterwards, the fixture message is archived, its share link is read back as invalid, the draft pattern is archived, and the synthetic channel is removed (cleanup rule in I1).
 - **Recovery (C1).** The runbook, modelled on `docs/runbooks/0165-apple-music.md`, covers:
   - **Before apply:** a drift check against the plan.
   - **Partial apply:** a re-plan shows only the remaining steps, and apply resumes with a new snapshot.
@@ -364,29 +365,28 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
 ### I1 — integrated check, pre-merge for B1 (this lead)
 - **Depends on:** the R0 rehearsal passed, C2 deployed and seeded in production, C1c and C1b applied, 0019 in Staff production, and the B1 candidate as a preview build pointed at production Directus with the gate on
 - **Checks:**
-  - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
+  - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test channel and message** (see Verification risks), with the member page parts on R0 only: a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
   - Fallback cases (a) and (b), **on R0 only**, with the two fixture identities in Verification risks (Boundary C1 → B1). Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
   - The fixture cleanup readback.
   - **Owner OK for the production writes.** The launcher is read-only, but the I1 procedure writes. Before I1, the owner approves exactly this list, and nothing outside it is written:
-    1. Create the synthetic family, member, channel, message and one draft pattern, with the join rows that link them. Also create one **draft interest** whose `this_channel` is the test channel, and one `member_interests` row linking it to the member. Create the channel with `new_message_notification=false`. Set the family's contact details in the create itself (an `@example.com` address, no mobile number) and never update the family afterwards.
-       - **Family:** created as published, with `published_at` left empty. Never call the family publish webhook. The address is one that no guest checkout uses.
-       - **Member:** a first name already in `admin_transcribe.known_first_names` (read the list just before I1), and no `rockstar_profile` field.
-       - **Message:** `this_tldr` is set to a short synthetic text in the create, so the half-hourly AI summary job skips it. Read it back as non-empty before the publish and after the Staff save. If it's empty, clean up at once.
+    1. Create the synthetic channel, message and one draft pattern, with the `messages_channel` row that links them. No family, member, interest, enrolment or session is created, and the channel has no `channel_channel_links` rows.
+       - **Channel:** `new_message_notification=false`, and `channel_always_include` empty.
+       - **Message:** `is_broadcast_message=false`, no staff cc, and a `message_from` row for the staff user who makes the Staff edit. `this_tldr` is set to a short synthetic text in the create, so the half-hourly AI summary job skips it. Read it back as non-empty before the publish and after the Staff save. If it's empty, clean up at once.
     2. In Studio, before publishing, add 5 blocks to the message: 1 legacy text block, 3 Drumlet blocks and 1 PepperScore block (inline ABC). The Drumlet blocks and the AC7 control use seeded stock patterns, so no published pattern is created.
     3. Publish the message **in Studio, never in Staff**: Staff sends its own push when its save is what publishes a message (crf-staff `src/pages/api/messages/update.ts:873`). As a second guard, the channel is created with `channel_always_include` empty and the message has no staff cc. Read both back before publishing.
     4. Save one text edit in Staff.
-    5. Clean up straight after the gate-off run: archive the message (its blocks stay on it), archive the draft pattern, then remove in this order: the `member_interests` row, the interest, the `messages_channel` row, the `channel_channel_links` rows and any `messages_message_from` rows that point to the member or family, the `member_family` row, the member, the family, the channel.
+    5. Clean up straight after the gate-off run: archive the message (its blocks stay on it), archive the draft pattern, then remove the `messages_channel` row and the channel.
   - **Cleanup rule.** Remove rows only by the ids recorded at creation. Before each removal, read what references the row and the relation's delete rule. If removing it would change or delete anything except the fixture's own join rows, leave it unlinked and report it. Read every recorded id back at the end. The crf-admin lead tests this order on R0 with throwaway records first. Details: crf-admin `docs/handoffs/2026-12-19-0170-r8-i1-side-effects--crf-admin-lead-to-drumlet-lead.md`.
   - **Order.** The R0 fallback runs finish before any production step, so the message is never left published while something waits. If any step or check fails after the first row is created, published or not, clean up first, then investigate.
   - **Proof of the archive:** read the message back by id and see `status=archived`. The share page's redirect alone isn't proof, because it redirects the same way when a read fails.
-  - **How the member reaches the channel.** The member page finds channels only through an enrolment's session, an instrument or an interest (`src/pages/family/member/[id].astro` at `460c0962`). The draft interest is the chosen route. **The list above isn't final, and the owner isn't asked, until R0 proves** that the BeCreative App reads a draft interest through `member_interests`, that the card appears, and that the cleanup leaves nothing behind. If the App can't read it, stop: the enrolment and session route needs its own amendment.
-  - **The card is checked explicitly.** A run passes only if the Groove card is seen on the member page. The launcher's `passed` doesn't cover it.
-  - **Notifications.** Creating a family always emails the admin address (active flow "Notify Admins → New Family Created"), so exactly one such email is expected, and the owner's OK must mention it. Nothing else may be sent: no push, no family or member email or SMS. Before the start, read back `new_message_notification=false` on the channel, which keeps "Notify staff+admin on channel message (published)" from sending. After the publish and after the Staff save, read back that `notified_at` is empty. If anything else was sent, stop and clean up.
+  - **Member page (AC5 card and inline, AC9 inline): R0 only.** becreative draws the Messages section only when the member has an enrolment channel (`src/pages/family/member/[id].astro:697` on `master`), so R0's Member One gets an enrolment and session pointing at "R0 Drumlet". Production instead runs the canonical family query read-only, as the BeCreative App, for the test channel, and checks that the message and its Groove blocks come back.
+  - **The list above isn't put to the owner until the R0 member page checks pass.**
+  - **Notifications.** None may be sent: no email, SMS or push. Before the start, read back `new_message_notification=false` on the channel, which keeps "Notify staff+admin on channel message (published)" from sending. After the publish and after the Staff save, read back that `notified_at` is empty. If anything was sent, stop and clean up.
   - **AC7 uses two pattern ids:** a real draft, which must be refused, and a published control, which must load. Read both back by id first, so a mistyped id can't pass as a refusal.
   - **AC6:** the fixture's score block uses no uploaded file, because the preview refuses asset requests.
-  - **No view receipts in production I1.** The synthetic member's feed also lists real published broadcasts, and viewing their cards posts receipts that write `message_family_views` rows. In the production I1 browser session, block the receipt POSTs (the request from `src/lib/message-viewport.ts`), and record that no such row was written for the synthetic family.
-  - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays through the non-broadcast card's restricted share link.
-  - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays on the restricted shared-message page. The sticking line, with `show_sticking` on and off, is proved on R0 with a synthetic published pattern, because none of the 98 stock patterns has sticking. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
+  - **No view receipts in production I1.** Only the member page posts them, and production I1 doesn't open it.
+  - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays on the non-broadcast message's restricted share page.
+  - **Evidence split for AC5.** R0 proves the member page: the card with the "Groove" label for a non-broadcast message, and inline playback for a broadcast. Production I1 keeps the message non-broadcast (isolation) and proves that the block plays on the restricted shared-message page. The sticking line, with `show_sticking` on and off, is proved on R0 with a synthetic published pattern, because none of the 98 stock patterns has sticking.
   - The draft pattern is refused.
   - Existing messages render unchanged with the gate on and off.
   - Results go in this repo's ledger and GBrain.
