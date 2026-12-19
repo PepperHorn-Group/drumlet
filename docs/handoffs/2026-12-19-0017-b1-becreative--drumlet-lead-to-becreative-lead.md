@@ -114,7 +114,8 @@ Fallback cases (a) and (b) run on R0 only, with two fixture identities made by t
 1. **Share mode approved as proposed:** `--family` and `--member` both left out, one alone refused, and the only mode `--production` allows. `--channel` runs the canonical family query through the GET-only proxy, using #241's fixture copy.
 2. **That query's output:** HTTP status, whether the test message came back, and how many of its Groove blocks did. The result holds real messages, so never print, log or save anything else from it, error bodies included.
 3. **Existing messages unchanged** is proved on R0 and by #241's comparison. Production checks only the fixture's own legacy blocks.
-4. The launcher change needs tests for each refusal and a fresh review with the runbook. #241's head doesn't change.
+4. **The canonical query is also limited to the test message's id:** `_and` of the fixture's unchanged filter and the id. Fields, sort and identity stay the same. A test proves that the channel condition still decides the result (a wrong channel returns nothing). This shows grants and fields, not behaviour across the whole live feed, and the evidence should say so.
+5. The launcher change needs tests for each refusal and a fresh review with the runbook. #241's head doesn't change.
 
 ## Open questions
 
