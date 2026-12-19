@@ -293,7 +293,7 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - When `share_code` is set, it decodes the code into `drumlet` and clears `share_code`. This makes paste-only creation work even though `drumlet` is required.
   - On any write that changes `drumlet`, directly or through `share_code`, it recomputes `sticking`, `bpm` and `time_sig`.
   - A partial update that doesn't touch either field leaves the derived fields alone.
-  - A payload whose `b` isn't a whole number is refused with the inline field error, on `share_code` or `drumlet` depending on the input. The hook never rounds, because the column would then disagree with the payload. `validateV4` keeps accepting fractions.
+  - A payload whose `b` isn't a whole number is refused with a field error (the reason may show only in the form summary, handoff Amendment r9), on `share_code` or `drumlet` depending on the input. The hook never rounds, because the column would then disagree with the payload. `validateV4` keeps accepting fractions.
   - `sticking` is stored in full, never truncated. Tests cover a pattern with more than eight 16-step pages.
   - Invalid input throws Directus `FailedValidationError`s (one per field, with `field` and `type` set), which Studio shows inline. The row is unchanged.
   - The hook validates raw input with `validateV4` before any normalisation (Contract 2), so a well-formed share code carrying invalid v4 data is rejected.
