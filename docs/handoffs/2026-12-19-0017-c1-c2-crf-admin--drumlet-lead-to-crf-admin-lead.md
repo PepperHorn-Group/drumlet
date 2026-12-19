@@ -119,6 +119,14 @@ On R0 only, after C1b and with the broadcast and non-broadcast fixture messages 
 
 Put their tokens in Infisical `apps`, env `dev`, `/crf-admin`, as `DRUMLET_R0_FALLBACK_A_TOKEN` and `DRUMLET_R0_FALLBACK_B_TOKEN`. Nothing like this is created in production.
 
+## Amendment r8 (2026-12-19, how the test member reaches the channel; plan r17)
+
+On R0 only, after the C2 fix round and in your own write turn, add one **draft** `interests` row whose `this_channel` is "R0 Drumlet", and one `member_interests` row linking it to Member One. Then report:
+
+1. Whether the BeCreative App identity reads `member_interests.interests_id.this_channel.id` for that member while the interest is a draft, and whether production's stored grant is the same.
+2. Every flow and extension hook that fires in production when a family, member, channel, interest, `member_interests` or message row is created, updated or deleted the way plan r17's I1 list does.
+3. The delete rules on every relation to `interests`, `member`, `family` and `channel`, and whether the I1 cleanup order works.
+
 ## Open questions
 
 None known. If something you find conflicts with the plan or this handoff and it affects behaviour, permissions, the shared query fixture or file ownership, **don't choose on your own**. Stop that part, tell the drumlet lead, and wait until the plan and both handoffs are amended. Record your destination branch and base in your local dispatch.
