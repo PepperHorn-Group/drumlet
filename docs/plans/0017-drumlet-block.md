@@ -1,10 +1,11 @@
-# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r14)
+# Plan 0017 — Drumlet block: groove patterns from crf-admin, played in becreative (r15)
 
 - **Spec:** ../specs/0017-drumlet-block.md (approved 2026-12-18; amended after plan review r1: host-audio adapter, AC6 sharpened, crf-staff preserve path, AC9)
 - **Base:** main @ 566fb19 (r1) → r2 committed on main
 - **Verification (whole item):** each repo's verify command (below), then I1 as a **pre-merge** gate on the B1 candidate (becreative preview build) against production crf-admin, using a staff-only test message.
 - **r1 → r2:** all 9 findings of plan review r1 were accepted (dispositions in the ledger log).
 - **r4 → r5:** the 4 findings of plan review r4 were accepted: the R0 sequence is explicit, R0 bootstraps the permission configuration, the 0019 save goes through `messages.blocks`, and `nv`/`sv` are restricted to note values.
+- **r14 → r15 (I1 launcher review r1, 2026-12-19):** production I1 needs an owner OK that names its writes, notification checks after the publish and the Staff save, a published control for AC7, and no uploaded score file in the fixture.
 - **r13 → r14 (fallback identities, 2026-12-19):** fallback cases (a) and (b) are proved on R0 with two fixture-only identities, not against production, because no production identity reads messages without the Drumlet grants.
 - **r12 → r13 (C2 review r1, 2026-12-19):** C2 adds 23 owner-approved groove styles as their own insert-only stage before the seed, `sticking` becomes a `text` field, and the hook refuses a fractional BPM.
 - **r11 → r12 (becreative intake, 2026-12-19):** B1 owns the gate's env name in `server-env.ts`, the PDF omits every Drumlet block, and the two-ID analytics contract covers the event body.
@@ -360,6 +361,10 @@ Each repo's lead runs its own tasks in its own repo, ledger and review loop. Thi
   - AC5–AC7 and AC9 end to end with real identities, on the verified **synthetic test family, channel and message** (see Verification risks): a teacher adds a `block_drumlet` in Studio, then edits the message in Staff.
   - Fallback cases (a) and (b), **on R0 only**, with the two fixture identities in Verification risks (Boundary C1 → B1). Each case records whether Directus **refused** the request (and the retry ran) or **succeeded with the unreadable block filtered out**. Both outcomes must leave legacy content intact.
   - The fixture cleanup readback.
+  - **Owner OK for the production writes.** The launcher is read-only, but the I1 procedure writes. Before I1, the owner approves this list: create the synthetic family, member, channel, message and draft pattern; publish the message; attach the Groove in Studio; save an edit in Staff; then archive the message and remove the synthetic family.
+  - **Notifications** are checked as not sent at three points: before the start, after the publish, and after the Staff save. Stop and archive the message if any was sent.
+  - **AC7 uses two pattern ids:** a real draft, which must be refused, and a published control, which must load. Read both back by id first, so a mistyped id can't pass as a refusal.
+  - **AC6:** the fixture's score block uses no uploaded file, because the preview refuses asset requests.
   - **No view receipts in production I1.** The synthetic member's feed also lists real published broadcasts, and viewing their cards posts receipts that write `message_family_views` rows. In the production I1 browser session, block the receipt POSTs (the request from `src/lib/message-viewport.ts`), and record that no such row was written for the synthetic family.
   - **Evidence split for AC5 and AC9.** For AC9 on R0, the broadcast fixture block plays inline on the family page **after** the Staff text edit is saved. In production, the junction is still there after the Staff save, and the block plays through the non-broadcast card's restricted share link.
   - **Evidence split for AC5.** Production I1 keeps the fixture non-broadcast (isolation): a synthetic member's feed resolves the test channel and shows the right card with the "Groove" label, and the block plays, with its sticking line, on the restricted shared-message page. Inline playback on the family page (which becreative renders only for broadcasts) is proved on R0 with a broadcast fixture message.
