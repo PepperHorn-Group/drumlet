@@ -5,8 +5,13 @@ const DRAG_THRESHOLD = 6;
 /** `x` keeps a point inside the side margins. `y` puts a row at the top. */
 type FollowTarget = { x: number; margin?: number } | { y: number };
 
+/** Limits `y` to how far the element scrolls now. */
+function reachable(element: HTMLElement, y: number) {
+  return Math.max(0, Math.min(y, element.scrollHeight - element.clientHeight));
+}
+
 function scrollToRow(element: HTMLElement, y: number, jump: boolean) {
-  const top = Math.max(0, Math.min(y, element.scrollHeight - element.clientHeight));
+  const top = reachable(element, y);
   const distance = Math.abs(top - element.scrollTop);
   if (distance >= 1) {
     const smooth = !jump && distance <= element.clientHeight
@@ -88,8 +93,9 @@ export function useMeasuredAutoFollow(
       if (axis === 'y') {
         const scroll = rowScroll.current;
         if (!scroll) return;
-        // A smooth scroll to a row sends many events. Each one must get closer to it.
-        const distance = Math.abs(scroll.top - scrollEl.scrollTop);
+        // A smooth scroll to a row sends many events. Each one must get closer to it. Turning the phone
+        // can leave less to scroll, and the browser then moves as near to the row as it can.
+        const distance = Math.abs(reachable(scrollEl, scroll.top) - scrollEl.scrollTop);
         if (distance <= scroll.distance) {
           scroll.distance = distance;
           return;

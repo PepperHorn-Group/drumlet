@@ -464,6 +464,20 @@ async function checkFullViewRows(browser, origin, dir) {
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 4');
   }, { viewport: [375, 700] });
 
+  // Turning the phone upright shows more than the sideways rows fill, so the browser scrolls to the top.
+  await withMessage(browser, origin, dir, { groove: 'made-4x8', bpm: 200, reduced: 1 }, async (page, root) => {
+    await playMessage(page, root);
+    await expand(root).click();
+    await rowsDrawn(page);
+    await page.waitForFunction(() => document.querySelector('[data-current]')?.dataset.row === '1');
+    await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForFunction(() => {
+      const current = document.querySelector('.full-view-row:nth-child(n+6)[data-current]');
+      return current && current.getBoundingClientRect().bottom <= innerHeight + 1;
+    });
+  }, { viewport: [812, 375] });
+
   // Tap the ninth pad of bar 2, then press Enter on beat 4.
   await withMessage(browser, origin, dir, { groove: 'made-4x8', bpm: 20 }, async (page, root) => {
     await playMessage(page, root);

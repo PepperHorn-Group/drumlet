@@ -340,12 +340,14 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
 
   useEffect(() => {
     const onScroll = () => {
+      // The screen just turned. The browser moved the old rows, and the new ones need the old place.
+      if (scroller.clientHeight !== height) return;
       const row = rows[Math.max(0, Math.min(rows.length - 1, Math.floor((scroller.scrollTop + 1) / rowHeight)))];
       if (row) setAnchor(row.start);
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
-  }, [scroller, rows, rowHeight]);
+  }, [scroller, rows, rowHeight, height]);
 
   // Keep the same music at the top when the view opens or the rows change size.
   const anchorRef = useRef(anchor);

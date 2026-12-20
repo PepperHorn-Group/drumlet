@@ -106,7 +106,7 @@ describe('useMeasuredAutoFollow by row', () => {
   function setupRows(scrollHeight = 2000) {
     const { container } = render(null);
     Object.defineProperties(container, {
-      clientHeight: { value: 500 },
+      clientHeight: { configurable: true, value: 500 },
       scrollHeight: { value: scrollHeight },
       scrollTo: { value: vi.fn() },
     });
@@ -160,6 +160,16 @@ describe('useMeasuredAutoFollow by row', () => {
 
     act(() => result.current.resume());
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
+  });
+
+  it('keeps following when the screen turns and leaves less to scroll', () => {
+    const { container, scroll, result } = setupRows();
+    scroll(300);
+    Object.defineProperty(container, 'clientHeight', { value: 1900 });
+    scroll(100);
+    expect(result.current.following).toBe(true);
+    scroll(40);
+    expect(result.current.following).toBe(false);
   });
 
   it('pauses on a vertical wheel only', () => {
