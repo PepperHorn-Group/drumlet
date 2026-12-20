@@ -445,9 +445,11 @@ async function checkFullViewRows(browser, origin, dir) {
 
     // Focus stays on a beat that playback leaves far behind, and every row keeps its hits.
     await page.getByRole('button', { name: 'Bar 1, beat 1', exact: true }).evaluate(node => node.focus({ preventScroll: true }));
-    await page.waitForFunction(() => document.querySelector('[data-current]')?.dataset.row === '6');
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 1');
-    assert.equal(await page.locator('.full-view-row').first().locator('.full-view-pad').count(), 0, 'far rows have no pads');
+    // The far row loses its pads once the scroll to the playhead lands, which takes a slow browser a while.
+    const focused = await page.waitForFunction(() => document.querySelector('[data-current]')?.dataset.row === '6'
+      && !document.querySelector('[data-row="0"] .full-view-pad')
+      && document.activeElement.getAttribute('aria-label'));
+    assert.equal(await focused.jsonValue(), 'Bar 1, beat 1');
     assert.equal(await page.locator('.full-view-row-hits > li').count(), 64);
     if (browser.browserType().name() === 'chromium') {
       const client = await page.context().newCDPSession(page);
