@@ -625,40 +625,63 @@ async function checkFullViewReturnToNotation(browser, origin, dir) {
 
 /** The pads at the playhead show from the first frame after the view closes. */
 async function checkFullViewReturn(browser, origin, dir) {
-  for (const [display, how] of [['grid', 'Close'], ['grid', 'Escape'], ['notation', 'Close']]) {
-    await withMessage(browser, origin, dir, { groove: 'made-8x8', bpm: 200, display }, async (page, root) => {
+  const closes = {
+    Close: page => page.locator('.full-view-close-btn').click(),
+    Escape: page => page.keyboard.press('Escape'),
+    // The second one can't be cancelled, so the browser closes the dialog at once.
+    'Escape twice': async page => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Escape');
+    },
+    'turning it off': page => page.evaluate(() => window.setFullView(false)),
+  };
+  const problems = [];
+  for (const [display, how, to] of [
+    ['grid', 'Close', 'Grid'], ['grid', 'Escape', 'Grid'], ['notation', 'Close', 'Grid'],
+    ['notation', 'Escape twice', 'Grid'], ['notation', 'turning it off', 'Grid'],
+    ['grid', 'Escape twice', 'Notation'], ['grid', 'turning it off', 'Notation'],
+  ]) {
+    await withMessage(browser, origin, dir, { groove: 'made-12x4', bpm: 200, display, lead: 1400, tail: 10 }, async (page, root) => {
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       await playMessage(page, root);
-      await expand(root).click();
-      await page.locator('dialog').getByRole('button', { name: 'Grid', exact: true }).click();
-      await rowsDrawn(page);
-      const result = page.evaluate(() => new Promise(resolve => {
-        const dialog = document.querySelector('dialog');
+      const before = await page.evaluate(() => scrollY);
+      await expand(root).evaluate(node => node.click());
+      await page.locator('dialog').getByRole('button', { name: to, exact: true }).click();
+      if (to === 'Grid') await rowsDrawn(page);
+      else await page.locator('.drumlet-player-surface .verovio-container > svg').waitFor({ state: 'attached' });
+      await page.waitForTimeout(300);
+      const result = page.evaluate(grid => new Promise(resolve => {
         let frames = 0;
         let hidden = 0;
         let end;
         const look = () => {
-          if (!dialog.open) {
-            end ??= performance.now() + 3000;
-            const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell.playhead-active')];
+          if (!document.querySelector('dialog[open]')) {
+            end ??= performance.now() + 2000;
             frames++;
-            if (!pads.length || pads.some(pad => {
-              for (let node = pad; node; node = node.parentElement) {
-                const { contentVisibility, visibility } = getComputedStyle(node);
-                if (contentVisibility === 'hidden' || visibility === 'hidden') return true;
-              }
-            })) hidden++;
+            if (grid) {
+              const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell.playhead-active')];
+              if (!pads.length || pads.some(pad => !pad.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }))) hidden++;
+            } else {
+              const score = document.querySelector('.drumlet-player-surface .verovio-container > svg');
+              const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell')];
+              if (!score?.checkVisibility({ visibilityProperty: true }) || pads.some(pad => pad.checkVisibility({ visibilityProperty: true }))) hidden++;
+            }
           }
-          if (end && performance.now() > end) resolve({ frames, hidden });
-          else requestAnimationFrame(look);
+          if (end && performance.now() > end) resolve({ frames, hidden, scroll: scrollY });
+          else requestAnimationFrame(() => setTimeout(look));
         };
+        // Look once each frame is drawn: the browser decides then which pads to draw.
         look();
-      }));
-      if (how === 'Escape') await page.keyboard.press('Escape');
-      else await page.locator('.full-view-close-btn').click();
-      const { frames, hidden } = await result;
-      assert.ok(frames > 0 && hidden === 0, `${how} from ${display}: the playing pads are hidden in ${hidden} of ${frames} frames`);
+      }), to === 'Grid');
+      await closes[how](page);
+      const { frames, hidden, scroll } = await result;
+      const shown = to === 'Grid' ? 'the playing pads are' : 'the score is';
+      if (!frames || hidden) problems.push(`${how} from ${display} after ${to}: ${shown} missing in ${hidden} of ${frames} frames`);
+      if (scroll !== before) problems.push(`${how} from ${display} after ${to}: the page moved from ${before} to ${scroll}`);
     });
   }
+  assert.deepEqual(problems, []);
 }
 
 /** A slow, stale or failed download shows on the button, opens at most one view, and can be tried again. */

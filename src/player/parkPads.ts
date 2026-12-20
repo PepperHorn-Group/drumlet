@@ -22,6 +22,14 @@ export function parkPads(surface: HTMLElement) {
   for (const { style } of pages) style.contentVisibility = 'hidden';
 }
 
+function onScreen(surface: HTMLElement, pages: HTMLElement[]) {
+  const area = surface.getBoundingClientRect();
+  return pages.filter(page => {
+    const { top, bottom, left, right } = page.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight && right > area.left && left < area.right;
+  });
+}
+
 /** Runs one step per frame, then `done`. Returns a function that stops it. */
 function inFrames(steps: (() => void)[], done: () => void) {
   let index = 0;
@@ -41,14 +49,17 @@ function showPads(pages: HTMLElement[]) {
   for (const { style } of pages) if (style.contentVisibility) style.contentVisibility = 'auto';
 }
 
+/** Shows every pad at once, when the modal has gone without waiting. The ones on screen show in full. */
+export function showAllPads(surface: HTMLElement) {
+  const pages = padPages(surface).flat();
+  for (const page of onScreen(surface, pages)) page.style.contentVisibility = '';
+  showPads(pages);
+}
+
 /** Shows the pads behind the modal, about 32 on screen per frame. Returns a function that stops it. */
 export function showPadsInFrames(surface: HTMLElement, done: () => void) {
   const pages = padPages(surface).flat();
-  const area = surface.getBoundingClientRect();
-  const seen = pages.filter(page => {
-    const { top, bottom, left, right } = page.getBoundingClientRect();
-    return bottom > 0 && top < innerHeight && right > area.left && left < area.right;
-  });
+  const seen = onScreen(surface, pages);
   const size = Math.max(1, Math.floor(32 / (pages[0]?.querySelectorAll('.step-cell').length || 32)));
   const steps = [];
   for (let from = 0; from < seen.length; from += size) {
@@ -62,7 +73,7 @@ export function showPadsInFrames(surface: HTMLElement, done: () => void) {
 
 /** Draws the rest of the pads, a page per frame. Returns a function that stops it. */
 export function releasePads(surface: HTMLElement, done: () => void) {
-  const rows = padPages(surface).filter(row => row.some(({ style }) => style.contentVisibility));
+  const rows = padPages(surface).filter(row => row.some(({ style }) => style.width));
   showPads(rows.flat());
   const steps = Array.from({ length: Math.max(0, ...rows.map(row => row.length)) }, (_, index) => () => {
     for (const row of rows) {
