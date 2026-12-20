@@ -161,6 +161,9 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
         <span className="drumlet-editor-help">{hands ? 'Tap for R, L, B or rest' : 'Tap to cycle accents'}</span>
       </div>
       {message && <p className="drumlet-editor-message" role="alert">{message}</p>}
+      {playback.failedTracks.map(t => (
+        <p key={t.id} className="drumlet-editor-message" role="alert">Could not load {t.name}. Press Play to retry.</p>
+      ))}
       <EndlessGrid {...state} editable currentGlobalStep={playback.step} isPlaying={playback.isPlaying}
         onToggleStep={(pageIndex, trackIndex, stepIndex) => {
           const target = state.pages[pageIndex]!.tracks[trackIndex]!;

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { act, renderHook } from '@testing-library/react';
+import { createElement, createRef } from 'react';
+import { DrumletEditor, type DrumletEditorHandle } from './DrumletEditor.js';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { claimPlayback } from '../player/claimPlayback.js';
 import { createBlankGroove, edit, openGroove, type Edit } from './model.js';
@@ -156,4 +158,55 @@ it('prepares added tracks and silent sound changes once before their first hit',
   await tick(100);
   expect(notes()).toEqual(['hihat-close', 'clap', 'kick']);
   expect(sound.load).toHaveBeenCalledTimes(3);
+});
+
+function pendingLoad() {
+  let resolve!: () => void;
+  let reject!: (reason: Error) => void;
+  sound.load.mockReturnValueOnce(new Promise<void>((yes, no) => { resolve = yes; reject = no; }));
+  return { resolve, reject };
+}
+
+it.each(['retry', 'replace'])('names the failed track until a successful %s and supports ref.stop()', async action => {
+  const ref = createRef<DrumletEditorHandle>();
+  const onError = vi.fn();
+  const onStop = vi.fn();
+  const groove = createBlankGroove();
+  groove.pg[0]!.s[0] = '1000000000000000';
+  const { getByText, queryByRole, getByLabelText } = render(createElement(DrumletEditor, { groove, ref, onError, onStop }));
+  sound.load.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => { fireEvent.click(getByText('Play')); });
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(sound.load).toHaveBeenCalledTimes(1);
+  expect(queryByRole('alert')?.textContent).toContain(groove.t[0]!.n);
+  act(() => ref.current!.stop());
+  expect(onStop).toHaveBeenCalledTimes(1);
+  if (action === 'replace') {
+    const select = getByLabelText('Sound') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: [...select.options].find(o => !o.selected)!.value } });
+    expect(queryByRole('alert')).toBeNull();
+  }
+  await act(async () => { fireEvent.click(getByText('Play')); });
+  await tick(100);
+  expect(sound.load).toHaveBeenCalledTimes(2);
+  expect(notes()).toHaveLength(1);
+  expect(queryByRole('alert')).toBeNull();
+});
+
+it.each(['stop', 'replace', 'stop and replace', 'unmount'])('reports a late failure only for the selected track after %s', async action => {
+  const h = setup();
+  await act(h.result.current.play);
+  const load = pendingLoad();
+  await h.change(choose('snare'));
+  if (action.includes('stop')) act(h.result.current.stop);
+  if (action.includes('replace')) await h.change(choose('clap'));
+  if (action === 'unmount') h.unmount();
+  await act(async () => load.reject(new Error('offline')));
+  expect(h.onError).toHaveBeenCalledTimes(action === 'stop' ? 1 : 0);
+  if (action === 'stop') {
+    await act(h.result.current.play);
+    await tick(100);
+    expect(sound.load).toHaveBeenCalledTimes(3);
+    expect(notes().at(-1)).toBe('snare');
+  }
 });

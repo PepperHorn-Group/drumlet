@@ -10,7 +10,7 @@ import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 
 type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'audioHost' | 'onPlay' | 'onStop' | 'onError' | 'onStep'> & {
-  syncTracks?: (audio: ReturnType<typeof useAudioEngine>, state: SequencerState, active: () => boolean) => Promise<void>;
+  syncTracks?: (audio: ReturnType<typeof useAudioEngine>, state: SequencerState, phase: 'start' | 'playing' | 'stopped') => Promise<void>;
 };
 
 let kitQueue = Promise.resolve();
@@ -110,8 +110,7 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
   }, [stop]);
 
   useLayoutEffect(() => {
-    const token = request.current;
-    if (token && isPlaying) void optionsRef.current.syncTracks?.(audio, state, () => request.current === token);
+    void optionsRef.current.syncTracks?.(audio, state, request.current && isPlaying ? 'playing' : 'stopped');
   }, [audio, state, isPlaying]);
 
   const play = useCallback(async () => {
@@ -138,7 +137,7 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
       await audio.ensureRunning();
       if (request.current !== token) return;
       if (optionsRef.current.syncTracks) {
-        await optionsRef.current.syncTracks(audio, stateRef.current, () => request.current === token);
+        await optionsRef.current.syncTracks(audio, stateRef.current, 'start');
       } else {
         if (!prepared.current) {
           const loading: Promise<void> = prepareInstruments(
