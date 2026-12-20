@@ -243,8 +243,8 @@ const StackedRow = memo(function StackedRow({
           ))}
         </div>
       )}
-      {/* A layer of its own, so that moving it doesn't repaint the pads underneath. */}
-      {drawn && activeStep >= 0 && (
+      {/* A layer of its own, so that moving it doesn't repaint the pads underneath. It can show before them. */}
+      {activeStep >= 0 && (
         <div
           className="full-view-playhead absolute left-0 will-change-transform"
           style={{ top: HEADING_HEIGHT, transform: `translateX(${ROW_PADDING + labelColumn + offset(activeStep, row, meter.stepsPerBeat)}px)` }}

@@ -6,6 +6,10 @@ All notable changes to Drumlet are documented here.
 
 ### Added
 
+- `@pepperhorn/drumlet-player` 0.4.0 has a Full view button. It opens the groove
+  over the whole page in rows that follow the playhead, in Grid or Notation, and
+  playback carries on. Pass `fullView={false}` to leave the button out.
+
 - `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
   `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
   hear changes during playback and undo up to 50 edits. The host saves the result.

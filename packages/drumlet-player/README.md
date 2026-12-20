@@ -30,6 +30,7 @@ export function Lesson() {
 | `display` | `'grid' \| 'notation'` | `'grid'` | Initial display with full or minimal chrome. With no chrome, the prop controls the display. |
 | `theme` | `'light' \| 'dark'` | `'light'` | Sets `data-theme` on the player root only. |
 | `bpm` | `number` | Groove tempo | A finite override is clamped to 20–300 BPM. Full chrome can adjust the tempo locally. |
+| `fullView` | `boolean` | `true` | Shows a Full view button in full and minimal chrome. Pass `false` to leave it out. |
 | `audioHost` | `AudioHost` | Unset | Supplies the host's audio context and playback coordination. |
 | `assetBaseUrl` | `string` | Versioned jsDelivr asset base | Base URL for kit assets. The player appends `/kits/`. |
 | `className` | `string` | Unset | Extra class on the player root. |
@@ -50,6 +51,25 @@ methods do nothing before the groove is ready or with `chrome="none"`.
 - `minimal` shows a single play/stop keycap. Set `view` and `display` in props.
 - `none` shows the groove without transport controls and does not load audio.
   Set `display="notation"` to show notation without playback.
+
+## Full view
+
+The button at the top right opens the groove over the whole page, in rows from
+top to bottom. Each row holds as many whole bars as fit, and nothing scrolls
+sideways. The rows follow the playhead, and tapping a pad moves playback there.
+
+Opening and closing in Grid doesn't interrupt playback. Drawing a score holds
+up the page for a moment, so notes can be late when the view opens in or
+changes to Notation. Tempo, Loop and Grid or Notation carry over to the player
+in the page.
+
+The view is a modal `<dialog>` inside the player, so it shows above sticky
+headers and the page behind it can't be used. Close it with its button, Escape
+or Back on Android. It adds nothing to the browser history. The browser's own
+Back button leaves the page as usual.
+
+The view loads in its own chunk after the player mounts. Changing the groove or
+removing the player closes it.
 
 ## Host audio
 
