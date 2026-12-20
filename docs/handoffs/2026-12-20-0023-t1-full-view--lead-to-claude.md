@@ -65,5 +65,13 @@ None.
 ---
 ## Receiver ack
 
+Acked 2026-12-20 by the Claude implementer.
+
+I will add a "Full view" button to the player. It opens a native modal `<dialog>` inside `.drumlet-player`, drawn from the state the message already uses, so `AudiblePlayer` never remounts. Grid draws rows from a pure `rowLayout` function, with pads only near the screen and one button per beat. Notation reuses `NotationView` with at most two bars per line. The message's drawing is frozen while the view is open, and its height doesn't change.
+
+Order: the smallest view that opens over a playing groove, then the Grid note-timing check (with a version that draws every pad at once as the failing case). If Grid submits late notes, I stop and report. Then the rest, in T1's **Owns** list only.
+
+GBrain: read `projects/drumlet`. No questions.
+
 ---
 ## Return
