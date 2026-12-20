@@ -32,7 +32,7 @@ In a lesson message the player sits in a card inside a section. On a phone held 
 - **Following:** while playing, the current row stays in the upper part of the screen with the next rows below it. The view moves only when the playhead reaches a new row. Scrolling by hand pauses following, and tapping the current row resumes it, as in Endless.
 - **Seeking:** tapping a pad moves the playhead there, as it does now.
 - **Playback carries over:** opening or closing never stops or restarts the sound, and keeps the position, tempo, Loop and Grid/Notation choice.
-- **Closing:** the Close button, Escape, or the phone's Back button returns to the same place in the message. Back must not leave the message.
+- **Closing:** the Close button, Escape, or the Back button on an Android phone returns to the same place in the message. Swiping back on an iPhone, or the browser's own Back arrow, leaves the message as usual (owner, 2026-12-20).
 - **Screen:** it covers the page with an overlay, because iPhones don't let ordinary page content use the browser's own full-screen mode.
 
 ## Constraints
@@ -48,9 +48,9 @@ In a lesson message the player sits in a card inside a section. On a phone held 
 ## Acceptance criteria
 
 - [ ] AC1: At 375 px wide, a 4/4 groove in sixteenths shows one whole bar per row with no sideways scrolling, and at least two rows are visible for a four-track groove.
-- [ ] AC2: During playback the current row and the next one are both visible, except at the end of the groove.
-- [ ] AC3: Opening and closing during playback causes no gap, restart or tempo change.
-- [ ] AC4: Close, Escape and the Back button each return to the same scroll position in the message.
+- [ ] AC2: During playback the current row and the next one are both visible, except at the end of the groove. This covers grooves of up to eight tracks on a screen at least 375 px high. With more, the next row may be partly hidden.
+- [ ] AC3: Opening and closing during playback causes no gap, restart or tempo change. The short gap that already happens when notation loads for the first time during playback isn't part of this.
+- [ ] AC4: Close, Escape and Android's Back button each return to the same scroll position in the message.
 - [ ] AC5: Grid and notation both work, in light and dark, upright and sideways, on an iPhone and an Android phone.
 - [ ] AC6: The message's layout is the same height as before, apart from the icon.
 - [ ] AC7: An automated accessibility check reports no serious issue with the view open.
