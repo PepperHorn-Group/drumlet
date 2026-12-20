@@ -89,30 +89,32 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, width, height, b
   );
 });
 
-const RowTrack = memo(function RowTrack({ state, meter, row, track, padHeight, activeStep }: {
-  state: SequencerState['pages'];
+const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, only }: {
+  pages: SequencerState['pages'];
   meter: Meter;
   row: Row;
   track: number;
   padHeight: number;
-  activeStep: number;
+  /** Draw just this step, lit by the playhead. */
+  only?: number;
 }) {
   return (
     <div className="full-view-track flex" style={{ height: padHeight + PAD_GAP }}>
-      {Array.from({ length: row.steps }, (_, step) => {
+      {Array.from({ length: only === undefined ? row.steps : 1 }, (_, index) => {
+        const step = only ?? index;
         const { page, pageStep } = position(row.start + step, meter);
-        const data = state[page]?.tracks[track];
+        const data = pages[page]?.tracks[track];
         return (
           <Pad
-            key={step}
+            key={index}
             data={data?.steps[pageStep] ?? 0}
             sticking={data?.sticking?.[pageStep]}
             color={data?.color ?? 'transparent'}
             velMode={data?.velMode ?? 3}
             width={row.pitch - PAD_GAP}
             height={padHeight}
-            beatStart={step > 0 && step % meter.stepsPerBeat === 0}
-            active={step === activeStep}
+            beatStart={only === undefined && step > 0 && step % meter.stepsPerBeat === 0}
+            active={only !== undefined}
           />
         );
       })}
@@ -236,8 +238,21 @@ const StackedRow = memo(function StackedRow({
               >
                 {labels[trackIndex]}
               </span>
-              <RowTrack state={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} activeStep={activeStep} />
+              <RowTrack pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} />
             </div>
+          ))}
+        </div>
+      )}
+      {/* A layer of its own, so that moving it doesn't repaint the pads underneath. */}
+      {drawn && activeStep >= 0 && (
+        <div
+          className="full-view-playhead absolute left-0 will-change-transform"
+          style={{ top: HEADING_HEIGHT, transform: `translateX(${ROW_PADDING + labelColumn + offset(activeStep, row, meter.stepsPerBeat)}px)` }}
+          data-step={row.start + activeStep}
+          aria-hidden="true"
+        >
+          {tracks.map((track, trackIndex) => (
+            <RowTrack key={track.id} pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} only={activeStep} />
           ))}
         </div>
       )}
