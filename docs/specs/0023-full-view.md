@@ -1,7 +1,7 @@
 # 0023 — Full view for the groove player
 
-- **Status:** draft, waiting for the owner
-- **Ledger:** 0023 · **Plan:** ../plans/0023-full-view.md (written after approval)
+- **Status:** approved by the owner, 2026-12-20
+- **Ledger:** 0023 · **Plan:** ../plans/0023-full-view.md
 - **Author:** lead · **Date:** 2026-12-20
 - **Repos:** drumlet (the player), then becreative and crf-staff (version update)
 - **Builds on:** [0017](0017-drumlet-block.md)
@@ -57,5 +57,6 @@ In a lesson message the player sits in a card inside a section. On a phone held 
 
 ## Open questions
 
-1. Is one bar per row on an upright phone, and two where they fit, right? **Recommended:** yes. A sixteenth-note bar already makes pads about 18 px wide at 375 px, so two bars would be too small to read. Grooves in eighths can fit two.
-2. Should the button show on every groove? **Recommended:** yes, for staff and members alike.
+None. The owner approved these defaults with the spec:
+1. One bar per row on an upright phone, two where they fit. A bar of sixteenths already makes pads about 18 px wide at 375 px.
+2. The button shows on every groove, for staff and members.
