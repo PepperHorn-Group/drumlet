@@ -1,7 +1,8 @@
 # Plan 0021 — Groove authoring and member copies
 
 - **Spec:** ../specs/0021-groove-authoring.md (approved 2026-12-20)
-- **Revision:** r3
+- **Revision:** r4
+- **r3 → r4 (plan review r3, 2026-12-20, both remaining findings accepted):** a limit on split-step notes next to the pad limit (T1), and Staff saves of one message run one at a time (S1a, S1b). Not reviewed again: three rounds are the limit, so the owner decides whether T1 starts.
 - **r2 → r3 (plan review r2, 2026-12-20, nine findings, all accepted, one fixed by a smaller scope):** a firm size limit instead of rendering huge grids, real bar counts, headings can't be stranded, edit timing is per step, a style read grant, retry matching on the whole saved pattern, unclear message saves are checked before a retry, and stale edits are caught by item id.
 - **r1 → r2 (plan review r1, 2026-12-20, all nine findings accepted):** edits keep untouched payload fields exactly, output is checked before it's emitted, the edit-while-playing promise matches the scheduler, T1 owns the transport, C1 changes two grants, S1 replaces changed blocks instead of updating them, S1 has a retry contract and is split in two, the release switch covers the server, and AC2 and AC3 need real evidence.
 - **Base:** main @ 85170d5
@@ -57,7 +58,7 @@ export function createBlankGroove(): V4Payload;
 - **Sticking.** A "Hits / Sticking" switch makes a tap step through none, R, L and B. The keyboard keys R, L, B, `-` and Backspace work in both modes.
 - **Tracks.** Add, remove, move up and move down with buttons. Sound is a kit choice and a sound choice, using native selects with the built-in sounds that `validateV4` accepts. Choosing a sound sets the track's name. There is no text input anywhere in the editor.
 - **Bars.** Adding and removing works on whole payload pages. The buttons name the real length, worked out from `sp`, `bb`, `nv` and `sv`: "Add bar", "Add 4 bars", or "Add page" when a page isn't a whole number of bars. A new page is empty and goes at the end. Any page can be removed.
-- **Limits.** At least one track and one page. Adding stops at 16 tracks or 32 pages. No edit may take the groove over **4,096 pads** (steps × tracks × pages), including a time signature change. A groove already over 4,096 pads doesn't open: the editor shows "This groove is too big to edit here" and calls `onError`. A smaller groove with more than 16 tracks or 32 pages opens and keeps everything.
+- **Limits.** At least one track and one page. Adding stops at 16 tracks or 32 pages. No edit may take the groove over **4,096 pads** (steps × tracks × pages), including a time signature change. Nor may it take the groove over **16,384 notes to draw**, counting a split step as its number of parts and any other step as one, which leaves room for every pad to be split in four. Both limits are checked before anything is drawn. A groove already over either one doesn't open: the editor shows "This groove is too big to edit here" and calls `onError`. A groove within both limits but with more than 16 tracks or 32 pages opens and keeps everything.
 - **Tempo** edits give whole numbers from 20 to 300.
 - **Time signature.** It offers the app's `TIME_SIGNATURES`. The new step configuration is worked out first, then every row is resized once from the groove before the change:
   1. Use the configurations of the new signature that have the current step value. If there are none, use the default one.
@@ -93,6 +94,7 @@ export function createBlankGroove(): V4Payload;
 - Staff's save route updates block items before its final message write, so a refused final write would leave an attached groove changed. Groove blocks don't use that path.
 - A changed Groove block is **replaced**: the server creates a new `block_drumlet` item with the changed fields, copies every field the composer doesn't show from the old item, and points the same junction at it in the final message write. The junction keeps its id and sort.
 - **Stale edits.** For every Groove block it loaded, the composer sends the junction id **and** the item id, including for blocks the user removed. The server compares both before it plans any replacement or removal, and again just before the final write. A difference stops the save with the existing conflict message, so a stale removal can't delete someone else's replacement.
+- **Saves at the same time.** The second comparison and the final write must not overlap with another Staff save of the same message, or both could pass the check and the later one could still detach the other's replacement. Staff runs update saves of one message one at a time, from the first read to the final write. The lock must hold across every running copy of the Staff server, including the overlap during a deploy, and must free itself if a save crashes. The crf-staff lead chooses how. Edits made in Directus Studio at the same moment are outside this lock.
 - **Unclear message saves.** When the final message write fails, the server separates a refusal from an unknown result, such as a lost response. After an unknown result it reads the message back before anything is retried:
   - A replaced or added Groove block is recognised by the new item's id, which is recorded before the write.
   - For a new message, the composer sends a random id for the message itself, and a retry finds that id instead of creating a second message. If Directus doesn't let Staff set the id, the crf-staff lead proposes another stable marker before building.
@@ -125,7 +127,7 @@ export function createBlankGroove(): V4Payload;
   - Contract 1 in full.
   - Opening each of the 98 stock grooves and calling `getPayload()` gives its canonical payload byte for byte. For each one, an edit followed by its undo does too.
   - A fixture with every field and explicit default listed in Contract 1 keeps them after each kind of edit, and an edit followed by its undo gives the same bytes. The same holds for a reset to an original with different `pm`, through undo and redo.
-  - These edits behave as Contract 1 says: a first hit on a silent track with an unavailable sound; an edit that would pass 4,096 pads, by adding a track, a page or a longer time signature; opening a groove with 4,096 pads in the mounted editor, and one just over; shortening a two-page groove with a heading on a dropped step; and 4/4 to 2/2 in sixteenths with sticking on step 16.
+  - These edits behave as Contract 1 says: a first hit on a silent track with an unavailable sound; an edit that would pass 4,096 pads, by adding a track, a page or a longer time signature; opening a groove with 4,096 pads in the mounted editor, and one just over; opening a 17-pad groove with one 125,000-part split, which must show the "too big" message and not crash; shortening a two-page groove with a heading on a dropped step; and 4/4 to 2/2 in sixteenths with sticking on step 16.
   - Playback tests with a simulated clock cover an edit during a long split step, quick sound changes, a late load failure, a first hit on a silent track, an added page, a shorter time signature, undo of a volume change, and being stopped by another player while loading.
   - The app's undo, endless view and stored state behave as before, with existing tests unchanged.
   - Importing `./editor` on the server touches no browser global. No editor source module is reachable from `index.js` through static or dynamic imports, checked from the build's module list, so editor code folded into a shared chunk is caught too.
@@ -150,7 +152,7 @@ export function createBlankGroove(): V4Payload;
   - **The release switch covers the server too (AC14).** With it off, the API routes, editable block list, fields read, hydration and rendering all behave as they do now, including the kept card from 0019. An unreadable groove also shows the kept card.
   - Tests: save with the switch on, then edit the text with it off, then submit from a page loaded before the change, then reopen with it on. Junction ids, targets, sort and pattern data are unchanged throughout.
   - Two messages that share a pattern, and two junctions that share a block item, stay independent when one is changed (AC5). A refused final write leaves every existing Groove item and block link as it was (AC6).
-  - Two editors replacing and removing the same Groove block: the second is stopped. A lost response after a new message, an added block or a replaced block was saved creates no duplicate.
+  - Two editors replacing and removing the same Groove block: the second is stopped. The same holds when both saves reach the final check before either one writes. A lost response after a new message, an added block or a replaced block was saved creates no duplicate.
   - The integrated check under "Verification risks", for a picked groove.
 
 ### S1b — make and edit a groove in Staff (crf-staff lead)

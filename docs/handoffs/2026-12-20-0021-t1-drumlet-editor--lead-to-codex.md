@@ -15,7 +15,7 @@ Add a `DrumletEditor` React component to `@pepperhorn/drumlet-player`, exported 
 
 ## Context you need
 
-- **Plan Contract 1 (plan r3) is the specification.** The spec section "The shared editor (drumlet)" gives the behaviour in user terms.
+- **Plan Contract 1 (plan r4) is the specification.** The spec section "The shared editor (drumlet)" gives the behaviour in user terms.
 - Reuse:
   - `sequencerReducer` (`src/state/sequencerReducer.ts`), which already has every edit action
   - the undo history inside `src/state/SequencerContext.tsx`. Extract it to `src/state/history.ts` and keep the app on it
@@ -77,7 +77,7 @@ If a required check can't run, report it as not run with the reason. Real-device
 - `SET_CURRENT_PAGE` followed by `TOGGLE_CELL` is one undo step, because page selection isn't recorded.
 - `encodeStatePayload(state)` sets `pm` to null unless you pass the original metadata.
 - Tempo, swing and humanize already merge into one undo step. Volume doesn't yet. Two separate drags of the same control should be two steps.
-- `EndlessGrid` mounts a button for every pad, so the 4,096-pad limit replaces any windowing. Don't build windowing.
+- `EndlessGrid` mounts a button for every pad, so the 4,096-pad limit replaces any windowing. Don't build windowing. A split step draws one element per part, and `masterVelocity` crashes on a very long split, so check the 16,384-note limit before mounting the grid.
 - Every bundled source file needs the MIT SPDX header on line 1, and every bundled `.tsx` needs an `@source` line in `src/player/styles/tailwind.css`. The build fails otherwise.
 - The scoped stylesheet only styles elements inside `.drumlet-player`, so the editor's root needs that class too. `rem`, viewport units, `position: fixed` and viewport media queries are refused by `verify-dist`.
 - Kit URLs in a built package point at the published version on jsDelivr. 0.3.0 isn't published yet, so use `assetBaseUrl` in checks.
