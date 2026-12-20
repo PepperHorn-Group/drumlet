@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Knob from '../components/Knob.js';
+import NotationBoundary from '../components/NotationBoundary.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
+import Freeze from './Freeze.js';
 import StackedGrid from './StackedGrid.js';
 
 const SCROLL_KEYS: Record<string, -1 | 1> = {
@@ -39,8 +41,39 @@ interface Size {
   top: number;
 }
 
+const ICONS = {
+  loop: <path className="full-view-loop-glyph" d="M3 8V6.5A2.5 2.5 0 0 1 5.5 4H13M10.5 1.5 13 4l-2.5 2.5M13 8v1.5a2.5 2.5 0 0 1-2.5 2.5H3M5.5 9.5 3 12l2.5 2.5" />,
+  grid: <path className="full-view-grid-glyph" d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />,
+  notation: <path className="full-view-notation-glyph" d="M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" />,
+};
+
+function Toggle({ name, pressed, showName, onClick }: {
+  name: 'Loop' | 'Grid' | 'Notation';
+  pressed: boolean;
+  showName: boolean;
+  onClick(): void;
+}) {
+  const key = name.toLowerCase() as keyof typeof ICONS;
+  return (
+    <button
+      type="button"
+      className={`full-view-${key}-btn hw-btn relative flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-sm text-text ${pressed ? 'font-bold' : 'font-medium'}`}
+      aria-label={name}
+      aria-pressed={pressed}
+      title={name}
+      onClick={onClick}
+    >
+      <span className={`full-view-${key}-led hw-led absolute top-1 right-1 ${pressed ? 'hw-led-on text-play' : ''}`} aria-hidden="true" />
+      <svg className="full-view-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {ICONS[key]}
+      </svg>
+      {showName && <span className="full-view-toggle-name pr-1.5">{name}</span>}
+    </button>
+  );
+}
+
 export default function FullView({
-  state, step, isPlaying, playButton, setBpm, setLoop, onSeek, onClose,
+  state, step, isPlaying, display, playButton, setDisplay, setBpm, setLoop, onSeek, onClose,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -48,6 +81,15 @@ export default function FullView({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState<Size>();
   const loop = state.loopGroove ?? true;
+  const notation = display === 'notation';
+  const showNames = !!size && size.width >= 560;
+  // Engraving stops the notes for a moment. Do it once, then keep the score while Grid is showing.
+  const [engraved, setEngraved] = useState(notation);
+  if (notation && !engraved) setEngraved(true);
+  const stacked = useMemo(
+    () => size && { scroller: size.dialog, top: size.top, isPlaying },
+    [size, isPlaying],
+  );
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current!;
@@ -88,7 +130,7 @@ export default function FullView({
       onClose={event => { if (!event.currentTarget.open) onClose(); }}
     >
       <div className="full-view-page min-h-[calc(100%+1px)] pb-[env(safe-area-inset-bottom)]">
-        <div ref={barRef} className="full-view-bar transport-bar sticky top-0 z-20 flex items-center gap-1 border-b border-border pt-[env(safe-area-inset-top)] pr-[calc(8px+env(safe-area-inset-right))] pl-[calc(8px+env(safe-area-inset-left))]">
+        <div ref={barRef} className="full-view-bar transport-bar sticky top-0 z-20 flex items-center gap-1 border-b border-border pt-[env(safe-area-inset-top)] shadow-sm! pr-[calc(8px+env(safe-area-inset-right))] pl-[calc(8px+env(safe-area-inset-left))]">
           {playButton}
           <Knob
             className="full-view-tempo flex-row! [&_.knob-label]:text-text!"
@@ -100,12 +142,27 @@ export default function FullView({
             alwaysShowValue
             onChange={setBpm}
           />
-          <button type="button" className="full-view-loop-btn hw-btn size-10" aria-label="Loop" aria-pressed={loop} onClick={() => setLoop(!loop)}>L</button>
-          <button ref={closeRef} type="button" className="full-view-close-btn hw-btn ml-auto size-11" aria-label="Close full view" onClick={() => dialogRef.current?.close()}>X</button>
+          <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />
+          <div className="full-view-display flex gap-1" role="group" aria-label="Display">
+            <Toggle name="Grid" pressed={!notation} showName={showNames} onClick={() => setDisplay('grid')} />
+            <Toggle name="Notation" pressed={notation} showName={showNames} onClick={() => setDisplay('notation')} />
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            className="full-view-close-btn hw-btn ml-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-text"
+            aria-label="Close full view"
+            title="Close"
+            onClick={() => dialogRef.current?.close()}
+          >
+            <svg className="full-view-close-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path className="full-view-close-glyph" d="M3 3l10 10M13 3 3 13" />
+            </svg>
+          </button>
         </div>
         <div className="full-view-body mr-[env(safe-area-inset-right)] ml-[env(safe-area-inset-left)]">
           <div ref={bodyRef} className="full-view-groove">
-            {size && (
+            {size && !notation && (
               <StackedGrid
                 state={state}
                 step={step}
@@ -116,6 +173,22 @@ export default function FullView({
                 top={size.top}
                 onSeek={onSeek}
               />
+            )}
+            {engraved && stacked && (
+              <div className="full-view-notation" hidden={!notation}>
+                <Freeze when={!notation}>
+                  <NotationBoundary
+                    pages={state.pages}
+                    stepsPerPage={state.stepsPerPage}
+                    beatsPerBar={state.beatsPerBar}
+                    noteValue={state.noteValue}
+                    stepValue={state.stepValue}
+                    currentStep={step < 0 ? -1 : step % state.stepsPerPage}
+                    currentPageIndex={step < 0 ? state.currentPageIndex : Math.floor(step / state.stepsPerPage)}
+                    stacked={stacked}
+                  />
+                </Freeze>
+              </div>
             )}
           </div>
         </div>

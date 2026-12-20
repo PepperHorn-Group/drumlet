@@ -11,7 +11,7 @@ import { BEAT_GAP, labelWidth, ROW_PADDING, rowLayout, shortLabels, type Row } f
 
 const HEADING_HEIGHT = 14;
 const PAD_GAP = 2;
-const ROW_GAP = 4;
+const ROW_GAP = 5;
 const MIN_TARGET = 24;
 
 const STRENGTHS: Record<string, string> = {
@@ -66,7 +66,7 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, width, height, b
   const letter = hand || (split || width < 28 ? '' : getVelocityLabel(velocity, velMode));
   return (
     <span
-      className={`full-view-pad pad relative flex shrink-0 items-stretch justify-center overflow-hidden ${lit ? 'pad-on' : 'pad-off'}${active ? ' playhead-active' : ''}`}
+      className={`full-view-pad pad relative flex shrink-0 items-stretch justify-center overflow-hidden ${lit ? 'pad-on' : 'pad-off'} ${active ? 'playhead-active' : ''}`}
       style={{
         width, height, marginLeft: beatStart ? PAD_GAP + BEAT_GAP : PAD_GAP, borderRadius: Math.min(7, height / 4),
         ...(lit && litVars(color, getVelocityOpacity(velocity, velMode))),
@@ -336,11 +336,11 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
   const anchorRef = useRef(anchor);
   useLayoutEffect(() => { anchorRef.current = anchor; }, [anchor]);
   useLayoutEffect(() => {
-    scroller.scrollTop = rowAt(anchorRef.current) * rowHeight;
+    scroller.scrollTo({ top: rowAt(anchorRef.current) * rowHeight, behavior: 'instant' });
   }, [scroller, rowAt, rowHeight]);
 
   const getTarget = useCallback(() => current < 0 ? null : { y: current * rowHeight }, [current, rowHeight]);
-  const { resume, isTap } = useMeasuredAutoFollow(scroller, isPlaying, getTarget);
+  const { resume, isTap } = useMeasuredAutoFollow(scroller, isPlaying, getTarget, 'y');
 
   const latest = useRef({ current, onSeek });
   useLayoutEffect(() => { latest.current = { current, onSeek }; });

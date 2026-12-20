@@ -18,6 +18,8 @@ const SIZE_LABELS: Record<SizeKey, string> = { sm: 'S', md: 'M', lg: 'L', xl: 'X
 const SIZE_FONT: Record<SizeKey, number> = { sm: 9, md: 11, lg: 14, xl: 18, '2xl': 24 };
 const SCORE_SCALE: Record<SizeKey, number> = { sm: 36, md: 41, lg: 45, xl: 52, '2xl': 62 };
 
+const LINE_HEADROOM = 0.45; // Space kept above a line when following, as a share of its height.
+
 const BARS_PER_LINE_OPTIONS = [null, 2, 3, 4, 0]; // null = Auto, 0 = single scrolling line.
 
 interface SubdivisionDef {
@@ -43,6 +45,18 @@ function interpolateX(positions: StepPosition[], stepFloat: number): number {
   if (lo === hi) return positions[lo]?.x ?? 0;
   const frac = stepFloat - lo;
   return (positions[lo]?.x ?? 0) * (1 - frac) + (positions[hi]?.x ?? 0) * frac;
+}
+
+/** Fills the width of a full view, which never scrolls sideways, however small the score gets. */
+function fitStacked(width: number, stepsPerBar: number) {
+  const bars = Math.min(2, fitStaffToWidth(width, stepsPerBar, SCORE_SCALE.lg).bars);
+  let scale = SCORE_SCALE['2xl'];
+  while (scale > 1) {
+    const fit = fitStaffToWidth(width, stepsPerBar, scale);
+    if (fit.scale >= scale && fit.bars >= bars) break;
+    scale--;
+  }
+  return { bars, scale };
 }
 
 interface MergedResult {
@@ -103,6 +117,8 @@ interface NotationViewProps {
   stepValue: NoteValueKey;
   startedAt?: number;
   onClose?: () => void;
+  /** Full view: at most two bars per line, no toolbar, and `scroller` follows the lines. Keep it stable. */
+  stacked?: { scroller: HTMLElement; top: number; isPlaying: boolean };
 }
 
 interface CountLabel {
@@ -195,7 +211,7 @@ const NotationCounts = memo(function NotationCounts({
 
 function NotationView({
   pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
-  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose,
+  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked,
 }: NotationViewProps) {
   const endless = viewLayout === 'endless';
   const [endlessScroll, setEndlessScroll] = useState<HTMLDivElement | null>(null);
@@ -226,6 +242,7 @@ function NotationView({
     let first = true;
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.floor(entry!.contentRect.width);
+      if (!width) return; // Hidden. Keep the score for when it shows again.
       window.clearTimeout(timer);
       if (first) setScoreWidth(width);
       else timer = window.setTimeout(() => setScoreWidth(width), 120);
@@ -293,7 +310,9 @@ function NotationView({
   const stepsPerBar = beatsPerBar * stepsPerBeat;
   const totalBars = Math.ceil(totalSteps / stepsPerBar);
   const totalBeats = Math.ceil(totalSteps / stepsPerBeat);
-  const fit = fitStaffToWidth(scoreWidth, stepsPerBar, SCORE_SCALE[countSize]);
+  const fit = stacked
+    ? fitStacked(scoreWidth, stepsPerBar)
+    : fitStaffToWidth(scoreWidth, stepsPerBar, SCORE_SCALE[countSize]);
   const effectiveBarsPerLine = endless ? 0 : barsPerLine === 0 ? totalBars : barsPerLine ?? fit.bars;
   const scale = !endless && barsPerLine === null ? fit.scale : SCORE_SCALE[countSize];
 
@@ -344,7 +363,19 @@ function NotationView({
     const pos = layout?.stepPositions[globalStep];
     return pos ? { x: pos.x } : null;
   }, [layout, globalStep]);
-  const { resume, isTap } = useMeasuredAutoFollow(endlessScroll, endless && globalStep >= 0, getFollowTarget);
+  const lineY = playhead?.y;
+  const getLineTarget = useCallback(() => {
+    if (!layout || !stacked || lineY === undefined || !containerRef.current) return null;
+    const { scroller, top } = stacked;
+    const offset = containerRef.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    return { y: scroller.scrollTop + offset + lineY - layout.lineHeight * LINE_HEADROOM - top };
+  }, [layout, stacked, lineY]);
+  const { resume, isTap } = useMeasuredAutoFollow(
+    stacked?.scroller ?? endlessScroll,
+    stacked ? stacked.isPlaying : endless && globalStep >= 0,
+    stacked ? getLineTarget : getFollowTarget,
+    stacked ? 'y' : 'x',
+  );
 
   useEffect(() => {
     if (endless || barsPerLine !== 0 || !playhead || !scrollRef.current) return;
@@ -392,6 +423,15 @@ function NotationView({
         ? <NotationLoading phase="error" message={current.error} onRetry={retry} />
         : <NotationPending key={attempt} phase="render" startedAt={attempt === 0 && !rendered ? startedAt : undefined} onRetry={retry} />)}
       {!hasScore && <p className="notation-empty text-sm text-text py-4">Select a track to show notation.</p>}
+      {stacked && playheadStyle && (
+        <button
+          type="button"
+          className="notation-line-resume absolute inset-x-0 cursor-pointer"
+          style={{ top: playheadStyle.top, height: lineHeight }}
+          aria-label="Resume notation auto-follow"
+          onClick={event => { if (isTap(event.detail)) resume(); }}
+        />
+      )}
       {playhead && (endless ? (
         <button
           type="button"
@@ -549,8 +589,8 @@ function NotationView({
   ]);
 
   return (
-    <div ref={scrollRef} className="notation-view bg-card rounded-2xl shadow-sm border border-border px-6 py-4 lg:px-8 lg:py-5 overflow-x-auto grid-scroll">
-      {controls}
+    <div ref={scrollRef} className={`notation-view ${stacked ? 'px-2 shadow-none! [background:none]!' : 'bg-card rounded-2xl shadow-sm border border-border px-6 py-4 lg:px-8 lg:py-5 overflow-x-auto grid-scroll'}`}>
+      {!stacked && controls}
 
       {/* Keep React from reusing the wrapped SVG host as an endless wrapper. */}
       {endless ? (

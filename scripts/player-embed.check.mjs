@@ -251,6 +251,358 @@ async function checkHostAudio(browser, origin, report) {
   report.push({ check: 'Host audio + v4 object', result: '3 players, 1 lazy context, samples scheduled, preemption and host stop' });
 }
 
+const expand = root => root.getByRole('button', { name: 'Full view', exact: true });
+const FULL_VIEW_LAYOUTS = [[375, 812], [812, 375], [1180, 820]];
+
+async function withMessage(browser, origin, dir, params, check, { viewport = [375, 812], cpu = 1 } = {}) {
+  const context = await browser.newContext({
+    viewport: { width: viewport[0], height: viewport[1] }, hasTouch: true,
+    ...(params.reduced && { reducedMotion: 'reduce' }),
+  });
+  try {
+    await context.addInitScript(() => {
+      window.notes = [];
+      window.contexts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (when = 0, ...args) {
+        if (when > 0) window.notes.push((this.context.currentTime - when) * 1000);
+        return start.call(this, when, ...args);
+      };
+      window.AudioContext = class extends window.AudioContext {
+        constructor(...args) { super(...args); window.contexts++; }
+      };
+    });
+    const sample = await readFile(join(dir, 'dist/score/c.ogg'));
+    await context.route('**/*', route => {
+      const { hostname, pathname, origin: host } = new URL(route.request().url());
+      if (host === origin) return route.continue();
+      // An offline stand-in for the TR-808, which some stock grooves use.
+      if (hostname === 'smpldsnds.github.io') {
+        return pathname.endsWith('dm.json')
+          ? route.fulfill({ json: { name: 'TR-808', samples: ['rimshot/a', 'clave/a', 'conga-hi/a', 'conga-mid/a', 'conga-low/a', 'cowbell/a', 'maraca/a', 'clap/a', 'kick/a', 'snare/a'] } })
+          : route.fulfill({ contentType: 'audio/ogg', body: sample });
+      }
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${origin}/message.html?${new URLSearchParams(params)}`);
+    await page.locator('.endless-grid, .notation-view').first().waitFor();
+    if (cpu > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    const result = await check(page, page.locator('.drumlet-player'));
+    assert.deepEqual(errors, [], 'uncaught browser errors');
+    assert.deepEqual(await page.evaluate(() => window.playbackEvents.filter(([, event]) => event === 'error')), []);
+    return result;
+  } catch (cause) {
+    throw new Error(`Full view ${JSON.stringify(params)} at ${viewport.join('x')} failed`, { cause });
+  } finally {
+    await context.close();
+  }
+}
+
+async function playMessage(page, root) {
+  await playButton(root).first().click();
+  await page.waitForFunction(() => window.playbackEvents.some(([, event]) => event === 'step'));
+}
+
+const closeView = async page => {
+  await page.getByRole('button', { name: 'Close full view' }).click();
+  await page.locator('dialog').waitFor({ state: 'detached' });
+};
+const rowsDrawn = page => page.waitForFunction(() => {
+  const rows = [...document.querySelectorAll('.full-view-row')];
+  return rows.length && rows.every(row => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return bottom <= 0 || top >= innerHeight || row.querySelector('.full-view-pad');
+  });
+});
+const pageState = page => page.evaluate(() => [scrollY, document.documentElement.scrollHeight, history.length, location.href]);
+
+/** The view opens, covers everything, closes three ways, and leaves the message and its page alone. */
+async function checkFullViewPage(browser, origin, dir) {
+  for (const params of [{ 'no-full-view': 1 }, { chrome: 'none' }]) {
+    await withMessage(browser, origin, dir, params, async (page, root) => {
+      assert.equal(await page.locator('dialog').count() + await expand(root).count(), 0, 'no button and no dialog');
+    });
+  }
+  for (const chrome of ['full', 'minimal']) {
+    for (const w of [264, 320, 375, 500, 520, 768]) {
+      const [plain, shown] = await Promise.all([{ 'no-full-view': 1 }, {}].map(extra => withMessage(browser, origin, dir,
+        { chrome, w, ...extra }, (_page, root) => root.evaluate(node => {
+          const button = node.querySelector('.drumlet-player-full-view-btn')?.getBoundingClientRect();
+          const covered = button && [...node.querySelectorAll('button:not(.drumlet-player-full-view-btn), [role=slider]')].some(other => {
+            const box = other.getBoundingClientRect();
+            return box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top;
+          });
+          return { height: node.getBoundingClientRect().height, covered: !!covered };
+        }), { viewport: [800, 600] })));
+      assert.deepEqual(shown, { height: plain.height, covered: false }, `${chrome} at ${w}px: same height, no control covered`);
+    }
+  }
+
+  for (const chrome of ['full', 'minimal']) {
+    await withMessage(browser, origin, dir, { chrome, lead: 900, host: 'dialog styles' }, async (page, root) => {
+      await page.evaluate(() => scrollTo(0, 500));
+      const before = await pageState(page);
+      for (const close of [() => page.keyboard.press('Escape'), () => page.getByRole('button', { name: 'Close full view' }).click()]) {
+        await expand(root).evaluate(node => node.click());
+        await rowsDrawn(page);
+        assert.deepEqual(await page.locator('dialog').evaluate(node => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          const css = getComputedStyle(node);
+          return {
+            covers: x === 0 && y === 0 && width === innerWidth && height === innerHeight,
+            top: node.contains(document.elementFromPoint(5, 5)),
+            sideways: node.scrollWidth > node.clientWidth,
+            opacity: css.opacity,
+            focus: document.activeElement.getAttribute('aria-label'),
+            backdrop: getComputedStyle(node, '::backdrop').backdropFilter,
+          };
+        }), { covers: true, top: true, sideways: false, opacity: '1', focus: 'Close full view', backdrop: 'none' });
+        for (const keys of [['Home', 'PageUp', 'ArrowUp', 'Shift+Space'], ['End', 'PageDown', 'ArrowDown', 'Space']]) {
+          // A beat uses some of these keys itself, so test from plain content too.
+          for (const key of keys) {
+            await page.locator('dialog').evaluate((node, top) => {
+              document.activeElement.blur();
+              node.scrollTo(0, top ? 0 : node.scrollHeight);
+            }, keys[0] === 'Home');
+            await page.keyboard.press(key);
+            await page.keyboard.press(key);
+          }
+        }
+        await page.waitForTimeout(300);
+        await close();
+        await page.locator('dialog').waitFor({ state: 'detached' });
+        assert.deepEqual(await pageState(page), before, `${chrome}: page unchanged`);
+        assert.equal(await expand(root).evaluate(node => document.activeElement === node), true, 'focus returns to the button');
+      }
+    });
+    await withMessage(browser, origin, dir, { chrome, lead: 1200, tail: 20, groove: 'rock-basic-8ths' }, async (page, root) => {
+      for (const display of ['Notation', 'Grid']) {
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(100);
+        const before = await page.evaluate(() => scrollY);
+        await expand(root).evaluate(node => node.click());
+        await page.locator('dialog').getByRole('button', { name: display, exact: true }).click();
+        await page.locator(display === 'Grid' ? 'dialog .full-view-pad' : 'dialog .verovio-container svg').first().waitFor();
+        await closeView(page);
+        await root.locator(display === 'Grid' ? '.endless-grid' : '.verovio-container svg').first().waitFor();
+        await page.waitForTimeout(200);
+        assert.equal(await page.evaluate(() => scrollY), before, `${chrome}: page stays put after changing to ${display}`);
+      }
+    });
+  }
+}
+
+/** Rows fit each screen, follow the playhead, and can be read and used without seeing the pads. */
+async function checkFullViewRows(browser, origin, dir) {
+  for (const viewport of FULL_VIEW_LAYOUTS) {
+    for (const groove of ['made-4x8', 'made-8x8', 'made-16x4', 'made-4x6x10', 'cuban-salsa-cascara']) {
+      await withMessage(browser, origin, dir, { groove, bpm: 200, reduced: 1 }, async (page, root) => {
+        await playMessage(page, root);
+        await expand(root).click();
+        await rowsDrawn(page);
+        const steps = await page.evaluate(() => [...document.querySelectorAll('.full-view-row')]
+          .map(row => row.querySelector('.full-view-track')?.children.length).filter(Boolean));
+        if (viewport[0] === 375 && groove === 'made-4x8') assert.deepEqual(new Set(steps), new Set([16]), 'one whole bar per row');
+        const bad = await page.evaluate(() => new Promise(resolve => {
+          const dialog = document.querySelector('dialog');
+          const bar = document.querySelector('.full-view-bar');
+          const problems = new Set();
+          if (bar.offsetHeight > 56) problems.add('control bar over 56px');
+          const end = performance.now() + 2500;
+          const eight = document.querySelector('.full-view-row .full-view-row-hits').children.length <= 8;
+          const look = () => {
+            if (dialog.scrollWidth > dialog.clientWidth) problems.add('scrolls sideways');
+            const current = document.querySelector('.full-view-row[data-current]');
+            if (current) {
+              const row = current.getBoundingClientRect();
+              const next = current.nextElementSibling?.querySelector('.full-view-beat').getBoundingClientRect();
+              if (row.top < bar.getBoundingClientRect().bottom - 1) problems.add('current row under the bar');
+              if (eight && row.bottom > innerHeight + 1) problems.add('current row cut off');
+              if (eight && next && next.bottom > innerHeight + 1) problems.add(`next row cut off at ${next.bottom}`);
+            }
+            if (performance.now() < end) requestAnimationFrame(() => setTimeout(look, 30));
+            else resolve([...problems]);
+          };
+          setTimeout(look, 100);
+        }));
+        assert.deepEqual(bad, [], `${groove}: rows while playing`);
+      }, { viewport });
+    }
+  }
+
+  await withMessage(browser, origin, dir, { groove: 'made-8x8', bpm: 200 }, async (page, root) => {
+    await playMessage(page, root);
+    await expand(root).click();
+    await rowsDrawn(page);
+    const beats = page.locator('.full-view-beat');
+    assert.equal(await beats.count(), 32);
+    const { width } = await beats.first().boundingBox();
+    assert.ok(width >= 24, `beat target is ${width}px wide`);
+
+    // Focus stays on a beat that playback leaves far behind, and every row keeps its hits.
+    await page.getByRole('button', { name: 'Bar 1, beat 1', exact: true }).evaluate(node => node.focus({ preventScroll: true }));
+    await page.waitForFunction(() => document.querySelector('[data-current]')?.dataset.row === '6');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 1');
+    assert.equal(await page.locator('.full-view-row').first().locator('.full-view-pad').count(), 0, 'far rows have no pads');
+    assert.equal(await page.locator('.full-view-row-hits > li').count(), 64);
+    if (browser.browserType().name() === 'chromium') {
+      const client = await page.context().newCDPSession(page);
+      const { nodes } = await client.send('Accessibility.getFullAXTree');
+      const text = nodes.filter(node => node.role?.value === 'StaticText').map(node => node.name?.value ?? '').join(' ');
+      assert.equal(text.match(/Floor Tom/g)?.length, 8, 'the accessibility tree lists every row');
+      assert.match(text, /Snare:? .*beat 1 rest right hand/);
+    }
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 2');
+    await page.keyboard.press('End');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 4');
+  }, { viewport: [375, 700] });
+
+  // Tap the ninth pad of bar 2, then press Enter on beat 4.
+  await withMessage(browser, origin, dir, { groove: 'made-4x8', bpm: 20 }, async (page, root) => {
+    await playMessage(page, root);
+    await expand(root).click();
+    await rowsDrawn(page);
+    const pad = await page.locator('.full-view-row').nth(1).locator('.full-view-track').first().locator('.full-view-pad').nth(9).boundingBox();
+    await page.touchscreen.tap(pad.x + pad.width / 2, pad.y + 5);
+    await page.waitForFunction(() => window.playbackEvents.at(-1)[2] === 25);
+    await page.getByRole('button', { name: 'Bar 2, beat 4', exact: true }).press('Enter');
+    await page.waitForFunction(() => window.playbackEvents.at(-1)[2] === 28);
+
+    // Scrolling by hand stops following. Tapping the current row starts it again.
+    const top = () => page.locator('dialog').evaluate(node => Math.round(node.scrollTop));
+    const followed = await top();
+    await page.mouse.move(200, 500);
+    await page.mouse.wheel(0, 120);
+    await page.waitForFunction(from => document.querySelector('dialog').scrollTop > from + 50, followed);
+    await page.waitForTimeout(700);
+    assert.notEqual(await top(), followed, 'a manual scroll is kept');
+    await page.locator('.full-view-row[data-current] .full-view-beat').last().click();
+    await page.waitForFunction(to => Math.abs(document.querySelector('dialog').scrollTop - to) < 1, followed);
+  });
+}
+
+async function checkFullViewPlayback(browser, origin, dir) {
+  for (const params of [{ n: 2 }, { strict: 1 }, { hosted: 1, chrome: 'minimal' }, { view: 'paged' }]) {
+    await withMessage(browser, origin, dir, { groove: 'made-4x2', tail: 20, ...params }, async (page, root) => {
+      const index = params.n ? 1 : 0;
+      const target = root.nth(index);
+      await playMessage(page, target);
+      for (let round = 0; round < 2; round++) {
+        await expand(target).click();
+        await rowsDrawn(page);
+        assert.equal(await page.locator('dialog').count(), 1, 'one view opens');
+        assert.equal(await target.locator('dialog').count(), 1, 'in its own player');
+        await page.waitForTimeout(200);
+        await closeView(page);
+      }
+      const events = await page.evaluate(() => window.playbackEvents);
+      assert.deepEqual(events.filter(([, event]) => event !== 'step'), [[index, 'play']], 'opening and closing call neither play nor stop');
+      assert.equal(await page.evaluate(() => window.contexts), 1);
+
+      // The tempo, Loop and display carry over.
+      await expand(target).click();
+      await page.getByRole('slider', { name: 'Tempo (BPM)' }).last().press('ArrowUp');
+      await page.locator('dialog').getByRole('button', { name: 'Loop', exact: true }).click();
+      await closeView(page);
+      if (params.chrome !== 'minimal') {
+        assert.equal(await target.getByRole('slider').getAttribute('aria-valuenow'), '201');
+        assert.equal(await target.getByRole('button', { name: 'Loop', exact: true }).getAttribute('aria-pressed'), 'false');
+      }
+    });
+  }
+  for (const [change, next] of [['another groove', 'rock-basic-8ths'], ['no player', null]]) {
+    await withMessage(browser, origin, dir, { groove: 'made-4x2' }, async (page, root) => {
+      await playMessage(page, root);
+      await expand(root).click();
+      await rowsDrawn(page);
+      await page.evaluate(groove => window.setGroove(groove), next);
+      await page.locator('dialog').waitFor({ state: 'detached' });
+      if (next) await playButton(root).waitFor();
+      assert.equal(await page.evaluate(() => document.elementFromPoint(20, 10).className), 'message-banner', `${change}: the page works again`);
+      await page.mouse.move(200, 400);
+      await page.mouse.wheel(0, 100);
+      await page.waitForFunction(() => scrollY > 0);
+    });
+  }
+}
+
+async function checkFullViewAccess(browser, origin, dir) {
+  const axe = await readFile(join(dir, 'node_modules/axe-core/axe.min.js'), 'utf8');
+  for (const theme of ['light', 'dark']) {
+    for (const groove of ['made-8x8', 'blues-slow-12-8', 'cuban-salsa-cascara']) {
+      for (const viewport of groove === 'made-8x8' ? FULL_VIEW_LAYOUTS : [[320, 700]]) {
+        await withMessage(browser, origin, dir, { theme, groove }, async (page, root) => {
+          await playMessage(page, root);
+          await expand(root).click();
+          await rowsDrawn(page);
+          await page.evaluate(axe);
+          for (const display of ['Grid', 'Notation']) {
+            await page.locator('dialog').getByRole('button', { name: display, exact: true }).click();
+            await page.locator(display === 'Grid' ? 'dialog .full-view-pad' : 'dialog .verovio-container svg').first().waitFor();
+            const serious = await page.evaluate(async () => {
+              const { violations } = await window.axe.run(document.querySelector('dialog'), { rules: { 'target-size': { enabled: true } } });
+              return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
+                .map(({ id, nodes }) => [id, nodes.length, nodes[0].html.slice(0, 200), nodes[0].failureSummary]);
+            });
+            assert.deepEqual(serious, [], `axe in ${display}, ${theme}`);
+          }
+        }, { viewport });
+      }
+    }
+  }
+}
+
+/**
+ * Opening and closing in Grid must not hold up the notes, which are submitted 100 ms early. A trial
+ * counts only if notes had time to spare in the same page just before, so a busy machine can't fail it.
+ */
+async function checkFullViewTiming(browser, origin, dir) {
+  const results = [];
+  for (const [groove, cpu] of [['made-8x8', 1], ['made-4x1', 4]]) {
+    const trials = [];
+    for (let attempt = 0; attempt < 5 && trials.length < 2; attempt++) {
+      const [control, opened] = await withMessage(browser, origin, dir, { groove, bpm: 200 }, async (page, root) => {
+        await playMessage(page, root);
+        await page.waitForTimeout(800);
+        const worst = async action => {
+          const from = await page.evaluate(() => window.notes.length);
+          await action();
+          return page.evaluate(start => Math.max(...window.notes.slice(start)), from);
+        };
+        const click = selector => page.evaluate(target => document.querySelector(target).click(), selector);
+        return [
+          await worst(() => page.waitForTimeout(1000)),
+          await worst(async () => {
+            await click('.drumlet-player-full-view-btn');
+            await page.waitForTimeout(1000);
+            await click('.full-view-close-btn');
+            await page.waitForTimeout(700);
+          }),
+        ];
+      }, { cpu });
+      if (control < -40) trials.push(opened);
+    }
+    const late = trials.filter(worst => worst > 0);
+    assert.ok(late.length < 2, `${groove} at ${cpu}x: notes submitted late, by ${late.map(Math.round).join(' and ')} ms`);
+    results.push(`${groove} at ${cpu}x: ${trials.length ? trials.map(worst => `${Math.round(-worst)} ms to spare`).join(', ') : 'not measured, machine too busy'}`);
+  }
+  return results.join('; ');
+}
+
+async function checkFullView(browser, origin, dir, report) {
+  if (browser.browserType().name() === 'chromium') {
+    report.push({ check: 'Full view: note timing', result: await checkFullViewTiming(browser, origin, dir) });
+  }
+  await Promise.all([checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess]
+    .map(check => check(browser, origin, dir)));
+  report.push({ check: `Full view in ${browser.browserType().name()}`, result: 'page unchanged, rows, seeking, playback, focus and axe' });
+}
+
 await withPackedHost(async (dir, report) => {
   const require = createRequire(join(dir, 'package.json'));
   const { chromium } = require(playwrightPath || 'playwright-core');
@@ -269,6 +621,7 @@ await withPackedHost(async (dir, report) => {
       await checkRequestsAndPlayback(browser, origin, notationFiles, report);
       await checkHostAudio(browser, origin, report);
       await checkEditor(browser, origin, dir, report);
+      await checkFullView(browser, origin, dir, report);
       console.table(report);
     } finally {
       await browser.close();

@@ -37,12 +37,12 @@ export function useMeasuredAutoFollow(
   scrollEl: HTMLElement | null,
   isPlaying: boolean,
   getTarget: (element: HTMLElement) => FollowTarget | null,
+  axis: 'x' | 'y' = 'x',
 ) {
   const [following, setFollowing] = useState(true);
   const [wasPlaying, setWasPlaying] = useState(isPlaying);
   const expectedScrollLeft = useRef<number | null>(null);
   const rowScroll = useRef<{ top: number; distance: number } | null>(null);
-  const vertical = useRef(false);
   const followNow = useRef<(() => void) | null>(null);
   const followingRef = useRef(following);
   const dragged = useRef(false);
@@ -65,7 +65,7 @@ export function useMeasuredAutoFollow(
       setFollowing(false);
     };
     const onWheel = ({ deltaX, deltaY, shiftKey }: WheelEvent) => {
-      if (vertical.current) {
+      if (axis === 'y') {
         if (Math.abs(deltaY) > Math.abs(deltaX) && !shiftKey) pause();
         return;
       }
@@ -85,11 +85,12 @@ export function useMeasuredAutoFollow(
       if (pointer?.id === event.pointerId) pointer = null;
     };
     const onScroll = () => {
-      if (vertical.current) {
+      if (axis === 'y') {
         const scroll = rowScroll.current;
-        const distance = scroll ? Math.abs(scroll.top - scrollEl.scrollTop) : Infinity;
+        if (!scroll) return;
         // A smooth scroll to a row sends many events. Each one must get closer to it.
-        if (scroll && distance <= scroll.distance) {
+        const distance = Math.abs(scroll.top - scrollEl.scrollTop);
+        if (distance <= scroll.distance) {
           scroll.distance = distance;
           return;
         }
@@ -128,7 +129,7 @@ export function useMeasuredAutoFollow(
       rowScroll.current = null;
       dragged.current = false;
     };
-  }, [scrollEl]);
+  }, [scrollEl, axis]);
 
   useLayoutEffect(() => {
     followingRef.current = following;
@@ -137,8 +138,7 @@ export function useMeasuredAutoFollow(
       const target = getTarget(scrollEl);
       if (!target) return;
       if ('y' in target) {
-        rowScroll.current = scrollToRow(scrollEl, target.y, !vertical.current);
-        vertical.current = true;
+        rowScroll.current = scrollToRow(scrollEl, target.y, !rowScroll.current);
         return;
       }
       const offset = scrollToTarget(scrollEl, target);

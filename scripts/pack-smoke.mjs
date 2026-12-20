@@ -15,6 +15,7 @@ export const hostStyles = {
   'large fonts': '*{font-size:30px}',
   'button layout': 'button{padding:12px 20px;display:inline-block;font-size:18px}',
   'div padding': 'div{padding:20px}',
+  'dialog styles': 'dialog,dialog[open]{position:relative;display:flex;width:300px;height:200px;margin:40px auto;padding:30px;border:9px solid red;border-radius:20px;background:red;color:red;opacity:.5;transform:scale(.8);animation:none}dialog::backdrop,dialog[open]::backdrop{background:red;backdrop-filter:blur(8px)}',
   tailwind: '',
 };
 
@@ -137,6 +138,104 @@ createRoot(document.getElementById('players')).render(presets.map((chrome, index
 )));
 `;
 
+const messageHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Drumlet full view</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 sans-serif; }
+      .message-banner { position: sticky; top: 0; z-index: 2147483647; padding: 8px; background: gold; }
+      .message { padding: 0 8px; }
+      .message-text { margin: 16px 0; }
+    </style>
+  </head>
+  <body><div id="message"></div><script type="module" src="/message.jsx"></script></body>
+</html>`;
+
+// Every query parameter is optional: groove, w, chrome, view, display, theme, bpm, n, lead, tail,
+// host (a key of hostStyles), strict, hosted, no-full-view.
+const messageEntry = `
+import { createRef, StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { DrumletPlayer } from '${playerPackage}';
+import '${playerPackage}/style.css';
+
+const params = new URLSearchParams(location.search);
+const style = document.createElement('style');
+style.textContent = ${JSON.stringify(hostStyles)}[params.get('host')] ?? '';
+document.head.append(style);
+
+// made-<tracks>x<pages>x<steps per page>, in 4/4 sixteenths
+function makeGroove(tracks, pages, steps = 16) {
+  const names = ['Hi-hat', 'Snare', 'Kick', 'Crash', 'Ride', 'High Tom', 'Floor Tom', 'Open Hat', 'Hat Foot',
+    'Cross-stick', 'Cowbell', 'Shaker', 'Clap', 'Conga Hi', 'Conga Mid', 'Conga Low'];
+  const list = (length, item) => Array.from({ length }, (_, index) => item(index));
+  return {
+    v: 4, b: 200, sw: 0, st: '8th', hu: 0, sp: steps, nv: '1/4', bb: 4, sv: '1/16', pm: null,
+    t: list(tracks, i => ({ n: names[i % 16], st: 'k', ki: 'acoustic1', ks: ['hh-closed1', 'snare-on1', 'kick'][i % 3] })),
+    pg: list(pages, page => ({
+      n: 'Bar ' + (page + 1),
+      s: list(tracks, track => list(steps, step => (step * (track + 1) + page) % 3 ? 0 : 1 + (step + track) % 3).join('')),
+      k: list(tracks, track => track === 1 ? list(steps, step => 'RL'[step % 2]).join('') : 0),
+    })),
+  };
+}
+
+const made = /^made-(\\d+)x(\\d+)(?:x(\\d+))?$/.exec(params.get('groove'));
+const first = made ? makeGroove(...made.slice(1).filter(Boolean).map(Number)) : params.get('groove') ?? 'cuban-salsa-cascara';
+let audio, owner;
+const audioHost = {
+  getAudio() {
+    if (!audio) {
+      const context = new AudioContext();
+      const master = context.createGain();
+      master.connect(context.destination);
+      audio = { context, master };
+    }
+    return audio;
+  },
+  async resume(context) { await context.resume(); return context.state === 'running'; },
+  claim(next) { const previous = owner; owner = next; if (previous !== next) previous?.stop(); },
+  release(released) { if (released === owner) owner = undefined; },
+};
+const number = (name, fallback) => params.has(name) ? Number(params.get(name)) : fallback;
+window.playbackEvents = [];
+window.players = Array.from({ length: number('n', 1) }, () => createRef());
+
+function Message() {
+  const [groove, setGroove] = useState(first);
+  Object.assign(window, { setGroove });
+  return (
+    <>
+      <div className="message-banner">Sticky banner</div>
+      <main className="message" style={{ width: number('w') }}>
+        <h1 className="message-title">This week's groove</h1>
+        <div className="message-text" style={{ height: number('lead', 60) }}>Try this one slowly first.</div>
+        {groove && window.players.map((ref, index) => (
+          <div className="message-player" key={index}>
+            <DrumletPlayer ref={ref} groove={groove} assetBaseUrl="${assetBase}"
+              fullView={params.has('no-full-view') ? false : undefined}
+              audioHost={params.has('hosted') ? audioHost : undefined}
+              bpm={number('bpm')}
+              {...Object.fromEntries(['chrome', 'view', 'display', 'theme'].filter(name => params.has(name)).map(name => [name, params.get(name)]))}
+              onPlay={() => window.playbackEvents.push([index, 'play'])}
+              onStop={() => window.playbackEvents.push([index, 'stop'])}
+              onStep={step => window.playbackEvents.push([index, 'step', step])}
+              onError={error => window.playbackEvents.push([index, 'error', error.message])}
+            />
+          </div>
+        ))}
+        <div className="message-text" style={{ height: number('tail', 900) }}>Send us a video when you're ready.</div>
+      </main>
+    </>
+  );
+}
+const app = <Message />;
+createRoot(document.getElementById('message')).render(params.has('strict') ? <StrictMode>{app}</StrictMode> : app);
+`;
+
 async function assertFreshLibrary() {
   const entry = join(packageDir, 'dist/index.js');
   const built = await stat(entry).catch(error => {
@@ -197,6 +296,8 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
       writeFile(join(dir, 'tailwind.html'), hostHtml(true)),
       writeFile(join(dir, 'host-tailwind.css'), '@import "tailwindcss" source(none);\n@source "./tailwind.html";\n'),
       writeFile(join(dir, 'main.jsx'), hostEntry),
+      writeFile(join(dir, 'message.html'), messageHtml),
+      writeFile(join(dir, 'message.jsx'), messageEntry),
       writeFile(join(dir, 'editor.html'), editorHtml),
       writeFile(join(dir, 'editor.jsx'), editorEntry),
       writeFile(join(dir, 'vite.config.js'), `
@@ -204,7 +305,7 @@ import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 export default {
   plugins: [react(), tailwind()],
-  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html', 'editor.html'] } },
+  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html', 'message.html', 'editor.html'] } },
 };
 `),
     ]);
