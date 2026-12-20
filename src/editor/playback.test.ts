@@ -226,7 +226,7 @@ it('keeps the latest load pending when an older one finishes and applies volume 
   await h.change({ type: 'VOLUME', trackIndex: 0, value: 10 });
   await act(async () => latest.resolve());
   await tick(100);
-  expect(sound.start.mock.lastCall![1]).toBe(3);
+  expect(sound.start).toHaveBeenLastCalledWith(expect.objectContaining({ note: 'kick' }), 3);
   expect(sound.volume).toHaveBeenLastCalledWith(13);
 });
 
@@ -245,5 +245,5 @@ it('loads instruments again when moving to another audio host', async () => {
   h.rerender(host());
   await act(h.result.current.play);
   await tick(100);
-  expect(sound.start.mock.lastCall![1]).toBe(2);
+  expect(sound.start).toHaveBeenLastCalledWith(expect.objectContaining({ note: 'hihat-close' }), 2);
 });

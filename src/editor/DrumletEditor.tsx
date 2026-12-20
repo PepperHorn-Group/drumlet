@@ -179,7 +179,7 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
             onClick={event => {
               const buttons = event.currentTarget.parentElement!.querySelectorAll('button');
               // Add is first. With one bar left, it is the only enabled button.
-              buttons[state.pages.length === 2 ? 0 : pageIndex || 2]!.focus();
+              buttons[state.pages.length === 2 ? 0 : pageIndex]!.focus();
               apply({ type: 'REMOVE_PAGE', pageIndex });
             }}>
             Remove {length} · {pageIndex + 1}

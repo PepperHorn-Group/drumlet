@@ -52,7 +52,8 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
       const { id, volume } = track;
       const previous = current.get(id);
       const key = voices.get(id)!;
-      if (previous && !(previous.failed && phase === 'start')) {
+      const retry = phase === 'start' && previous?.failed;
+      if (previous && !retry) {
         if (previous.volume !== volume) audio.updateTrackVolume(id, volume);
         previous.volume = volume;
         return previous.loading;

@@ -46,7 +46,7 @@ const props = { groove: payload, audioHost, assetBaseUrl: '/custom-player-assets
 createRoot(document.querySelector('#demo')).render(
   <>
     <h1 className="demo-title">{name}</h1>
-    <DrumletEditor {...props} theme={location.search.includes("dark") ? "dark" : "light"} {...callbacks('editor')} ref={window.editor}
+    <DrumletEditor {...props} theme={location.search.includes('dark') ? 'dark' : 'light'} {...callbacks('editor')} ref={window.editor}
       onChange={(value, { dirty }) => {
         if (!validateV4(value).ok) throw Error('Invalid edit');
         window.changes.push({ value, dirty });
@@ -130,8 +130,7 @@ async function exerciseEdits(page, touch, dir) {
   async function press(target) {
     if (touch) {
       const [count, mode] = await target.evaluate(el => [window.changes.length, !!el.closest('.drumlet-editor-modes')]);
-      // A knob drag can finish a full screen away from Undo. Finish scrolling
-      // before the next touch so Chromium hit-tests the button at its new position.
+      // Finish scrolling before Chromium hit-tests the next touch.
       await target.scrollIntoViewIfNeeded();
       await target.tap();
       if (mode) await root.locator('.drumlet-editor-modes [aria-pressed="true"]').filter({ hasText: await target.innerText() }).waitFor();
@@ -141,11 +140,10 @@ async function exerciseEdits(page, touch, dir) {
     await focus(target);
     await page.keyboard.press('Enter');
   }
-  async function choose(label, name) {
+  async function choose(label, name, sample) {
     const select = root.getByRole('combobox', { name: label, exact: true });
     if (touch) {
       await select.tap();
-      await select.getByRole('option', { name, exact: true }).tap();
     } else {
       await focus(select);
       await page.keyboard.press('Space');
@@ -153,8 +151,12 @@ async function exerciseEdits(page, touch, dir) {
       const index = await select.evaluate((el, text) => Array.from(el.options).findIndex(o => o.text === text), name);
       assert(index >= 0);
       for (let i = 0; i < index; i++) await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
     }
+    const [response] = await Promise.all([
+      sample && page.waitForResponse(res => res.url().includes(sample)),
+      touch ? select.getByRole('option', { name, exact: true }).tap() : page.keyboard.press('Enter'),
+    ]);
+    if (sample) assert(response.ok());
     assert.equal(await select.evaluate(el => el.selectedOptions[0].text), name);
   }
   async function turn(label, distance = 24) {
@@ -212,14 +214,10 @@ async function exerciseEdits(page, touch, dir) {
   }
   await transport();
   await page.waitForFunction(() => window.samples > 0);
-  const drum = page.waitForResponse(response => response.url().includes('drum-machines/TR-808/snare.ogg'));
-  await choose('Kit', 'TR-808');
-  assert((await drum).ok());
+  await choose('Kit', 'TR-808', 'drum-machines/TR-808/snare.ogg');
   await choose('Sound', 'Snare');
   assert.equal((await get()).t[0].g, 'snare');
-  const midi = page.waitForResponse(response => response.url().includes('accordion-'));
-  await choose('Kit', 'General MIDI');
-  assert((await midi).ok());
+  await choose('Kit', 'General MIDI', 'accordion-');
   assert.equal((await get()).t[0].sf, 'accordion');
   await choose('Kit', 'Acoustic Kit 1');
   await choose('Sound', 'Snare On 1');
