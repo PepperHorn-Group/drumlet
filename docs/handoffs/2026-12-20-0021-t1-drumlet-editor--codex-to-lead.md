@@ -7,7 +7,7 @@
 - **Worktree** `/home/shaun/.t3/worktrees/drumlet/t3-f4b7263a-24bbf5c15d6fd7d0`
 - **Base** `5f42ce78149df7d609f2bdda7f80316b36fe2f87`
 - **Port** 5411, stopped after the check
-- **PR** Draft against main from the branch above
+- **PR** [Draft #63](https://github.com/PepperHorn-Group/drumlet/pull/63) against main
 - **Status** Ready for review
 
 ## Goal and scope
