@@ -9,7 +9,9 @@ import type { PlaybackOwner } from '../audio/sharedAudioContext.js';
 import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 
-type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'audioHost' | 'onPlay' | 'onStop' | 'onError' | 'onStep'>;
+type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'audioHost' | 'onPlay' | 'onStop' | 'onError' | 'onStep'> & {
+  syncTracks?: (audio: ReturnType<typeof useAudioEngine>, state: SequencerState, phase: 'start' | 'playing' | 'stopped') => Promise<void>;
+};
 
 let kitQueue = Promise.resolve();
 
@@ -19,7 +21,7 @@ async function settled(jobs: Promise<unknown>[]): Promise<void> {
   }
 }
 
-function hasHits(track: Track): boolean {
+export function hasHits(track: Track): boolean {
   return track.steps.some(raw => {
     const step = effectiveStep(raw);
     return Array.isArray(step) ? step.some(velocity => velocity > 0) : step > 0;
@@ -34,10 +36,14 @@ function prepareInstruments(audio: AudioEngineApi, state: SequencerState, canLoa
     }
   }
 
+  return loadTracks(audio, tracks.values(), canLoad, assetBaseUrl);
+}
+
+export function loadTracks(audio: AudioEngineApi, tracks: Iterable<Track>, canLoad: () => boolean, assetBaseUrl?: string) {
   const kitTracks: Track[] = [];
   const jobs: Promise<unknown>[] = [];
   const load = (track: Track) => audio.loadTrackInstrument(track);
-  for (const track of tracks.values()) {
+  for (const track of tracks) {
     if (track.sourceType === 'kit') kitTracks.push(track);
     else jobs.push(load(track));
   }
@@ -103,6 +109,10 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
     owner.current.stop = stop;
   }, [stop]);
 
+  useLayoutEffect(() => {
+    void optionsRef.current.syncTracks?.(audio, state, request.current && isPlaying ? 'playing' : 'stopped');
+  }, [audio, state, isPlaying]);
+
   const play = useCallback(async () => {
     if (request.current !== null) return;
     const token = Symbol();
@@ -126,16 +136,20 @@ export function usePlayerPlayback(state: SequencerState, options: PlaybackOption
       // Queue resume in the user gesture even if a preceding suspend hasn't settled.
       await audio.ensureRunning();
       if (request.current !== token) return;
-      if (!prepared.current) {
-        const loading: Promise<void> = prepareInstruments(
-          audio, stateRef.current, () => prepared.current === loading, optionsRef.current.assetBaseUrl,
-        ).catch(error => {
-          if (prepared.current === loading) prepared.current = null;
-          throw error;
-        });
-        prepared.current = loading;
+      if (optionsRef.current.syncTracks) {
+        await optionsRef.current.syncTracks(audio, stateRef.current, 'start');
+      } else {
+        if (!prepared.current) {
+          const loading: Promise<void> = prepareInstruments(
+            audio, stateRef.current, () => prepared.current === loading, optionsRef.current.assetBaseUrl,
+          ).catch(error => {
+            if (prepared.current === loading) prepared.current = null;
+            throw error;
+          });
+          prepared.current = loading;
+        }
+        await prepared.current;
       }
-      await prepared.current;
       if (request.current !== token) return;
       await startTransport();
     } catch (cause) {

@@ -6,6 +6,10 @@ All notable changes to Drumlet are documented here.
 
 ### Added
 
+- `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
+  `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
+  hear changes during playback and undo up to 50 edits. The host saves the result.
+
 - `@pepperhorn/drumlet-player` 0.2.0 accepts stored v4 payloads and can share a
   host's audio context and playback controls. Its Node-safe `./codec` export
   validates patterns, converts share links and exports all 98 stock rhythms.

@@ -91,6 +91,7 @@ None. If Contract 1 conflicts with what the code can do, stop and write the ques
 
 ---
 ## Receiver ack
+Accepted on 5f42ce7 by Codex gpt-6.3-astra high. I will test live scheduling and exact v4 preservation before building controls, then share undo with the app and ship the editor as a separate 0.3.0 entry in the T1 files only. I will check both packed audio setups, 375px touch and keyboard, the broken import fixture and the port 5411 journey. The host saves. The lead handles release.
 
 ---
 ## Return

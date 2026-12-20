@@ -44,3 +44,5 @@
   --color-cell: #FFFFFF;
   --color-cell-hover: #F8FAFC;
 }
+
+@source "../../editor/DrumletEditor.tsx";

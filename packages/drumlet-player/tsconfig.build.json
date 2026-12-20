@@ -7,6 +7,6 @@
     "rootDir": "../../src",
     "outDir": "dist/types"
   },
-  "files": ["../../src/player/index.ts", "../../src/codec/index.ts", "../../src/types/declarations.d.ts"],
+  "files": ["../../src/player/index.ts", "../../src/editor/index.ts", "../../src/codec/index.ts", "../../src/types/declarations.d.ts"],
   "include": []
 }

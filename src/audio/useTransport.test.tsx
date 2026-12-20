@@ -109,6 +109,21 @@ describe('useTransport', () => {
     expect(onPageAdvance).not.toHaveBeenCalled();
   });
 
+  it('continues on the next page when shortening a groove past its cursor', async () => {
+    const { result, stateRef, noteIds } = setupTransport({ playMode: 'groove' });
+    const state = stateRef.current;
+    state.bpm = 120;
+    state.stepsPerPage = 16;
+    for (const page of state.pages) page.tracks[0]!.steps = Array(16).fill(1);
+    await act(() => result.current.play());
+    tick(1700);
+    expect(noteIds()).toEqual(Array(14).fill('track-0'));
+    state.stepsPerPage = 8;
+    for (const page of state.pages) page.tracks[0]!.steps.length = 8;
+    tick(400);
+    expect(noteIds()[14]).toBe('track-1');
+  });
+
   it('loops the whole groove with chain off and the default loop setting', async () => {
     const onEnded = vi.fn();
     const { result, noteIds } = setupTransport({ playMode: 'groove', onEnded });

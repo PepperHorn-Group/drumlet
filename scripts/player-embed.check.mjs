@@ -1,3 +1,4 @@
+import { checkEditor } from './editor-embed.check.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -267,6 +268,7 @@ await withPackedHost(async (dir, report) => {
       await checkStyles(browser, origin, report);
       await checkRequestsAndPlayback(browser, origin, notationFiles, report);
       await checkHostAudio(browser, origin, report);
+      await checkEditor(browser, origin, dir, report);
       console.table(report);
     } finally {
       await browser.close();
