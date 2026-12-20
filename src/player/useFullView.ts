@@ -36,7 +36,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   display: Display;
   trackCount: number;
 }) {
-  const [phase, setPhase] = useState<'closed' | 'loading' | 'failed' | 'opening' | 'open' | 'closing'>('closed');
+  const [phase, setPhase] = useState<'closed' | 'loading' | 'failed' | 'opening' | 'open' | 'closing' | 'uncovered' | 'leaving'>('closed');
   const [openedWith, setOpenedWith] = useState(display);
   /** The message holds both displays, one of them out of sight. */
   const [both, setBoth] = useState(false);
@@ -46,7 +46,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
 
   const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
   const ready = display === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount));
-  const covered = phase === 'open' || (phase === 'closing' && !ready);
+  const covered = phase === 'open' || phase === 'closing';
 
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
@@ -66,7 +66,20 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
       parkPads(element);
       return afterFrame(() => setPhase('open'));
     }
-    if (phase === 'closing' && ready) showPads(element);
+    // Closing takes a frame for each step, because together they hold up the notes.
+    if (phase === 'closing' && ready) {
+      return afterFrame(() => {
+        // React would hold the height after removing the old drawing, when WebKit has already moved the page.
+        if (display !== openedWith) holdHeight(element);
+        setPhase('uncovered');
+      });
+    }
+    if (phase === 'uncovered') {
+      return afterFrame(() => {
+        showPads(element);
+        setPhase('leaving');
+      });
+    }
     if (phase === 'closed') {
       showPads(element);
       return releasePads(element, () => setBoth(false));
@@ -75,7 +88,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
       const timer = setTimeout(() => setPhase('closed'), 8000);
       return () => clearTimeout(timer);
     }
-  }, [surface, phase, ready]);
+  }, [surface, phase, ready, display, openedWith]);
 
   useEffect(() => {
     if (!drawingGrid || ready) return;
@@ -116,8 +129,6 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
 
   function close() {
     if (phase !== 'open') return;
-    // React would hold the height after removing the old drawing, when WebKit has already moved the page.
-    if (surface.current && display !== openedWith) holdHeight(surface.current);
     drawInMessage();
     setPhase('closing');
   }
@@ -134,11 +145,11 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   }
 
   return {
-    View: enabled && (phase === 'open' || phase === 'closing') ? FullViewComponent : undefined,
+    View: enabled && (covered || phase === 'uncovered' || phase === 'leaving') ? FullViewComponent : undefined,
     loading: phase === 'loading',
     failed: phase === 'failed',
     /** Time for the dialog to go. The message is ready. */
-    leaving: phase === 'closing' && ready,
+    leaving: phase === 'leaving',
     /** The message keeps its drawing as it was. */
     covered,
     shown: covered ? openedWith : display,

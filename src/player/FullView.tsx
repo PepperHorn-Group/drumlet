@@ -206,7 +206,7 @@ export default function FullView({
               />
             )}
             {engraved && stacked && (
-              <div className="full-view-notation" hidden={!notation}>
+              <div className={`full-view-notation ${notation ? '' : 'hidden'}`}>
                 <Freeze when={!notation}>
                   {name && (
                     <h2 className="full-view-title m-0 truncate px-3 pt-3 text-center font-display text-lg font-bold text-text">{name}</h2>
