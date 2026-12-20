@@ -16,6 +16,7 @@ vi.mock('../notation/renderStaff.js', () => ({
     renderOptions(options);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.dataset.scoreLayout = layout;
+    svg.innerHTML = '<g class="pgHead" />';
     host.replaceChildren(svg);
     return Promise.resolve({ stepPositions: [] });
   },
@@ -59,4 +60,20 @@ it.each([
   await waitFor(() => expect(container.querySelector('svg[data-score-layout]')).not.toBeNull());
   expect(renderOptions.mock.lastCall![0]).toMatchObject({ barsPerLine: bars, scale });
   expect(container.querySelectorAll('button')).toHaveLength(0);
+});
+
+it('drops the score title in the full view only', async () => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private notify: (entries: { contentRect: { width: number } }[]) => void) {}
+    observe() { this.notify([{ contentRect: { width: 375 } }]); }
+    disconnect() {}
+  });
+  const { pages, stepsPerPage, noteValue, stepValue } = createInitialState();
+  const props = { pages, stepsPerPage, noteValue, stepValue, currentStep: -1, currentPageIndex: 0 };
+  const stacked = { scroller: document.createElement('div'), top: 48, isPlaying: false };
+  const onDrawn = vi.fn();
+  const { container } = render(<><NotationView {...props} /><NotationView {...props} stacked={stacked} onDrawn={onDrawn} /></>);
+  await waitFor(() => expect(onDrawn).toHaveBeenCalled());
+  await waitFor(() => expect(container.querySelectorAll('svg[data-score-layout]')).toHaveLength(2));
+  expect([...container.querySelectorAll('.verovio-container')].map(score => score.querySelectorAll('.pgHead').length)).toEqual([1, 0]);
 });

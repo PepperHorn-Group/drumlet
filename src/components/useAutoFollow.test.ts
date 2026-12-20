@@ -180,4 +180,18 @@ describe('useMeasuredAutoFollow by row', () => {
     fireEvent.wheel(container, { deltaY: 20 });
     expect(result.current.following).toBe(false);
   });
+
+  it('keeps following while someone uses the transport', () => {
+    const { container, scroll, result } = setupRows();
+    scroll(300);
+    container.insertAdjacentHTML('beforeend', '<div class="transport-bar"><button>Loop</button></div>');
+    const button = container.querySelector('button')!;
+    fireEvent.wheel(button, { deltaY: 20 });
+    fireEvent.pointerDown(button, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(button, { pointerId: 1, clientX: 10, clientY: 40 });
+    fireEvent.pointerUp(button, { pointerId: 1, clientX: 10, clientY: 40 });
+    expect(result.current.following).toBe(true);
+    scroll(200);
+    expect(result.current.following).toBe(false);
+  });
 });

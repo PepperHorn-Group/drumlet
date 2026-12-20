@@ -5,7 +5,7 @@ import { loadPresetByName, presetToState } from '../state/presets.js';
 import { serializeProject } from '../state/projectSerializer.js';
 import { createInitialState, createNewPatternState } from '../state/sequencerReducer.js';
 import { encodeState } from '../state/shareCodec.js';
-import { GrooveError, loadStockRhythms, resolveGroove, resolveGrooveAsync } from './resolveGroove.js';
+import { GrooveError, grooveName, loadStockRhythms, resolveGroove, resolveGrooveAsync } from './resolveGroove.js';
 
 function dottlFixture() {
   const preset = loadPresetByName('Funky Drummer')!;
@@ -28,6 +28,18 @@ function shareFixture() {
   state.pages.push(second);
   return encodeState(state)!;
 }
+
+describe('grooveName', () => {
+  it('names stock rhythms and projects, and nothing else', async () => {
+    await loadStockRhythms();
+    expect(grooveName('rock-basic-8ths')).toBe('Basic 8th-Note Rock');
+    expect(grooveName({ stock: 'rock-basic-8ths' })).toBe('Basic 8th-Note Rock');
+    expect(grooveName(dottlFixture())).toBe('Funky Drummer');
+    expect(grooveName(serializeProject(createNewPatternState()))).toBeUndefined();
+    expect(grooveName(shareFixture())).toBeUndefined();
+    expect(grooveName(decodeShare(shareFixture())!)).toBeUndefined();
+  });
+});
 
 describe('resolveGroove', () => {
   it('loads every bar of a known stock ID and supports sync lookup after preload', async () => {

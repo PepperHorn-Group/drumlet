@@ -252,9 +252,10 @@ async function checkHostAudio(browser, origin, report) {
 }
 
 const expand = root => root.getByRole('button', { name: 'Full view', exact: true });
+const FULL_VIEW_CHUNK = /FullView-/;
 const FULL_VIEW_LAYOUTS = [[375, 812], [812, 375], [1180, 820]];
 
-async function withMessage(browser, origin, dir, params, check, { viewport = [375, 812], cpu = 1 } = {}) {
+async function withMessage(browser, origin, dir, params, check, { viewport = [375, 812], cpu = 1, route } = {}) {
   const context = await browser.newContext({
     viewport: { width: viewport[0], height: viewport[1] }, hasTouch: true,
     ...(params.reduced && { reducedMotion: 'reduce' }),
@@ -284,6 +285,7 @@ async function withMessage(browser, origin, dir, params, check, { viewport = [37
       }
       return route.abort();
     });
+    if (route) await context.route(FULL_VIEW_CHUNK, route);
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
     const errors = [];
@@ -552,6 +554,178 @@ async function checkFullViewPlayback(browser, origin, dir) {
   }
 }
 
+/** Using the controls never counts as scrolling by hand, so the view keeps following. */
+async function checkFullViewFollow(browser, origin, dir) {
+  const drag = async (page, control) => {
+    const { x, y, width, height } = await page.locator('dialog').locator(control).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    // End outside the button, so this isn't also a click.
+    await page.mouse.move(x + width / 2 + 4, y + height / 2 + 30, { steps: 4 });
+    await page.mouse.up();
+  };
+  const gestures = {
+    'a wheel over Tempo': async page => {
+      await page.locator('dialog .knob-body').hover();
+      await page.mouse.wheel(0, 100);
+    },
+    'a drag on Tempo': page => drag(page, '.knob-body'),
+    'a drag on Loop': page => drag(page, '.full-view-loop-btn'),
+  };
+  for (const display of ['grid', 'notation']) {
+    await Promise.all(Object.entries(gestures).map(([name, gesture]) => withMessage(browser, origin, dir,
+      { groove: display === 'grid' ? 'made-8x8' : 'made-8x16', display, bpm: 200, reduced: 1 }, async (page, root) => {
+        await playMessage(page, root);
+        await expand(root).click();
+        await page.locator(display === 'grid' ? 'dialog .full-view-pad' : 'dialog .verovio-container svg').first().waitFor();
+        await gesture(page);
+        const from = await page.locator('dialog').evaluate(node => node.scrollTop);
+        await label(`${display} stops following after ${name}`,
+          page.waitForFunction(top => Math.abs(document.querySelector('dialog').scrollTop - top) > 50, from));
+      }, { viewport: [375, display === 'grid' ? 812 : 420] })));
+  }
+}
+
+/** The pads at the playhead show from the first frame after the view closes. */
+async function checkFullViewReturn(browser, origin, dir) {
+  for (const [display, how] of [['grid', 'Close'], ['grid', 'Escape'], ['notation', 'Close']]) {
+    await withMessage(browser, origin, dir, { groove: 'made-8x8', bpm: 200, display }, async (page, root) => {
+      await playMessage(page, root);
+      await expand(root).click();
+      await page.locator('dialog').getByRole('button', { name: 'Grid', exact: true }).click();
+      await rowsDrawn(page);
+      const result = page.evaluate(() => new Promise(resolve => {
+        const dialog = document.querySelector('dialog');
+        let frames = 0;
+        let hidden = 0;
+        let end;
+        const look = () => {
+          if (!dialog.open) {
+            end ??= performance.now() + 3000;
+            const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell.playhead-active')];
+            frames++;
+            if (!pads.length || pads.some(pad => {
+              for (let node = pad; node; node = node.parentElement) {
+                const { contentVisibility, visibility } = getComputedStyle(node);
+                if (contentVisibility === 'hidden' || visibility === 'hidden') return true;
+              }
+            })) hidden++;
+          }
+          if (end && performance.now() > end) resolve({ frames, hidden });
+          else requestAnimationFrame(look);
+        };
+        look();
+      }));
+      if (how === 'Escape') await page.keyboard.press('Escape');
+      else await page.locator('.full-view-close-btn').click();
+      const { frames, hidden } = await result;
+      assert.ok(frames > 0 && hidden === 0, `${how} from ${display}: the playing pads are hidden in ${hidden} of ${frames} frames`);
+    });
+  }
+}
+
+/** A slow, stale or failed download shows on the button, opens at most one view, and can be tried again. */
+async function checkFullViewLoading(browser, origin, dir) {
+  const slow = () => {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    return { release, route: async route => { await released; await route.continue(); } };
+  };
+  const look = page => page.evaluate(() => ({
+    height: document.querySelector('.drumlet-player').getBoundingClientRect().height,
+    busy: [...document.querySelectorAll('.drumlet-player-full-view-btn')].map(node => node.getAttribute('aria-busy')).join(),
+    status: document.querySelector('.drumlet-player-full-view-status')?.textContent ?? '',
+    modals: document.querySelectorAll('dialog[open]').length,
+  }));
+
+  const waiting = slow();
+  await withMessage(browser, origin, dir, { groove: 'made-8x8' }, async (page, root) => {
+    const { height } = await look(page);
+    await expand(root).click();
+    await root.locator('[aria-busy=true]').waitFor();
+    assert.deepEqual(await look(page), { height, busy: 'true', status: 'Loading full view', modals: 0 });
+    waiting.release();
+    await rowsDrawn(page);
+    assert.deepEqual(await look(page), { height, busy: 'false', status: '', modals: 1 });
+
+    // Turning the prop off closes the view and brings the message back.
+    await page.evaluate(() => window.setFullView(false));
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    assert.equal(await expand(root).count(), 0);
+    await page.waitForFunction(() => [...document.querySelectorAll('.endless-track-page')].every(node => !node.style.contentVisibility));
+    await playMessage(page, root);
+  }, { route: waiting.route });
+
+  const stale = slow();
+  await withMessage(browser, origin, dir, { groove: 'made-4x2' }, async (page, root) => {
+    await expand(root).click();
+    await root.locator('[aria-busy=true]').waitFor();
+    await page.evaluate(() => window.setFullView(false));
+    stale.release();
+    await page.waitForTimeout(1000);
+    assert.equal((await look(page)).modals, 0, 'a view that was turned off stays closed');
+  }, { route: stale.route });
+
+  const both = slow();
+  await withMessage(browser, origin, dir, { groove: 'made-4x2', n: 2, tail: 20 }, async (page, root) => {
+    await expand(root.nth(0)).click();
+    await expand(root.nth(1)).click();
+    assert.equal((await look(page)).busy, 'false,true', 'only the latest request waits');
+    both.release();
+    await rowsDrawn(page);
+    await page.waitForTimeout(500);
+    assert.equal((await look(page)).modals, 1, 'only the latest request opens');
+    assert.equal(await root.nth(1).locator('dialog').count(), 1);
+    await closeView(page);
+  }, { route: both.route });
+
+  let failures = Infinity;
+  const broken = route => (failures-- > 0 ? route.abort() : route.continue());
+  await withMessage(browser, origin, dir, { groove: 'made-4x2' }, async (page, root) => {
+    const { height } = await look(page);
+    await expand(root).click();
+    await page.waitForFunction(() => document.querySelector('.drumlet-player-full-view-status').textContent);
+    assert.deepEqual(await look(page), {
+      height, busy: 'false', status: "Full view didn't load. Tap again, or reload the page.", modals: 0,
+    });
+    await playMessage(page, root);
+    // WebKit never asks again for a file that failed, and by now both addresses have.
+    if (browser.browserType().name() === 'webkit') return;
+    failures = 0;
+    await expand(root).click();
+    await rowsDrawn(page);
+  }, { route: broken });
+
+  // The first failure, while the page loads, goes unnoticed: a tap fetches the file again.
+  failures = 1;
+  await withMessage(browser, origin, dir, { groove: 'made-4x2' }, async (page, root) => {
+    while (failures > 0) await page.waitForTimeout(50);
+    await page.waitForTimeout(300);
+    await expand(root).click();
+    await rowsDrawn(page);
+  }, { route: broken });
+}
+
+/** Notation carries the groove's name or no heading at all, and makes way for the grid. */
+async function checkFullViewHeading(browser, origin, dir) {
+  for (const [groove, name] of [['rock-basic-8ths', 'Basic 8th-Note Rock'], ['made-4x2', null]]) {
+    await withMessage(browser, origin, dir, { groove, display: 'notation', view: 'paged' }, async (page, root) => {
+      await expand(root).click();
+      const score = page.locator('dialog .verovio-container > svg');
+      await score.waitFor();
+      assert.deepEqual(await page.locator('dialog h2').allTextContents(), name ? [name] : []);
+      assert.doesNotMatch(await score.textContent(), /Drumlet/);
+      assert.match(await root.locator('.drumlet-player-surface .verovio-container > svg').textContent(), /Drumlet notation/, 'the message is unchanged');
+      const gap = await page.evaluate(() => document.querySelector('dialog .system').getBoundingClientRect().top
+        - (document.querySelector('dialog h2') ?? document.querySelector('.full-view-bar')).getBoundingClientRect().bottom);
+      assert.ok(gap >= 0 && gap < 60, `the score starts ${gap}px below`);
+      await page.locator('dialog').getByRole('button', { name: 'Grid', exact: true }).click();
+      await rowsDrawn(page);
+      assert.equal(await score.isVisible(), false, 'the score leaves when the grid shows');
+    });
+  }
+}
+
 async function checkFullViewAccess(browser, origin, dir) {
   const axe = await readFile(join(dir, 'node_modules/axe-core/axe.min.js'), 'utf8');
   for (const theme of ['light', 'dark']) {
@@ -721,9 +895,11 @@ async function checkFullView(browser, origin, dir, report) {
   if (browser.browserType().name() === 'chromium') {
     report.push({ check: 'Full view: note timing', result: await checkFullViewTiming(browser, origin, dir) });
   }
-  await Promise.all([checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess]
-    .map(check => check(browser, origin, dir)));
-  report.push({ check: `Full view in ${browser.browserType().name()}`, result: 'page unchanged, rows, seeking, playback, focus and axe' });
+  await Promise.all([
+    checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess,
+    checkFullViewFollow, checkFullViewReturn, checkFullViewLoading, checkFullViewHeading,
+  ].map(check => check(browser, origin, dir)));
+  report.push({ check: `Full view in ${browser.browserType().name()}`, result: 'page unchanged, rows, seeking, following, playback, closing, loading, heading, focus and axe' });
 }
 
 await withPackedHost(async (dir, report) => {

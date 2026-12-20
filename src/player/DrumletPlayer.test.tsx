@@ -446,4 +446,29 @@ describe('full view', () => {
     unmount();
     expect(dialog()).toBeNull();
   });
+
+  it('closes when the host turns it off, and gives the message its pads back', async () => {
+    const { container, rerender } = render(<DrumletPlayer groove={groove} />);
+    await readyKey(container);
+    fireEvent.click(openButton()!);
+    await closeButton();
+    rerender(<DrumletPlayer groove={groove} fullView={false} />);
+    expect(dialog()).toBeNull();
+    expect(openButton()).toBeNull();
+    const parked = () => [...container.querySelectorAll<HTMLElement>('.endless-track-page')].filter(({ style }) => style.contentVisibility);
+    expect(parked().filter(({ style }) => style.contentVisibility === 'hidden')).toEqual([]);
+    await waitFor(() => expect(parked()).toEqual([]));
+  });
+
+  it('opens the latest of two requests', async () => {
+    render(<><DrumletPlayer groove={groove} /><DrumletPlayer groove={groove} /></>);
+    await waitFor(() => expect(document.querySelectorAll('.drumlet-player-play-btn')).toHaveLength(2), { timeout: 5000 });
+    const [first, second] = document.querySelectorAll<HTMLElement>('.drumlet-player-full-view-btn');
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    await closeButton();
+    await act(() => new Promise(resolve => setTimeout(resolve, 60)));
+    expect(document.querySelectorAll('dialog')).toHaveLength(1);
+    expect(second!.closest('.drumlet-player')!.contains(dialog())).toBe(true);
+  });
 });
