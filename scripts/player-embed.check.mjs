@@ -586,6 +586,43 @@ async function checkFullViewFollow(browser, origin, dir) {
   }
 }
 
+/** Grid scrolls the view as well, and coming back to Notation still follows the playing line. */
+async function checkFullViewReturnToNotation(browser, origin, dir) {
+  const atStep = (page, step) => page.waitForFunction(at => window.playbackEvents.at(-1)[2] >= at, step);
+  for (const viewport of [[375, 812], [812, 375]]) {
+    await withMessage(browser, origin, dir, { groove: 'made-8x16', display: 'notation', bpm: 200, reduced: 1 }, async (page, root) => {
+      await playMessage(page, root);
+      await expand(root).click();
+      const view = page.locator('dialog');
+      await view.locator('.verovio-container > svg').waitFor();
+      await atStep(page, 8);
+      await view.getByRole('button', { name: 'Grid', exact: true }).click();
+      await rowsDrawn(page);
+      await atStep(page, 40);
+      await view.getByRole('button', { name: 'Notation', exact: true }).click();
+      const { frames, lost, lines } = await page.evaluate(() => new Promise(resolve => {
+        const bar = document.querySelector('.full-view-bar');
+        const result = { frames: 0, lost: 0, lines: new Set() };
+        const end = performance.now() + 5000;
+        const look = () => {
+          const playhead = document.querySelector('dialog .notation-playhead');
+          if (playhead) {
+            const { top, bottom } = playhead.getBoundingClientRect();
+            result.frames++;
+            result.lines.add(Math.round(top + document.querySelector('dialog').scrollTop));
+            if (top < bar.getBoundingClientRect().bottom - 1 || bottom > innerHeight + 1) result.lost++;
+          }
+          if (performance.now() < end) requestAnimationFrame(look);
+          else resolve({ ...result, lines: result.lines.size });
+        };
+        requestAnimationFrame(look);
+      }));
+      assert.ok(lines >= 3, `only ${lines} lines played`);
+      assert.ok(lost <= 3, `${viewport.join('x')}: the playing line was out of sight in ${lost} of ${frames} frames`);
+    }, { viewport });
+  }
+}
+
 /** The pads at the playhead show from the first frame after the view closes. */
 async function checkFullViewReturn(browser, origin, dir) {
   for (const [display, how] of [['grid', 'Close'], ['grid', 'Escape'], ['notation', 'Close']]) {
@@ -899,7 +936,7 @@ async function checkFullView(browser, origin, dir, report) {
   }
   await Promise.all([
     checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess,
-    checkFullViewFollow, checkFullViewReturn, checkFullViewLoading, checkFullViewHeading,
+    checkFullViewFollow, checkFullViewReturnToNotation, checkFullViewReturn, checkFullViewLoading, checkFullViewHeading,
   ].map(check => check(browser, origin, dir)));
   report.push({ check: `Full view in ${browser.browserType().name()}`, result: 'page unchanged, rows, seeking, following, playback, closing, loading, heading, focus and axe' });
 }
