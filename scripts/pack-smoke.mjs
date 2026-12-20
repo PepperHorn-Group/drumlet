@@ -206,7 +206,8 @@ window.players = Array.from({ length: number('n', 1) }, () => createRef());
 
 function Message() {
   const [groove, setGroove] = useState(first);
-  Object.assign(window, { setGroove });
+  const [fullView, setFullView] = useState(params.has('no-full-view') ? false : undefined);
+  Object.assign(window, { setGroove, setFullView });
   return (
     <>
       <div className="message-banner">Sticky banner</div>
@@ -216,7 +217,7 @@ function Message() {
         {groove && window.players.map((ref, index) => (
           <div className="message-player" key={index}>
             <DrumletPlayer ref={ref} groove={groove} assetBaseUrl="${assetBase}"
-              fullView={params.has('no-full-view') ? false : undefined}
+              fullView={fullView}
               audioHost={params.has('hosted') ? audioHost : undefined}
               bpm={number('bpm')}
               {...Object.fromEntries(['chrome', 'view', 'display', 'theme'].filter(name => params.has(name)).map(name => [name, params.get(name)]))}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useEffect, useState, useCallback, useMemo, memo } from 'react';
+import { useRef, useEffect, useEffectEvent, useState, useCallback, useMemo, memo } from 'react';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
 import type { Page, NoteValueKey, SectionHeading } from '../state/sequencerReducer.js';
 import { fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
@@ -57,6 +57,15 @@ function fitStacked(width: number, stepsPerBar: number) {
     scale--;
   }
   return { bars, scale };
+}
+
+/** Takes out the engraver's own title. Returns the height that it leaves empty above the score. */
+function removeTitle(score: HTMLElement) {
+  const title = score.querySelector('.pgHead');
+  if (!title) return 0;
+  const { bottom } = title.getBoundingClientRect();
+  title.remove();
+  return Math.max(0, bottom - score.getBoundingClientRect().top);
 }
 
 interface MergedResult {
@@ -119,6 +128,7 @@ interface NotationViewProps {
   onClose?: () => void;
   /** Full view: at most two bars per line, no toolbar, and `scroller` follows the lines. Keep it stable. */
   stacked?: { scroller: HTMLElement; top: number; isPlaying: boolean };
+  onDrawn?(): void;
 }
 
 interface CountLabel {
@@ -211,7 +221,7 @@ const NotationCounts = memo(function NotationCounts({
 
 function NotationView({
   pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
-  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked,
+  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn,
 }: NotationViewProps) {
   const endless = viewLayout === 'endless';
   const [endlessScroll, setEndlessScroll] = useState<HTMLDivElement | null>(null);
@@ -220,6 +230,7 @@ function NotationView({
     options: RenderDrumStaffOptions;
     attempt: number;
     result?: RenderDrumStaffResult;
+    titleHeight?: number;
     error?: string;
   }>();
   const [attempt, setAttempt] = useState(0);
@@ -345,7 +356,7 @@ function NotationView({
       : Promise.resolve();
     started.then(() => renderDrumStaff(el, options, controller.signal))
       .then((result) => {
-        if (!controller.signal.aborted) setRendered({ options, attempt, result });
+        if (!controller.signal.aborted) setRendered({ options, attempt, result, titleHeight: splitStart ? removeTitle(el) : 0 });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -361,6 +372,8 @@ function NotationView({
 
   const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
   const layout = hasScore ? current?.result : undefined;
+  const reportDrawn = useEffectEvent(() => onDrawn?.());
+  useEffect(() => { if (layout) reportDrawn(); }, [layout]);
 
   const pageStep = currentStep < 0 ? -1 : currentPageIndex * stepsPerPage + currentStep;
   const globalStep = endless ? currentGlobalStep ?? pageStep : pageStep;
@@ -423,7 +436,7 @@ function NotationView({
   } : undefined;
 
   const score = (
-    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12 }}>
+    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12, marginTop: -(current?.titleHeight ?? 0) }}>
       <div ref={containerRef} className="verovio-container text-text" />
       {hasScore && !layout && (current?.error
         ? <NotationLoading phase="error" message={current.error} onRetry={retry} />

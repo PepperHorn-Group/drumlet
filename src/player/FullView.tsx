@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
+import { afterFrame } from './afterFrame.js';
 import Freeze from './Freeze.js';
 import StackedGrid from './StackedGrid.js';
 
@@ -22,15 +23,21 @@ function keepScrollInside(dialog: HTMLElement, event: KeyboardEvent) {
 }
 
 interface FullViewProps {
+  name?: string;
   state: SequencerState;
   step: number;
   isPlaying: boolean;
   display: 'grid' | 'notation';
   playButton: ReactNode;
+  leaving: boolean;
   setDisplay(display: 'grid' | 'notation'): void;
   setBpm(bpm: number): void;
   setLoop(loop: boolean): void;
   onSeek(globalStep: number): void;
+  /** The groove is on screen in the current display. */
+  onDrawn(): void;
+  /** Someone wants to close the view. It closes once `leaving` is set. */
+  onClose(): void;
   onClosed(): void;
 }
 
@@ -73,7 +80,8 @@ function Toggle({ name, pressed, showName, onClick }: {
 }
 
 export default function FullView({
-  state, step, isPlaying, display, playButton, setDisplay, setBpm, setLoop, onSeek, onClosed,
+  name, state, step, isPlaying, display, playButton, leaving,
+  setDisplay, setBpm, setLoop, onSeek, onDrawn, onClose, onClosed,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -92,6 +100,10 @@ export default function FullView({
     () => size && { scroller: size.dialog, top: size.top, isPlaying },
     [size, isPlaying],
   );
+
+  useEffect(() => {
+    if (leaving) return afterFrame(() => dialogRef.current?.close());
+  }, [leaving]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current!;
@@ -137,6 +149,10 @@ export default function FullView({
       ref={dialogRef}
       className="full-view [position:revert]! inset-0! m-0! h-full! max-h-none! w-full! max-w-none! overflow-x-hidden! overflow-y-auto! overscroll-contain! rounded-none! border-0! bg-card! p-0! text-text! opacity-100! [animation:none]! [filter:none]! [transform:none]! [transition:none]! backdrop:hidden! open:block! [container:dp-player/inline-size]!"
       aria-label="Full view"
+      onCancel={event => {
+        event.preventDefault();
+        onClose();
+      }}
       onClose={event => { if (!event.currentTarget.open) onClosed(); }}
     >
       <div className="full-view-page min-h-[calc(100%+1px)] pb-[env(safe-area-inset-bottom)]">
@@ -167,7 +183,7 @@ export default function FullView({
             className="full-view-close-btn hw-btn ml-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-text"
             aria-label="Close full view"
             title="Close"
-            onClick={() => dialogRef.current?.close()}
+            onClick={onClose}
           >
             <svg className="full-view-close-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path className="full-view-close-glyph" d="M3 3l10 10M13 3 3 13" />
@@ -186,11 +202,15 @@ export default function FullView({
                 height={size.height}
                 top={size.top}
                 onSeek={onSeek}
+                onDrawn={onDrawn}
               />
             )}
             {engraved && stacked && (
               <div className="full-view-notation" hidden={!notation}>
                 <Freeze when={!notation}>
+                  {name && (
+                    <h2 className="full-view-title m-0 truncate px-3 pt-3 text-center font-display text-lg font-bold text-text">{name}</h2>
+                  )}
                   <NotationBoundary
                     pages={state.pages}
                     stepsPerPage={state.stepsPerPage}
@@ -200,6 +220,7 @@ export default function FullView({
                     currentStep={step < 0 ? -1 : step % state.stepsPerPage}
                     currentPageIndex={step < 0 ? state.currentPageIndex : Math.floor(step / state.stepsPerPage)}
                     stacked={stacked}
+                    onDrawn={onDrawn}
                   />
                 </Freeze>
               </div>

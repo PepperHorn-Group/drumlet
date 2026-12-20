@@ -69,7 +69,11 @@ export function useMeasuredAutoFollow(
       followingRef.current = false;
       setFollowing(false);
     };
-    const onWheel = ({ deltaX, deltaY, shiftKey }: WheelEvent) => {
+    // Turning the tempo knob or pressing a button isn't scrolling.
+    const onTransport = ({ target }: Event) => target instanceof Element && !!target.closest('.transport-bar');
+    const onWheel = (event: WheelEvent) => {
+      if (onTransport(event)) return;
+      const { deltaX, deltaY, shiftKey } = event;
       if (axis === 'y') {
         if (Math.abs(deltaY) > Math.abs(deltaX) && !shiftKey) pause();
         return;
@@ -77,6 +81,7 @@ export function useMeasuredAutoFollow(
       if (Math.abs(deltaX) > Math.abs(deltaY) || (shiftKey && deltaY !== 0)) pause();
     };
     const pointerDown = (event: PointerEvent) => {
+      if (onTransport(event)) return;
       dragged.current = false;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, wasFollowing: followingRef.current };
     };

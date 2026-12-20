@@ -102,6 +102,13 @@ export function resolveGroove(input: GrooveInput): SequencerState {
   return { ...createInitialState(), ...state };
 }
 
+/** The name that a stock rhythm or a project carries. Share codes have none. */
+export function grooveName(input: GrooveInput): string | undefined {
+  const id = isStockInput(input) ? input.stock : input;
+  if (typeof id === 'string') return stockRhythms?.findStockRhythm(id)?.name;
+  return 'projectName' in id ? id.projectName : undefined;
+}
+
 export async function resolveGrooveAsync(input: GrooveInput): Promise<SequencerState> {
   // The stock catalog generator restricts IDs to this grammar.
   const bareStockId = typeof input === 'string' && /^[a-z0-9-]+$/.test(input);

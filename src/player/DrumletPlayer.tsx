@@ -9,9 +9,9 @@ import NotationBoundary from '../components/NotationBoundary.js';
 import { sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
 import type { AudioHost } from '../audio/sharedAudioContext.js';
 import Freeze from './Freeze.js';
-import { afterFrame } from './afterFrame.js';
 import { resolveChrome, type PlayerChrome } from './chrome.js';
-import { resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
+import { grooveName, resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
+import { useFullView } from './useFullView.js';
 import { usePlayerPlayback } from './usePlayerPlayback.js';
 
 type PlayerView = 'endless' | 'paged';
@@ -42,7 +42,7 @@ export interface DrumletPlayerHandle {
 }
 
 type Playback = ReturnType<typeof usePlayerPlayback>;
-type ResolvedGroove = { state: SequencerState } | { error: Error };
+type ResolvedGroove = { state: SequencerState; name?: string } | { error: Error };
 type GrooveKey = string | object;
 
 function grooveKey(input: GrooveInput): GrooveKey {
@@ -70,6 +70,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   const reportError = useEffectEvent((error: Error) => onError?.(error));
   const reportReady = useEffectEvent(() => onReady?.());
   const resolveCurrentGroove = useEffectEvent(() => resolveGrooveAsync(groove));
+  const nameCurrentGroove = useEffectEvent(() => grooveName(groove));
   const grooveChanged = !Object.is(resolution.key, key);
   if (grooveChanged) setResolution({ key });
 
@@ -82,7 +83,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   useEffect(() => {
     let active = true;
     void resolveCurrentGroove().then(
-      state => { if (active) setResolution({ key, result: { state } }); },
+      state => { if (active) setResolution({ key, result: { state, name: nameCurrentGroove() } }); },
       cause => {
         if (!active) return;
         const error = cause instanceof Error ? cause : new Error(String(cause));
@@ -101,7 +102,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   return (
     <div className={`drumlet-player grid min-w-0 gap-2 text-text${className ? ` ${className}` : ''}`} data-theme={theme}>
       {current && 'state' in current ? (
-        <ResolvedPlayer {...options} chrome={chrome} initialState={current.state} playbackRef={playbackRef} onError={onError} />
+        <ResolvedPlayer {...options} chrome={chrome} name={current.name} initialState={current.state} playbackRef={playbackRef} onError={onError} />
       ) : current ? (
         <p className="drumlet-player-empty rounded-2xl border border-border bg-card p-4 text-sm" role="alert">
           {current.error.message}
@@ -116,12 +117,13 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
 });
 
 type ResolvedPlayerProps = Omit<DrumletPlayerProps, 'groove' | 'theme' | 'className' | 'onReady'> & {
+  name?: string;
   initialState: SequencerState;
   playbackRef: Ref<DrumletPlayerHandle>;
 };
 
 function ResolvedPlayer({
-  initialState, view: initialView = 'endless', display: initialDisplay = 'grid', chrome = 'full',
+  name, initialState, view: initialView = 'endless', display: initialDisplay = 'grid', chrome = 'full',
   fullView = true, bpm, playbackRef, ...playbackOptions
 }: ResolvedPlayerProps) {
   const [state, dispatch] = useReducer(sequencerReducer, initialState);
@@ -142,6 +144,7 @@ function ResolvedPlayer({
   };
   const controls = resolveChrome(chrome);
   const surface: PlayerSurfaceProps = {
+    name,
     state: playerState,
     controls,
     fullView: fullView && controls.audio,
@@ -179,48 +182,6 @@ function AudiblePlayer({ options, playbackRef, ...surface }: PlayerSurfaceProps 
   return <PlayerSurface {...surface} playback={{ ...playback, seek }} />;
 }
 
-const loadFullView = () => import('./FullView.js');
-
-const PADS_PER_FRAME = 32;
-
-/**
- * Opening or closing a modal restyles every element behind it, and drawing many pads at once takes
- * as long. Skip the message's pads while the modal is open, so a long groove doesn't hold up the
- * notes. The returned function hands them back over a few frames, the ones on screen first, and stops
- * if the view opens again.
- */
-function parkPads(surface: HTMLElement, stepsPerPage: number, reopened: () => boolean) {
-  const parked: { element: HTMLElement; page: number }[] = [];
-  for (const row of surface.querySelectorAll('.endless-track-row')) {
-    row.querySelectorAll<HTMLElement>('.endless-track-page').forEach((element, page) => parked.push({ element, page }));
-  }
-  const sizes = parked.map(({ element }) => element.getBoundingClientRect());
-  parked.forEach(({ element }, index) => {
-    const { width, height } = sizes[index]!;
-    Object.assign(element.style, { width: `${width}px`, height: `${height}px`, contentVisibility: 'hidden' });
-  });
-
-  return () => {
-    const onScreen: HTMLElement[] = [];
-    const pages: HTMLElement[][] = [];
-    for (const { element, page } of parked) {
-      const { left, right, top, bottom } = element.getBoundingClientRect();
-      if (right > 0 && left < innerWidth && bottom > 0 && top < innerHeight) onScreen.push(element);
-      else (pages[page] ??= []).push(element);
-    }
-    const perFrame = Math.ceil(Math.max(PADS_PER_FRAME / stepsPerPage, onScreen.length / 8));
-    const batches: HTMLElement[][] = [];
-    while (onScreen.length) batches.push(onScreen.splice(0, perFrame));
-    batches.push(...pages.filter(Boolean));
-    const next = () => {
-      if (reopened()) return;
-      for (const { style } of batches.shift() ?? []) Object.assign(style, { width: '', height: '', contentVisibility: '' });
-      if (batches.length) afterFrame(next);
-    };
-    next();
-  };
-}
-
 interface PlayerSurfaceProps {
   state: SequencerState;
   controls: ReturnType<typeof resolveChrome>;
@@ -233,10 +194,12 @@ interface PlayerSurfaceProps {
   setLoop(loop: boolean): void;
   setPage(pageIndex: number): void;
   playback?: Playback;
+  /** The groove's name, when its source has one. */
+  name?: string;
 }
 
 function PlayerSurface({
-  state, controls, fullView, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
+  name, state, controls, fullView, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
 }: PlayerSurfaceProps) {
   const { pages, stepsPerPage, beatsPerBar, noteValue, stepValue } = state;
   const endless = view === 'endless';
@@ -248,36 +211,15 @@ function PlayerSurface({
   const gridStep = endless ? step : pageStep;
   const loop = state.loopGroove ?? true;
   const active = !!(playback?.isPlaying || playback?.isStarting);
-  const [FullView, setFullView] = useState<Awaited<ReturnType<typeof loadFullView>>['default']>();
-  const expanded = FullView !== undefined;
-  const expandRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const openedWith = useRef(display);
-  const unpark = useRef<ReturnType<typeof parkPads>>(undefined);
-
-  // Load before the first tap, outside the size that every host pays for up front.
-  useEffect(() => { if (fullView) loadFullView().catch(() => {}); }, [fullView]);
-
-  function openFullView() {
-    loadFullView().then(module => {
-      if (!surfaceRef.current || unpark.current) return;
-      openedWith.current = display;
-      unpark.current = parkPads(surfaceRef.current, stepsPerPage, () => unpark.current !== undefined);
-      afterFrame(() => setFullView(() => module.default));
-    }, () => {});
-  }
-
-  function closeFullView() {
-    if (!unpark.current) return;
-    // A shorter drawing would move the page, so hold the old height until the next change in the message.
-    // React would set it after removing the old drawing, when WebKit has already moved the page.
-    const surface = surfaceRef.current;
-    if (surface && display !== openedWith.current) surface.style.minHeight = `${surface.offsetHeight}px`;
-    afterFrame(unpark.current);
-    unpark.current = undefined;
-    setFullView(undefined);
-    expandRef.current?.focus({ preventScroll: true });
-  }
+  const expandRef = useRef<HTMLButtonElement>(null);
+  const full = useFullView({
+    surface: surfaceRef, button: expandRef, enabled: fullView, display, trackCount: page.tracks.length,
+  });
+  const { gridTracks } = full;
+  const gridPages = useMemo(() => gridTracks === Infinity
+    ? visiblePages
+    : visiblePages.map(entry => ({ ...entry, tracks: entry.tracks.slice(0, gridTracks) })), [visiblePages, gridTracks]);
 
   function releaseHeight() {
     if (surfaceRef.current) surfaceRef.current.style.minHeight = '';
@@ -318,8 +260,8 @@ function PlayerSurface({
 
   return (
     <>
-      <Freeze when={expanded}>
-        <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2">
+      <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2">
+        <Freeze when={full.covered}>
           {controls.transport ? (
             <div className={`drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3 ${fullView ? 'min-[440px]:pr-[58px] min-[440px]:gap-x-2 min-[600px]:gap-x-3 min-[440px]:[&_button:not(.drumlet-player-play-btn)]:px-[7px] min-[600px]:[&_button:not(.drumlet-player-play-btn)]:px-2.5' : ''}`} role="group" aria-label="Playback controls">
               <div className="drumlet-player-main-controls flex items-center gap-[inherit]">
@@ -364,59 +306,91 @@ function PlayerSurface({
               ))}
             </div>
           )}
-          {display === 'notation' ? (
-            <NotationBoundary
-              pages={visiblePages}
-              stepsPerPage={stepsPerPage}
-              beatsPerBar={beatsPerBar}
-              noteValue={noteValue}
-              stepValue={stepValue}
-              currentStep={pageStep}
-              currentPageIndex={0}
-              currentGlobalStep={gridStep}
-              layout={endless ? 'endless' : 'wrapped'}
-            />
-          ) : (
-            <EndlessGrid
-              pages={visiblePages}
-              stepsPerPage={stepsPerPage}
-              beatsPerBar={beatsPerBar}
-              noteValue={noteValue}
-              stepValue={stepValue}
-              currentGlobalStep={gridStep}
-              isPlaying={playback?.isPlaying ?? false}
-              editable={false}
-              onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
-            />
-          )}
-          {fullView && (
+        </Freeze>
+        {(['grid', 'notation'] as const).map(kind => {
+          const shown = kind === full.shown;
+          if (!shown && !full.both) return;
+          const drawn = kind === 'notation' || gridTracks > page.tracks.length;
+          return (
+            <div
+              key={kind}
+              className={`drumlet-player-drawing min-w-0 ${shown ? '' : `invisible absolute inset-x-0 top-0 h-0 overflow-hidden ${full.covered ? '' : '[content-visibility:hidden]'}`}`}
+            >
+              <Freeze when={shown ? full.covered : drawn}>
+                {kind === 'notation' ? (
+                  <NotationBoundary
+                    pages={visiblePages}
+                    stepsPerPage={stepsPerPage}
+                    beatsPerBar={beatsPerBar}
+                    noteValue={noteValue}
+                    stepValue={stepValue}
+                    currentStep={shown ? pageStep : -1}
+                    currentPageIndex={0}
+                    currentGlobalStep={shown ? gridStep : -1}
+                    layout={endless ? 'endless' : 'wrapped'}
+                  />
+                ) : (
+                  <EndlessGrid
+                    pages={gridPages}
+                    stepsPerPage={stepsPerPage}
+                    beatsPerBar={beatsPerBar}
+                    noteValue={noteValue}
+                    stepValue={stepValue}
+                    currentGlobalStep={shown ? gridStep : -1}
+                    isPlaying={shown && (playback?.isPlaying ?? false)}
+                    editable={false}
+                    onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
+                  />
+                )}
+              </Freeze>
+            </div>
+          );
+        })}
+        {fullView && (
+          <>
             <button
               ref={expandRef}
               type="button"
               className={`drumlet-player-full-view-btn hw-btn absolute flex cursor-pointer items-center justify-center rounded-lg text-text ${controls.transport ? 'top-[22px] right-[13px] size-10' : 'top-0 right-0 size-11'}`}
               aria-label="Full view"
+              aria-busy={full.loading}
               title="Full view"
-              onClick={openFullView}
+              onClick={full.open}
             >
-              <svg className="drumlet-player-full-view-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path className="drumlet-player-full-view-glyph" d="M10 2h4v4M14 2 9.5 6.5M6 14H2v-4M2 14l4.5-4.5" />
-              </svg>
+              {full.loading ? (
+                <span className="drumlet-player-full-view-spinner size-4 rounded-full border-2 border-text/30 border-t-text motion-safe:animate-spin" aria-hidden="true" />
+              ) : (
+                <svg className="drumlet-player-full-view-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path className="drumlet-player-full-view-glyph" d="M10 2h4v4M14 2 9.5 6.5M6 14H2v-4M2 14l4.5-4.5" />
+                </svg>
+              )}
             </button>
-          )}
-        </div>
-      </Freeze>
-      {FullView && playback && (
-        <FullView
+            <span
+              className={`drumlet-player-full-view-status ${full.failed ? `pointer-events-none absolute right-2 z-20 rounded-lg border border-border bg-card px-3 py-2 text-sm text-text shadow-sm ${controls.transport ? 'top-[66px]' : 'top-12'}` : 'sr-only'}`}
+              role="status"
+            >
+              {full.loading && 'Loading full view'}
+              {full.failed && "Full view didn't load. Tap again, or reload the page."}
+            </span>
+          </>
+        )}
+      </div>
+      {full.View && playback && (
+        <full.View
+          name={name}
           state={state}
           step={step}
           isPlaying={playback.isPlaying}
           display={display}
           playButton={playButton}
+          leaving={full.leaving}
           setDisplay={setDisplay}
           setBpm={setBpm}
           setLoop={setLoop}
           onSeek={playback.seek}
-          onClosed={() => afterFrame(closeFullView)}
+          onDrawn={full.drawInMessage}
+          onClose={full.close}
+          onClosed={full.closed}
         />
       )}
     </>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
-  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type MouseEvent,
 } from 'react';
 import { useMeasuredAutoFollow } from '../components/useAutoFollow.js';
@@ -281,7 +281,7 @@ function grow([first, last]: Range, wanted: Range): Range {
   return [first, last];
 }
 
-export default function StackedGrid({ state, step, isPlaying, scroller, width, height, top, onSeek }: {
+export default function StackedGrid({ state, step, isPlaying, scroller, width, height, top, onSeek, onDrawn }: {
   state: SequencerState;
   step: number;
   isPlaying: boolean;
@@ -291,6 +291,8 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
   height: number;
   top: number;
   onSeek(globalStep: number): void;
+  /** The rows on screen have their pads. */
+  onDrawn(): void;
 }) {
   const { pages, stepsPerPage, beatsPerBar, noteValue, stepValue } = state;
   const meter = useMemo<Meter>(() => {
@@ -337,6 +339,8 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
     if (complete) return;
     return afterFrame(() => setKept([first, last]));
   }, [first, last, complete]);
+  const reportDrawn = useEffectEvent(onDrawn);
+  useEffect(() => { if (complete) reportDrawn(); }, [complete]);
 
   useEffect(() => {
     const onScroll = () => {
