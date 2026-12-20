@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { afterFrame } from './afterFrame.js';
-import { holdHeight, parkPads, releasePads, showPads } from './parkPads.js';
+import { holdHeight, parkPads, releasePads, showPadsInFrames } from './parkPads.js';
 
 type Display = 'grid' | 'notation';
 type FullView = typeof import('./FullView.js').default;
@@ -74,16 +74,8 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
         setPhase('uncovered');
       });
     }
-    if (phase === 'uncovered') {
-      return afterFrame(() => {
-        showPads(element);
-        setPhase('leaving');
-      });
-    }
-    if (phase === 'closed') {
-      showPads(element);
-      return releasePads(element, () => setBoth(false));
-    }
+    if (phase === 'uncovered') return showPadsInFrames(element, () => setPhase('leaving'));
+    if (phase === 'closed') return releasePads(element, () => setBoth(false));
     if (phase === 'failed') {
       const timer = setTimeout(() => setPhase('closed'), 8000);
       return () => clearTimeout(timer);
@@ -134,7 +126,6 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   }
 
   function closed() {
-    if (surface.current) showPads(surface.current);
     const mine = request.current;
     afterFrame(() => {
       if (!mine || request.current !== mine) return;

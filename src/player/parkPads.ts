@@ -22,29 +22,55 @@ export function parkPads(surface: HTMLElement) {
   for (const { style } of pages) style.contentVisibility = 'hidden';
 }
 
+/** Runs one step per frame, then `done`. Returns a function that stops it. */
+function inFrames(steps: (() => void)[], done: () => void) {
+  let index = 0;
+  let stop = () => {};
+  const next = () => {
+    const step = steps[index++];
+    if (!step) return done();
+    step();
+    stop = afterFrame(next);
+  };
+  stop = afterFrame(next);
+  return () => stop();
+}
+
 /** The browser draws the pads on screen, wherever the playhead takes them, and skips the rest. */
-export function showPads(surface: HTMLElement) {
-  for (const { style } of padPages(surface).flat()) {
-    if (style.contentVisibility) style.contentVisibility = 'auto';
+function showPads(pages: HTMLElement[]) {
+  for (const { style } of pages) if (style.contentVisibility) style.contentVisibility = 'auto';
+}
+
+/** Shows the pads behind the modal, about 32 on screen per frame. Returns a function that stops it. */
+export function showPadsInFrames(surface: HTMLElement, done: () => void) {
+  const pages = padPages(surface).flat();
+  const area = surface.getBoundingClientRect();
+  const seen = pages.filter(page => {
+    const { top, bottom, left, right } = page.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight && right > area.left && left < area.right;
+  });
+  const size = Math.max(1, Math.floor(32 / (pages[0]?.querySelectorAll('.step-cell').length || 32)));
+  const steps = [];
+  for (let from = 0; from < seen.length; from += size) {
+    steps.push(() => showPads(seen.slice(from, from + size)));
   }
+  return inFrames(steps, () => {
+    showPads(pages);
+    done();
+  });
 }
 
 /** Draws the rest of the pads, a page per frame. Returns a function that stops it. */
 export function releasePads(surface: HTMLElement, done: () => void) {
   const rows = padPages(surface).filter(row => row.some(({ style }) => style.contentVisibility));
-  let page = 0;
-  let stop = () => {};
-  const next = () => {
-    if (!rows.some(row => page < row.length)) return done();
+  showPads(rows.flat());
+  const steps = Array.from({ length: Math.max(0, ...rows.map(row => row.length)) }, (_, index) => () => {
     for (const row of rows) {
-      const pads = row[page];
-      if (pads) Object.assign(pads.style, { width: '', height: '', contentVisibility: '' });
+      const page = row[index];
+      if (page) Object.assign(page.style, { width: '', height: '', contentVisibility: '' });
     }
-    page++;
-    stop = afterFrame(next);
-  };
-  stop = afterFrame(next);
-  return () => stop();
+  });
+  return inFrames(steps, done);
 }
 
 /** Keeps the surface at its height, so a shorter drawing doesn't move the page. */
