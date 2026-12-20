@@ -18,7 +18,7 @@ const SIZE_LABELS: Record<SizeKey, string> = { sm: 'S', md: 'M', lg: 'L', xl: 'X
 const SIZE_FONT: Record<SizeKey, number> = { sm: 9, md: 11, lg: 14, xl: 18, '2xl': 24 };
 const SCORE_SCALE: Record<SizeKey, number> = { sm: 36, md: 41, lg: 45, xl: 52, '2xl': 62 };
 
-const LINE_HEADROOM = 0.45; // Space kept above a line when following, as a share of its height.
+const LINE_HEADROOM = 0.55; // Space kept above a line when following, as a share of its height.
 
 const BARS_PER_LINE_OPTIONS = [null, 2, 3, 4, 0]; // null = Auto, 0 = single scrolling line.
 

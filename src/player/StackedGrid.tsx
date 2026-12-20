@@ -7,6 +7,7 @@ import { useMeasuredAutoFollow } from '../components/useAutoFollow.js';
 import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js';
 import { NOTE_VALUES, type SequencerState, type Step, type Track } from '../state/sequencerReducer.js';
 import { effectiveStep, masterVelocity } from '../util/stepHelpers.js';
+import { afterFrame } from './afterFrame.js';
 import { BEAT_GAP, labelWidth, ROW_PADDING, rowLayout, shortLabels, type Row } from './rowLayout.js';
 
 const HEADING_HEIGHT = 14;
@@ -319,8 +320,7 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
   const complete = first === drawn[0] && last === drawn[1];
   useEffect(() => {
     if (complete) return;
-    const frame = requestAnimationFrame(() => setKept([first, last]));
-    return () => cancelAnimationFrame(frame);
+    return afterFrame(() => setKept([first, last]));
   }, [first, last, complete]);
 
   useEffect(() => {

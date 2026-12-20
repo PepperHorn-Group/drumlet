@@ -9,6 +9,7 @@ import NotationBoundary from '../components/NotationBoundary.js';
 import { sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
 import type { AudioHost } from '../audio/sharedAudioContext.js';
 import Freeze from './Freeze.js';
+import { afterFrame } from './afterFrame.js';
 import { resolveChrome, type PlayerChrome } from './chrome.js';
 import { resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
 import { usePlayerPlayback } from './usePlayerPlayback.js';
@@ -180,29 +181,41 @@ function AudiblePlayer({ options, playbackRef, ...surface }: PlayerSurfaceProps 
 
 const loadFullView = () => import('./FullView.js');
 
+const PADS_PER_FRAME = 32;
+
 /**
- * Opening or closing a modal restyles every element behind it. Skip the message's pads while it is
- * open, then hand them back one page at a time, so that a long groove doesn't hold up the notes.
+ * Opening or closing a modal restyles every element behind it, and drawing many pads at once takes
+ * as long. Skip the message's pads while the modal is open, so a long groove doesn't hold up the
+ * notes. The returned function hands them back over a few frames, the ones on screen first.
  */
-function parkPads(surface: HTMLElement) {
-  const columns: { style: CSSStyleDeclaration; width: number; height: number }[][] = [];
+function parkPads(surface: HTMLElement, stepsPerPage: number) {
+  const parked: { element: HTMLElement; page: number }[] = [];
   for (const row of surface.querySelectorAll('.endless-track-row')) {
-    row.querySelectorAll<HTMLElement>('.endless-track-page').forEach((element, page) => {
-      const { width, height } = element.getBoundingClientRect();
-      (columns[page] ??= []).push({ style: element.style, width, height });
-    });
+    row.querySelectorAll<HTMLElement>('.endless-track-page').forEach((element, page) => parked.push({ element, page }));
   }
-  for (const { style, width, height } of columns.flat()) {
-    Object.assign(style, { width: `${width}px`, height: `${height}px`, contentVisibility: 'hidden' });
-  }
+  const sizes = parked.map(({ element }) => element.getBoundingClientRect());
+  parked.forEach(({ element }, index) => {
+    const { width, height } = sizes[index]!;
+    Object.assign(element.style, { width: `${width}px`, height: `${height}px`, contentVisibility: 'hidden' });
+  });
+
   return () => {
-    // The browser draws the pads that are on screen at once.
-    for (const { style } of columns.flat()) style.contentVisibility = 'auto';
-    const release = () => {
-      for (const { style } of columns.shift() ?? []) Object.assign(style, { width: '', height: '', contentVisibility: '' });
-      if (columns.length) requestAnimationFrame(release);
+    const onScreen: HTMLElement[] = [];
+    const pages: HTMLElement[][] = [];
+    for (const { element, page } of parked) {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      if (right > 0 && left < innerWidth && bottom > 0 && top < innerHeight) onScreen.push(element);
+      else (pages[page] ??= []).push(element);
+    }
+    const perFrame = Math.ceil(Math.max(PADS_PER_FRAME / stepsPerPage, onScreen.length / 8));
+    const batches: HTMLElement[][] = [];
+    while (onScreen.length) batches.push(onScreen.splice(0, perFrame));
+    batches.push(...pages.filter(Boolean));
+    const next = () => {
+      for (const { style } of batches.shift() ?? []) Object.assign(style, { width: '', height: '', contentVisibility: '' });
+      if (batches.length) afterFrame(next);
     };
-    requestAnimationFrame(release);
+    next();
   };
 }
 
@@ -239,24 +252,25 @@ function PlayerSurface({
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [minHeight, setMinHeight] = useState<number>();
   const openedWith = useRef(display);
-  const unpark = useRef<(() => void) | undefined>(undefined);
+  const unpark = useRef<ReturnType<typeof parkPads>>(undefined);
 
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (fullView) loadFullView().catch(() => {}); }, [fullView]);
 
   function openFullView() {
     loadFullView().then(module => {
-      if (!surfaceRef.current) return;
+      if (!surfaceRef.current || unpark.current) return;
       openedWith.current = display;
-      unpark.current ??= parkPads(surfaceRef.current);
-      setFullView(() => module.default);
+      unpark.current = parkPads(surfaceRef.current, stepsPerPage);
+      afterFrame(() => setFullView(() => module.default));
     }, () => {});
   }
 
   function closeFullView() {
+    if (!unpark.current) return;
     // A shorter drawing would move the page, so hold the old height until the next change in the message.
     if (display !== openedWith.current) setMinHeight(surfaceRef.current?.offsetHeight);
-    unpark.current?.();
+    afterFrame(unpark.current);
     unpark.current = undefined;
     setFullView(undefined);
     expandRef.current?.focus({ preventScroll: true });
@@ -300,7 +314,7 @@ function PlayerSurface({
       <Freeze when={expanded}>
         <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2" style={{ minHeight }}>
           {controls.transport ? (
-            <div className={`drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3 ${fullView ? 'min-[440px]:pr-[58px] min-[440px]:max-[600px]:gap-x-2 min-[440px]:max-[600px]:[&_button:not(.drumlet-player-play-btn)]:px-[7px]' : ''}`} role="group" aria-label="Playback controls">
+            <div className={`drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3 ${fullView ? 'min-[440px]:pr-[58px] min-[440px]:gap-x-2 min-[600px]:gap-x-3 min-[440px]:[&_button:not(.drumlet-player-play-btn)]:px-[7px] min-[600px]:[&_button:not(.drumlet-player-play-btn)]:px-2.5' : ''}`} role="group" aria-label="Playback controls">
               <div className="drumlet-player-main-controls flex items-center gap-[inherit]">
                 {playButton}
                 {controls.bpm && (
@@ -395,7 +409,7 @@ function PlayerSurface({
           setBpm={setBpm}
           setLoop={setLoop}
           onSeek={playback.seek}
-          onClose={closeFullView}
+          onClosed={() => afterFrame(closeFullView)}
         />
       )}
     </>

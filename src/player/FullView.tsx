@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
@@ -31,7 +31,7 @@ interface FullViewProps {
   setBpm(bpm: number): void;
   setLoop(loop: boolean): void;
   onSeek(globalStep: number): void;
-  onClose(): void;
+  onClosed(): void;
 }
 
 interface Size {
@@ -73,12 +73,14 @@ function Toggle({ name, pressed, showName, onClick }: {
 }
 
 export default function FullView({
-  state, step, isPlaying, display, playButton, setDisplay, setBpm, setLoop, onSeek, onClose,
+  state, step, isPlaying, display, playButton, setDisplay, setBpm, setLoop, onSeek, onClosed,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // Opening, adding the controls and drawing the groove are separate tasks, so notes can be scheduled between them.
+  const [opened, setOpened] = useState(false);
   const [size, setSize] = useState<Size>();
   const loop = state.loopGroove ?? true;
   const notation = display === 'notation';
@@ -97,6 +99,19 @@ export default function FullView({
     dialog.showModal();
     closeRef.current!.focus({ preventScroll: true });
 
+    const timer = setTimeout(() => setOpened(true));
+    const onKeyDown = (event: KeyboardEvent) => keepScrollInside(dialog, event);
+    doc.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(timer);
+      doc.removeEventListener('keydown', onKeyDown);
+      dialog.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!opened) return;
+    const dialog = dialogRef.current!;
     const measure = () => {
       const width = bodyRef.current!.clientWidth;
       const height = dialog.clientHeight;
@@ -105,48 +120,47 @@ export default function FullView({
       setSize(previous => previous?.width === width && previous.height === height && previous.top === top
         ? previous : { dialog, width, height, top });
     };
-    // Opening the dialog and drawing the groove are separate tasks, so notes can be scheduled between them.
     const observer = new ResizeObserver(measure);
     const timer = setTimeout(() => {
       measure();
       observer.observe(dialog);
       observer.observe(bodyRef.current!);
     });
-    const onKeyDown = (event: KeyboardEvent) => keepScrollInside(dialog, event);
-    doc.addEventListener('keydown', onKeyDown);
     return () => {
       clearTimeout(timer);
       observer.disconnect();
-      doc.removeEventListener('keydown', onKeyDown);
-      dialog.close();
     };
-  }, []);
+  }, [opened]);
 
   return (
     <dialog
       ref={dialogRef}
       className="full-view [position:revert]! inset-0! m-0! h-full! max-h-none! w-full! max-w-none! overflow-x-hidden! overflow-y-auto! overscroll-contain! border-0! bg-card! p-0! text-text! open:block! [container:dp-player/inline-size]!"
       aria-label="Full view"
-      onClose={event => { if (!event.currentTarget.open) onClose(); }}
+      onClose={event => { if (!event.currentTarget.open) onClosed(); }}
     >
       <div className="full-view-page min-h-[calc(100%+1px)] pb-[env(safe-area-inset-bottom)]">
-        <div ref={barRef} className="full-view-bar transport-bar sticky top-0 z-20 flex items-center gap-1 border-b border-border pt-[env(safe-area-inset-top)] shadow-sm! pr-[calc(8px+env(safe-area-inset-right))] pl-[calc(8px+env(safe-area-inset-left))]">
+        <div ref={barRef} className="full-view-bar transport-bar sticky top-0 z-20 flex min-h-12 items-center gap-1 border-b border-border pt-[env(safe-area-inset-top)] shadow-sm! pr-[calc(8px+env(safe-area-inset-right))] pl-[calc(8px+env(safe-area-inset-left))]">
           {playButton}
-          <Knob
-            className="full-view-tempo flex-row! [&_.knob-label]:text-text!"
-            label="Tempo (BPM)"
-            value={state.bpm}
-            min={20}
-            max={300}
-            size={36}
-            alwaysShowValue
-            onChange={setBpm}
-          />
-          <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />
-          <div className="full-view-display flex gap-1" role="group" aria-label="Display">
-            <Toggle name="Grid" pressed={!notation} showName={showNames} onClick={() => setDisplay('grid')} />
-            <Toggle name="Notation" pressed={notation} showName={showNames} onClick={() => setDisplay('notation')} />
-          </div>
+          {opened && (
+            <>
+              <Knob
+                className="full-view-tempo flex-row! [&_.knob-label]:text-text!"
+                label="Tempo (BPM)"
+                value={state.bpm}
+                min={20}
+                max={300}
+                size={36}
+                alwaysShowValue
+                onChange={setBpm}
+              />
+              <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />
+              <div className="full-view-display flex gap-1" role="group" aria-label="Display">
+                <Toggle name="Grid" pressed={!notation} showName={showNames} onClick={() => setDisplay('grid')} />
+                <Toggle name="Notation" pressed={notation} showName={showNames} onClick={() => setDisplay('notation')} />
+              </div>
+            </>
+          )}
           <button
             ref={closeRef}
             type="button"
