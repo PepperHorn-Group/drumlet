@@ -5,7 +5,7 @@ import { loadPresetByName, presetToState } from '../state/presets.js';
 import { serializeProject } from '../state/projectSerializer.js';
 import { createInitialState, createNewPatternState } from '../state/sequencerReducer.js';
 import { encodeState } from '../state/shareCodec.js';
-import { GrooveError, grooveName, loadStockRhythms, resolveGroove, resolveGrooveAsync } from './resolveGroove.js';
+import { GrooveError, grooveName, type GrooveInput, loadStockRhythms, resolveGroove, resolveGrooveAsync } from './resolveGroove.js';
 
 function dottlFixture() {
   const preset = loadPresetByName('Funky Drummer')!;
@@ -38,6 +38,20 @@ describe('grooveName', () => {
     expect(grooveName(serializeProject(createNewPatternState()))).toBeUndefined();
     expect(grooveName(shareFixture())).toBeUndefined();
     expect(grooveName(decodeShare(shareFixture())!)).toBeUndefined();
+  });
+
+  it.each([
+    ['an object', { title: 'Beat' }],
+    ['a number', 7],
+    ['null', null],
+    ['whitespace', ' \t\n '],
+    ['the default name with spaces', '  Drumlet Project '],
+  ])('gives a project whose name is %s no name', (_, projectName) => {
+    expect(grooveName({ ...dottlFixture(), projectName } as unknown as GrooveInput)).toBeUndefined();
+  });
+
+  it('trims a project name', () => {
+    expect(grooveName({ ...dottlFixture(), projectName: '  Beat 1 ' })).toBe('Beat 1');
   });
 });
 

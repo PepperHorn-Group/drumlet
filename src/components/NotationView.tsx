@@ -245,6 +245,8 @@ function NotationView({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scoreRef = useRef<HTMLDivElement | null>(null);
   const [scoreWidth, setScoreWidth] = useState(0);
+  // The full view hides the score under Grid. It mustn't take Grid's scrolling for the person's.
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     const score = scoreRef.current;
@@ -253,6 +255,7 @@ function NotationView({
     let first = true;
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.floor(entry!.contentRect.width);
+      setHidden(!width);
       if (!width) return; // Hidden. Keep the score for when it shows again.
       window.clearTimeout(timer);
       if (first) setScoreWidth(width);
@@ -390,11 +393,13 @@ function NotationView({
     return { y: scroller.scrollTop + offset + lineY - layout.lineHeight * LINE_HEADROOM - top };
   }, [layout, stacked, lineY]);
   const { resume, isTap } = useMeasuredAutoFollow(
-    stacked?.scroller ?? endlessScroll,
+    stacked ? (hidden ? null : stacked.scroller) : endlessScroll,
     stacked ? stacked.isPlaying : endless && globalStep >= 0,
     stacked ? getLineTarget : getFollowTarget,
     stacked ? 'y' : 'x',
   );
+
+  useEffect(() => { if (!hidden) resume(); }, [hidden, resume]);
 
   useEffect(() => {
     if (endless || barsPerLine !== 0 || !playhead || !scrollRef.current) return;

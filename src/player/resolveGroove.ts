@@ -106,8 +106,10 @@ export function resolveGroove(input: GrooveInput): SequencerState {
 export function grooveName(input: GrooveInput): string | undefined {
   const id = isStockInput(input) ? input.stock : input;
   if (typeof id === 'string') return stockRhythms?.findStockRhythm(id)?.name;
+  const name: unknown = 'projectName' in id ? id.projectName : undefined;
+  const trimmed = typeof name === 'string' ? name.trim() : '';
   // Drumlet gives this name to a project that has none.
-  return 'projectName' in id && id.projectName !== 'Drumlet Project' ? id.projectName : undefined;
+  return trimmed && trimmed !== 'Drumlet Project' ? trimmed : undefined;
 }
 
 export async function resolveGrooveAsync(input: GrooveInput): Promise<SequencerState> {
