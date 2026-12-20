@@ -1,6 +1,6 @@
 # 0021 — Groove authoring and member copies
 
-- **Status:** draft, for the owner's approval
+- **Status:** approved by the owner, 2026-12-20
 - **Ledger:** 0021 · **Plan:** ../plans/0021-groove-authoring.md (written after approval)
 - **Author:** lead · **Date:** 2026-12-20
 - **Repos:** drumlet (the editor), crf-admin (schema, grants), crf-staff, becreative
@@ -125,7 +125,7 @@ Agreed by the owner on 2026-12-20:
 
 ## Open questions
 
-None, once the owner approves the defaults written into this draft:
+None. The owner approved these defaults with the spec:
 1. Staff edits always make a new pattern.
 2. Members can't type a title or any other text.
 3. There is one copy per member for each groove block.

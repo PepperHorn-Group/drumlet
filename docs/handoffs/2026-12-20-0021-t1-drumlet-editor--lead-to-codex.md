@@ -1,0 +1,91 @@
+# Handoff: 0021-t1 — DrumletEditor, package 0.3.0 (lead → codex)
+
+- **Date:** 2026-12-20
+- **Type:** dispatch
+- **Ledger:** 0021 · **Spec:** docs/specs/0021-groove-authoring.md · **Plan:** docs/plans/0021-groove-authoring.md (task T1, Contract 1)
+- **Branch:** orch/0021-t1-drumlet-editor · **Worktree:** created by T3
+- **PR:** —
+- **Base commit:** main at dispatch (`git log -1 origin/main`)
+- **Port:** 5411
+- **Status:** open
+
+## Goal
+
+Add a `DrumletEditor` React component to `@pepperhorn/drumlet-player`, exported from `@pepperhorn/drumlet-player/editor`. It takes a v4 payload, lets someone edit the groove by touch or keyboard, plays it, and reports a valid v4 payload back. The crf-staff app uses it first, and BeCreative later, so the host app does the saving. Set the package version to 0.3.0. The lead tags and publishes it after the merge.
+
+## Context you need
+
+- **Plan Contract 1 is the specification.** The spec section "The shared editor (drumlet)" gives the behaviour in user terms.
+- Reuse:
+  - `sequencerReducer` (`src/state/sequencerReducer.ts`), which already has every edit action
+  - the undo history inside `src/state/SequencerContext.tsx`. Extract it to `src/state/history.ts` and keep the app on it
+  - `EndlessGrid` with `editable`, `onToggleStep` and `onSetSticking`
+  - `Knob`, `usePlayerPlayback`, and `encodeStatePayload` / `hydratePayload` / `canonicalV4`
+- `src/App.tsx:185` shows how the app routes an endless-view tap to `TOGGLE_CELL`, which acts on the current page.
+- `DrumletPlayer.tsx` shows the root class, theme attribute, host audio and error state to match.
+- `DESIGN.md` for all visual choices. Every element needs a contextual class name first (`drumlet-editor-…`).
+
+## Scope
+
+- **In:** plan task T1.
+- **Out:** crf-staff, becreative, crf-admin, publishing, tags, and any new feature in the Drumlet app.
+- **Files you own:** the **Owns** list of plan task T1, plus your own 0021-t1 handoff files.
+- **Do not touch:** `src/App.tsx`, other `src/components/**`, `src/notation/**`, `src/codec/**`, `.github/**`, the ledger, specs and plans. If you need one of these, stop and say so in the return handoff.
+
+## Order of work
+
+1. Prove edits during playback first (plan, "Verification risks"). If a changed or added sound can't load without stopping playback, stop and report what you found.
+2. Editing state, payload in and out, undo.
+3. Interface, package entry and styles.
+4. Packed-build browser checks.
+
+## Acceptance criteria
+
+- [ ] AC1, AC2 and AC3 from the spec
+- [ ] Contract 1 in full
+- [ ] Every extra bullet under T1 "Acceptance" in the plan
+
+## Verify with
+
+```bash
+npm ci
+npm run typecheck && npm run lint && npm run build && npm test
+npm run build:lib && npm run verify:lib && npm run smoke:pack && npm run check:embed
+```
+
+| Criterion | Check |
+|---|---|
+| AC1 | Vitest over all 98 stock grooves and the every-field fixture. Each kind of edit produces a payload that passes `validateV4`, and `resolveGroove` gives it the same playable state as the editor's |
+| AC2 | `verify-dist` walks the graph from `index.js`. The packed page has an editor, a player and a fake-host score: one AudioContext, and starting any one stops the others |
+| AC3 | Packed build in Chromium at 375px with touch and with keyboard only. Run axe if it can be loaded without adding a dependency to the package. Otherwise say so and list the manual checks |
+| Journey | Serve the demo on `0.0.0.0:5411`. Open a stock groove, change hits, an accent, sticking, a sound, volume, tempo, time signature and swing, add and remove a track and a bar, undo everything, redo, go back to the original. Record what you saw |
+
+**Must not break (both results needed before merge):** a player without the editor loads no editor code. Make a temporary local fixture that imports the editor from the player entry and show that the new `verify-dist` assertion fails on it, then show that it passes on the candidate.
+
+If a check can't run, report it as not run with the reason. Real-device audio isn't expected from you.
+
+## Known gotchas / decisions already made
+
+- Don't call `hydratePayload` again after your own `onChange`. It creates new track ids, which drops loaded instruments and focus.
+- `usePlayerPlayback` caches its prepared instruments for the life of the component.
+- `SET_TIME_SIG` always picks the default step count and keeps hidden steps past the end. Contract 1 wants the step value kept where possible, and one undo step for the change.
+- `SET_CURRENT_PAGE` followed by `TOGGLE_CELL` is one undo step, because page selection isn't recorded.
+- `encodeStatePayload(state)` sets `pm` to null unless you pass the original metadata.
+- Tempo, swing and humanize already merge into one undo step. Volume doesn't yet. Two separate drags of the same control should be two steps.
+- Every bundled source file needs the MIT SPDX header on line 1, and every bundled `.tsx` needs an `@source` line in `src/player/styles/tailwind.css`. The build fails otherwise.
+- The scoped stylesheet only styles elements inside `.drumlet-player`, so the editor's root needs that class too. `rem`, viewport units, `position: fixed` and viewport media queries are refused by `verify-dist`.
+- Kit URLs in a built package point at the published version on jsDelivr. 0.3.0 isn't published yet, so use `assetBaseUrl` in checks.
+- Playwright and its browser aren't in this repo. Use `PLAYWRIGHT_CORE_PATH` and `CHROMIUM_PATH` as `scripts/player-embed.check.mjs` does. A copy is in `~/piano-invaders/node_modules`.
+- `src/notation/renderStaff.test.ts` sometimes fails under load. Report it if you see it.
+- GBrain `projects/drumlet`: one shared AudioContext per page, and importing the package must not touch browser globals.
+
+## Open questions
+
+None. If Contract 1 conflicts with what the code can do, stop and write the question in the return handoff.
+
+---
+## Receiver ack
+
+---
+## Return
+See `docs/handoffs/2026-12-20-0021-t1-drumlet-editor--codex-to-lead.md`, written by the implementer.
