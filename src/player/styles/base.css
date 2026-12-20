@@ -121,7 +121,8 @@
 .drumlet-editor-sounds { flex: 1 0 100%; }
 .drumlet-editor-sounds .drumlet-editor-field { flex: 1 1 96px; }
 .drumlet-editor-message { padding: 8px; border-left: 4px solid var(--color-stop); }
-.drumlet-editor-modes { padding: 4px; }
+.drumlet-editor-modes, .drumlet-editor-message { background: var(--color-card); }
+.drumlet-editor-modes { padding: 4px; border-radius: 16px; }
 .drumlet-editor .step-cell { --cell-w: 44px; }
 @container dp-player (min-width: 640px) {
   .drumlet-editor-history, .drumlet-editor-transport { justify-content: start; gap: 20px; }
@@ -142,9 +143,9 @@
 .drumlet-editor .step-cell-legends { gap: 1px; }
 
 @supports (appearance: base-select) {
-  .drumlet-editor-field select { align-items: center; }
   .drumlet-editor-field select, .drumlet-editor-field select::picker(select) {
     appearance: base-select;
+    align-items: center;
     color: var(--color-text);
     background: var(--color-card);
   }
