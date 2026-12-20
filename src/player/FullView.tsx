@@ -135,7 +135,7 @@ export default function FullView({
   return (
     <dialog
       ref={dialogRef}
-      className="full-view [position:revert]! inset-0! m-0! h-full! max-h-none! w-full! max-w-none! overflow-x-hidden! overflow-y-auto! overscroll-contain! border-0! bg-card! p-0! text-text! open:block! [container:dp-player/inline-size]!"
+      className="full-view [position:revert]! inset-0! m-0! h-full! max-h-none! w-full! max-w-none! overflow-x-hidden! overflow-y-auto! overscroll-contain! rounded-none! border-0! bg-card! p-0! text-text! opacity-100! [animation:none]! [filter:none]! [transform:none]! [transition:none]! backdrop:hidden! open:block! [container:dp-player/inline-size]!"
       aria-label="Full view"
       onClose={event => { if (!event.currentTarget.open) onClosed(); }}
     >
