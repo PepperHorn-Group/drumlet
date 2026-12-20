@@ -25,6 +25,7 @@ interface AudioTrack extends Track {
 }
 
 export interface AudioEngineApi {
+  discardTrack?: (id: string) => void;
   getContext: () => AudioContext;
   ensureRunning: () => Promise<AudioContext>;
   stopAudio?: () => void;
@@ -49,7 +50,7 @@ interface EngineGraph {
   ctx: AudioContext;
   master: GainNode;
   reverb?: { input: AudioNode; connect(output: AudioNode): void; ready(): Promise<unknown> };
-  loading: Set<string>;
+  loading: Map<string, symbol>;
 }
 
 let nextEngineId = 0;
@@ -66,7 +67,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
       const master = ctx.createGain();
       master.connect(hostAudio ? hostAudio.master : ctx.destination);
       graphRef.current = {
-        id: `drumlet-engine-${++nextEngineId}`, host: audioHost, ctx, master, loading: new Set(),
+        id: `drumlet-engine-${++nextEngineId}`, host: audioHost, ctx, master, loading: new Map(),
       };
     }
     return graphRef.current;
@@ -137,14 +138,16 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
     if (!force && existing && existing.key === key) return existing.instrument;
 
     if (loading.has(track.id)) return null;
-    loading.add(track.id);
+    const ticket = Symbol();
+    loading.set(track.id, ticket);
+    const current = () => graphRef.current === graph && loading.get(track.id) === ticket;
 
     console.log('[audio] Loading instrument:', track.sourceType, track.instrument || track.soundfontName || track.kitSample || 'custom', 'for track:', track.name);
 
     let instrument: AudioInstrument;
     try {
       const { DrumMachine, Soundfont, Sampler, Reverb } = await import('smplr');
-      if (graphRef.current !== graph) return null;
+      if (!current()) return null;
       if (existing?.instrument) {
         try { existing.instrument.disconnect(); } catch { /* ok */ }
         instrumentsRef.current.delete(track.id);
@@ -162,7 +165,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
         const manifest = await loadKitManifest(track.kitId);
         const sampleKey = resolveKitSampleKey(manifest, track.kitSample);
         const buffer = await loadKitSample(ctx, track.kitId, sampleKey);
-        if (graphRef.current !== graph) return null;
+        if (!current()) return null;
         instrument = new Sampler(ctx, { buffers: { hit: buffer }, detune: 0, destination: master });
         await instrument.load;
         console.log('[audio] Kit sample loaded:', track.kitId, sampleKey);
@@ -175,7 +178,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
         return null;
       }
 
-      if (graphRef.current !== graph) return null;
+      if (!current()) return null;
       const vol = Math.round((track.volume ?? 80) * 1.27);
       instrument.output.setVolume(isFinite(vol) ? vol : 100);
 
@@ -187,7 +190,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
       }
       const reverb = graph.reverb;
       await reverb.ready();
-      if (graphRef.current !== graph) return null;
+      if (!current()) return null;
       instrument.output.addEffect('reverb', reverb, isFinite(reverbSend) ? reverbSend : 0.2);
 
       instrumentsRef.current.set(track.id, { instrument, type: track.sourceType, key });
@@ -198,9 +201,16 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
       throw err;
     } finally {
       if (instrument && instrumentsRef.current.get(track.id)?.instrument !== instrument) instrument.disconnect();
-      loading.delete(track.id);
+      if (current()) loading.delete(track.id);
     }
   }, [getGraph, trackSoundKey]);
+
+  // Supersede even an in-flight load. Its finally block disposes the stale result.
+  const discardTrack = useCallback((id: string) => {
+    graphRef.current?.loading.delete(id);
+    instrumentsRef.current.get(id)?.instrument.disconnect();
+    instrumentsRef.current.delete(id);
+  }, []);
 
   const triggerNote = useCallback((track: AudioTrack, velocityLevel: number, time: number, velMode: VelMode = 3): void => {
     const entry = instrumentsRef.current.get(track.id);
@@ -342,6 +352,7 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
     getContext,
     ensureRunning,
     stopAudio,
+    discardTrack,
     loadTrackInstrument,
     triggerNote,
     updateTrackVolume,
@@ -350,5 +361,5 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
     loadCustomSample,
     testAudio,
     instrumentsRef,
-  }), [getContext, ensureRunning, stopAudio, loadTrackInstrument, triggerNote, updateTrackVolume, updateTrackReverb, previewSound, loadCustomSample, testAudio]);
+  }), [getContext, ensureRunning, stopAudio, discardTrack, loadTrackInstrument, triggerNote, updateTrackVolume, updateTrackReverb, previewSound, loadCustomSample, testAudio]);
 }

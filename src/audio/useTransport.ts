@@ -113,6 +113,11 @@ export function useTransport(
       state._onPageAdvance?.(pageIndex);
     }
 
+    // A resize can strand the next unscheduled step past the new end.
+    if (cursor.step >= state.stepsPerPage) {
+      nextPositionRef.current = { page: pageIndex, step: 0 };
+    }
+
     const settings = {
       mode,
       pages: state.pages.length,
