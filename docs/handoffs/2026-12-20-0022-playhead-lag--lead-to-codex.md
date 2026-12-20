@@ -41,3 +41,7 @@ Do not touch `src/audio/**`, `src/player/**`, `src/editor/**`, `scripts/editor-e
 npm ci && npm run typecheck && npm run lint && npm run build && npm test
 npm run build:lib && npm run verify:lib
 ```
+
+## Receiver ack
+
+I’ll measure the 140 BPM playhead fade in Chromium on the pinned base, then fix the pad styles so the highlight reaches full strength on its first frame and clears within one step. I’ll check lit, unlit and split pads, compare press and toggle behavior, verify the app and package builds, and record the 6× CPU timing in the return handoff. The change is scoped to pad CSS and any focused check needed to prove it.
