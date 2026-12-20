@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
+import type { PreparedScore } from '../components/NotationView.js';
 import { afterFrame } from './afterFrame.js';
 import Freeze from './Freeze.js';
 import StackedGrid from './StackedGrid.js';
@@ -35,7 +36,7 @@ interface FullViewProps {
   setLoop(loop: boolean): void;
   onSeek(globalStep: number): void;
   /** The groove is on screen in the current display. */
-  onDrawn(): void;
+  onDrawn(score?: PreparedScore): void;
   /** Someone wants to close the view. It closes once `leaving` is set. */
   onClose(): void;
   /** The browser closes the view now, without waiting. */

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import type { PreparedScore } from '../components/NotationView.js';
 import { afterFrame } from './afterFrame.js';
 import { holdHeight, parkPads, releasePads, showAllPads, showPadsInFrames } from './parkPads.js';
 
@@ -34,13 +35,13 @@ function restore(element: HTMLElement | null, { display, openedWith, shown }: { 
 let dropLatest: (() => void) | undefined;
 
 /**
- * Opens and closes the full view, and gets the message ready behind it. The message draws a new display
- * as soon as the view has, so that nothing is left to draw, and no note is late, when the view closes.
+ * Prepare a changed display behind the modal. While playing, reuse its score instead of engraving twice.
  */
-export function useFullView({ surface, button, enabled, display, trackCount }: {
+export function useFullView({ surface, button, enabled, display, active, trackCount }: {
   surface: RefObject<HTMLElement | null>;
   button: RefObject<HTMLElement | null>;
   enabled: boolean;
+  active: boolean;
   display: Display;
   trackCount: number;
 }) {
@@ -52,9 +53,15 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   const [drawnTracks, setDrawnTracks] = useState(0);
   const request = useRef<symbol>(undefined);
 
-  const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
-  const ready = display === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount));
+  // null means the score hasn't arrived. A fast close keeps Grid playing until Stop.
+  const [preview, setPreview] = useState<PreparedScore | null>();
   const covered = phase === 'open' || phase === 'closing';
+  if (preview !== undefined && !covered && (!active || display === 'grid')) setPreview(undefined);
+  if (covered && active && openedWith === 'grid' && display === 'notation' && !both && preview === undefined) setPreview(null);
+  const inline = preview === null && active ? 'grid' : display;
+
+  const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
+  const ready = inline === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount));
 
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
@@ -115,7 +122,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
       request.current = undefined;
       setPhase('closed');
     };
-    setOpenedWith(display);
+    setOpenedWith(inline);
     setBoth(false);
     if (FullViewComponent) {
       setPhase('opening');
@@ -128,8 +135,12 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     );
   }
 
-  function drawInMessage() {
+  function drawInMessage(score?: PreparedScore) {
     if (both || display === openedWith) return;
+    if (display === 'notation' && active) {
+      if (!score) return;
+      setPreview({ ...score, svg: document.importNode(score.svg, true) });
+    }
     setDrawnTracks(1);
     setBoth(true);
   }
@@ -166,7 +177,8 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     leaving: phase === 'leaving',
     /** The message keeps its drawing as it was. */
     covered,
-    shown: covered ? openedWith : display,
+    shown: covered ? openedWith : inline,
+    preview: preview ?? undefined,
     both,
     gridTracks: drawingGrid ? drawnTracks : Infinity,
     open, close, closed, dismiss, drawInMessage,

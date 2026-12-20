@@ -214,7 +214,7 @@ function PlayerSurface({
   const surfaceRef = useRef<HTMLDivElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
   const full = useFullView({
-    surface: surfaceRef, button: expandRef, enabled: fullView, display, trackCount: page.tracks.length,
+    surface: surfaceRef, button: expandRef, enabled: fullView, display, active, trackCount: page.tracks.length,
   });
   const { gridTracks } = full;
   const gridPages = useMemo(() => gridTracks === Infinity
@@ -319,14 +319,15 @@ function PlayerSurface({
               <Freeze when={shown ? full.covered : drawn}>
                 {kind === 'notation' ? (
                   <NotationBoundary
-                    pages={visiblePages}
+                    pages={full.preview ? pages : visiblePages}
                     stepsPerPage={stepsPerPage}
                     beatsPerBar={beatsPerBar}
                     noteValue={noteValue}
                     stepValue={stepValue}
                     currentStep={shown ? pageStep : -1}
                     currentPageIndex={0}
-                    currentGlobalStep={shown ? gridStep : -1}
+                    preview={full.preview}
+                    currentGlobalStep={shown ? (full.preview ? step : gridStep) : -1}
                     layout={endless ? 'endless' : 'wrapped'}
                   />
                 ) : (

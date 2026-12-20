@@ -64,6 +64,11 @@ to Notation. On a slow device, `view="paged"` can also be late when it closes in
 Notation, as it is at each page turn. Tempo, Loop and Grid or Notation carry over
 to the player in the page.
 
+If you switch from Grid to Notation while playing, the player in the page
+shows the current line from Full view. This avoids drawing the score twice.
+If you close before the score loads, the grid keeps playing instead. Stop
+playback to see the usual score, toolbar and chosen Paged or Endless layout.
+
 Above the score is the groove's name, if it's a stock rhythm or a named project.
 
 The view is a modal `<dialog>` inside the player, so it shows above sticky

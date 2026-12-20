@@ -114,6 +114,11 @@ function makePart(name: string, trackIds: string[]): Part {
   return { id: uuid(), name, trackIds: new Set(trackIds) };
 }
 
+export interface PreparedScore {
+  svg: SVGSVGElement;
+  layout: RenderDrumStaffResult;
+}
+
 interface NotationViewProps {
   pages: Page[];
   stepsPerPage: number;
@@ -128,7 +133,8 @@ interface NotationViewProps {
   onClose?: () => void;
   /** Full view: at most two bars per line, no toolbar, and `scroller` follows the lines. Keep it stable. */
   stacked?: { scroller: HTMLElement; top: number; isPlaying: boolean };
-  onDrawn?(): void;
+  onDrawn?(score: PreparedScore): void;
+  preview?: PreparedScore;
 }
 
 interface CountLabel {
@@ -221,9 +227,9 @@ const NotationCounts = memo(function NotationCounts({
 
 function NotationView({
   pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
-  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn,
+  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn, preview,
 }: NotationViewProps) {
-  const endless = viewLayout === 'endless';
+  const endless = !!preview || viewLayout === 'endless';
   const [endlessScroll, setEndlessScroll] = useState<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [rendered, setRendered] = useState<{
@@ -346,6 +352,10 @@ function NotationView({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    if (preview) {
+      el.replaceChildren(preview.svg);
+      return;
+    }
     if (!canRender) {
       el.replaceChildren();
       return;
@@ -371,12 +381,16 @@ function NotationView({
       });
 
     return () => controller.abort();
-  }, [options, attempt, canRender, splitStart]);
+  }, [options, attempt, canRender, splitStart, preview]);
 
   const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
-  const layout = hasScore ? current?.result : undefined;
-  const reportDrawn = useEffectEvent(() => onDrawn?.());
-  useEffect(() => { if (layout) reportDrawn(); }, [layout]);
+  const layout = preview?.layout ?? (hasScore ? current?.result : undefined);
+  const reportDrawn = useEffectEvent((result: RenderDrumStaffResult) => {
+    if (!onDrawn) return;
+    const svg = containerRef.current?.querySelector('svg');
+    if (svg) onDrawn({ svg, layout: result });
+  });
+  useEffect(() => { if (layout && !hidden) reportDrawn(layout); }, [layout, hidden]);
 
   const pageStep = currentStep < 0 ? -1 : currentPageIndex * stepsPerPage + currentStep;
   const globalStep = endless ? currentGlobalStep ?? pageStep : pageStep;
@@ -440,8 +454,10 @@ function NotationView({
     zIndex: 10,
   } : undefined;
 
+  // Keep the playing line of the full score in the message until playback stops.
+  const lineTop = preview ? (playhead?.y ?? preview.layout.topPadding) - lineHeight * LINE_HEADROOM : 0;
   const score = (
-    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12, marginTop: -(current?.titleHeight ?? 0) }}>
+    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12, marginTop: -(current?.titleHeight ?? 0), top: -lineTop }}>
       <div ref={containerRef} className="verovio-container text-text" />
       {hasScore && !layout && (current?.error
         ? <NotationLoading phase="error" message={current.error} onRetry={retry} />
@@ -614,12 +630,14 @@ function NotationView({
 
   return (
     <div ref={scrollRef} className={`notation-view ${stacked ? 'px-2 shadow-none! [background:none]!' : 'bg-card rounded-2xl shadow-sm border border-border px-6 py-4 lg:px-8 lg:py-5 overflow-x-auto grid-scroll'}`}>
-      {!stacked && controls}
+      {!stacked && !preview && controls}
 
       {/* Keep React from reusing the wrapped SVG host as an endless wrapper. */}
       {endless ? (
         <div key="endless" ref={setEndlessScroll} className="notation-endless-scroll grid-scroll overflow-x-auto" tabIndex={0} aria-label="Endless drum notation">
-          {score}
+          {preview ? (
+            <div className="notation-preview" style={{ height: lineHeight * 2, width: preview.layout.svgWidth, overflow: 'clip' }}>{score}</div>
+          ) : score}
         </div>
       ) : score}
     </div>
