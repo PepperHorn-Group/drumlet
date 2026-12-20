@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0023 · **Spec:** docs/specs/0023-full-view.md · **Plan:** docs/plans/0023-full-view.md (r4, task T1)
 - **Branch:** orch/0023-t1-full-view · **Worktree:** /home/shaun/.t3/worktrees/drumlet/t3-f7631fb3-10b03e96271b2806
-- **PR:** PR_URL
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/65
 - **Base commit:** f9c7b6697f15fbaa8a3e6d744b3dab5d51d90406
 - **Port (if running a server):** 5431
 - **Status:** open
