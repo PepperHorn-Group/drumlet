@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import postcss from 'postcss';
 import selectorParser from 'postcss-selector-parser';
 import { isPseudoElement, isRootScope, SCOPE_GUARD } from './build-css.mjs';
@@ -16,36 +17,49 @@ function read(file) {
   return data;
 }
 
-const main = read('index.js');
-assert(main.includes(kitBaseUrl), 'Main chunk lacks the versioned kit URL');
-read(resolve(dist, '..', manifest.exports['.'].types));
-read(resolve(dist, '..', manifest.exports['./codec'].types));
-
-function walkStaticImports(entry, check) {
+const graph = JSON.parse(read('modules.json'));
+function walk(entry, dynamic = false) {
   const seen = new Set();
   function visit(file) {
     if (seen.has(file)) return;
     seen.add(file);
-    for (const match of read(file).matchAll(/^(?:import|export)\s+(?:[^\n]*?\s+from\s+)?["']([^"']+)["']/gm)) {
-      const dependency = match[1];
-      check(dependency, file);
-      if (dependency.startsWith('./')) visit(dependency.slice(2));
+    const chunk = graph[file];
+    assert(chunk, `Missing build metadata for ${file}`);
+    for (const dep of [...chunk.imports, ...(dynamic ? chunk.dynamicImports : [])]) {
+      if (Object.hasOwn(graph, dep)) visit(dep);
+      else {
+        assert(!dep.startsWith('.') && !dep.endsWith('.js'), `Missing local chunk ${dep}`);
+        if (entry === 'codec.js') assert.fail(`Unexpected dependency in codec chunk ${file}: ${dep}`);
+        if (!dynamic) assert(!/verovio|^smplr(?:\/|$)/i.test(dep), `Eager dependency in ${file}: ${dep}`);
+      }
     }
   }
   visit(entry);
+  return [...seen];
 }
 
-walkStaticImports(basename(manifest.exports['./codec'].import), (dependency, file) => {
-  assert(dependency.startsWith('./'), `Unexpected dependency in codec chunk ${file}: ${dependency}`);
-});
+for (const name of ['.', './codec', './editor']) {
+  read(resolve(dist, '..', manifest.exports[name].types));
+  const entry = basename(manifest.exports[name].import);
+  const files = walk(entry);
+  const size = files.reduce((sum, file) => sum + gzipSync(read(file)).length, 0);
+  console.log(`${entry}: ${files.join(', ')} = ${size} gzip bytes`);
+  if (name === '.') {
+    for (const file of walk(entry, true)) {
+      for (const source of graph[file].sources) {
+        assert(!source.startsWith('editor/'), `Player reaches editor source ${source} in ${file}`);
+      }
+    }
+    assert(files.some(file => read(file).includes(kitBaseUrl)), 'Player lacks the versioned kit URL');
+    assert(size <= 29692 + 1024, 'Static player graph grew by more than 1 KiB since 0.2.0');
+  }
+}
+assert(walk('editor.js').some(file => graph[file].sources.includes('editor/DrumletEditor.tsx')));
 
 const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
 const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));
 assert.equal(notation.length, 1, 'Expected one notation chunk importing Verovio');
-walkStaticImports('index.js', (dependency, file) => {
-  assert(!/verovio|^smplr(?:\/|$)/i.test(dependency), `Audio or notation library imported by ${file}`);
-});
-assert(chunks.some(name => read(name).includes(`import("./${notation[0]}")`)), 'Notation chunk must be a dynamic import');
+assert(walk("index.js").some(file => graph[file].dynamicImports.includes(notation[0])), "Notation chunk must be a dynamic import");
 assert(readdirSync(dist).some(name => /^Petaluma.*\.zip$/.test(name) && statSync(resolve(dist, name)).size > 0));
 read('licenses/Petaluma-OFL.txt');
 read('licenses/bundled.md');

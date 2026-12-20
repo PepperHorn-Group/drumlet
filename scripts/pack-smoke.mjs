@@ -1,3 +1,4 @@
+import { editorHtml, editorEntry } from './editor-embed.check.mjs';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -178,6 +179,8 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
       scripts: { build: 'vite build' },
       dependencies: { [playerPackage]: `file:./${pack.filename}`, react: version('react'), 'react-dom': version('react-dom') },
       devDependencies: {
+        pepperscore: '0.4.1',
+        'axe-core': '4.10.3',
         vite: version('vite'),
         '@vitejs/plugin-react': version('@vitejs/plugin-react'),
         tailwindcss: version('tailwindcss'),
@@ -193,12 +196,14 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
       writeFile(join(dir, 'tailwind.html'), hostHtml(true)),
       writeFile(join(dir, 'host-tailwind.css'), '@import "tailwindcss" source(none);\n@source "./tailwind.html";\n'),
       writeFile(join(dir, 'main.jsx'), hostEntry),
+      writeFile(join(dir, 'editor.html'), editorHtml),
+      writeFile(join(dir, 'editor.jsx'), editorEntry),
       writeFile(join(dir, 'vite.config.js'), `
 import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 export default {
   plugins: [react(), tailwind()],
-  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html'] } },
+  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html', 'editor.html'] } },
 };
 `),
     ]);
@@ -207,6 +212,8 @@ export default {
       cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
     }).trim();
     await cp(join(dir, 'node_modules', playerPackage, 'dist', 'kits'), join(dir, 'public', assetBase, 'kits'), { recursive: true });
+    await cp(join(repo, 'public/samples/acoustic1/acoustic-Kick.ogg'), join(dir, 'public/score/c.ogg'));
+    await writeFile(join(dir, 'public/score/notes.json'), JSON.stringify({ name: 'Piano', notes: { 60: 'c.ogg' } }));
     npm(['run', 'build'], dir);
     await check(dir, [
       { check: 'npm pack', result: pack.filename },

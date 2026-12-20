@@ -11,3 +11,7 @@ assert.equal(typeof DrumletPlayer.render, 'function');
 assert.equal(typeof GrooveError, 'function');
 assert.equal(typeof resolveChrome, 'function');
 console.log('SSR import passed with browser globals unavailable.');
+const { DrumletEditor, createBlankGroove } = await import('@pepperhorn/drumlet-player/editor');
+assert.equal(typeof DrumletEditor.render, 'function');
+assert.equal(createBlankGroove().v, 4);
+console.log('SSR editor import and blank groove passed.');

@@ -33,6 +33,14 @@ function playerAssets(): Plugin {
       return fontImport + code.replace(from, to);
     },
     generateBundle(_options, bundle) {
+      const graph = Object.fromEntries(Object.values(bundle).flatMap(chunk => chunk.type === 'chunk' ? [
+        [chunk.fileName, {
+          imports: chunk.imports,
+          dynamicImports: chunk.dynamicImports,
+          sources: Object.keys(chunk.modules).filter(id => id.startsWith(src + '/')).map(id => id.slice(src.length + 1)),
+        }],
+      ] : []));
+      this.emitFile({ type: 'asset', fileName: 'modules.json', source: JSON.stringify(graph) });
       const modules = new Set(Object.values(bundle).flatMap(chunk => chunk.type === 'chunk' ? Object.keys(chunk.modules) : []));
       const sources = [...modules].filter(id => id.startsWith(src + '/'));
       // The generated stock catalog is JSON and cannot carry an SPDX comment.
@@ -68,11 +76,13 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(src, 'player/index.ts'),
+        editor: resolve(src, 'editor/index.ts'),
         codec: resolve(src, 'codec/index.ts'),
       },
       formats: ['es'],
     },
     rolldownOptions: {
+      output: { minify: true },
       external: [/^react(?:-dom)?(?:\/|$)/, /^smplr(?:\/|$)/, /^verovio(?:\/|$)/],
     },
   },

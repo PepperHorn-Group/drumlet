@@ -1,6 +1,6 @@
 {
   "name": "@pepperhorn/drumlet-player",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Embeddable React drum groove player with a pad grid, notation, and acoustic samples.",
   "type": "module",
   "license": "MIT",
@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/types/player/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./editor": {
+      "types": "./dist/types/editor/index.d.ts",
+      "import": "./dist/editor.js"
     },
     "./codec": {
       "types": "./dist/types/codec/index.d.ts",

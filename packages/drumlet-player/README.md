@@ -1,6 +1,6 @@
 # @pepperhorn/drumlet-player
 
-A read-only React drum groove player with a pad grid, playback and notation. It
+A React drum groove player and optional editor with a pad grid, playback and notation. It
 uses the same grid, audio engine and notation renderer as the Drumlet app.
 
 ## Install and use
@@ -135,6 +135,41 @@ count and beats per bar are positive integers. The two note values are
   is numeric `0` or exactly `sp` symbols from `RLB-`. Sticking can mark
   rests.
 - The grid can contain up to 1,000,000 cells across all tracks and pages.
+
+## Editing a groove
+
+Import the editor separately. It uses the same stylesheet and audio host as the
+player. The host app decides when to save.
+
+```tsx
+import { useRef, useState } from 'react'
+import { DrumletEditor, createBlankGroove, type DrumletEditorHandle } from '@pepperhorn/drumlet-player/editor'
+import '@pepperhorn/drumlet-player/style.css'
+
+export function NewGroove() {
+  const [groove] = useState(createBlankGroove)
+  const editor = useRef<DrumletEditorHandle>(null)
+  return <DrumletEditor ref={editor} groove={groove} />
+}
+```
+
+Set a new React `key` to load a different `groove`. The editor reads that prop
+once and compares edits with its canonical v4 bytes. `onChange(payload, { dirty })`
+reports each accepted change, including undo and redo. The ref exposes
+`getPayload()`, `isDirty()` and `stop()`. Pass `original` to make **Back to the
+original** restore a different v4 groove. You can undo a reset.
+
+Use Tab to reach each row, then Left, Right, Home or End to move between pads.
+Enter or Space cycles the accent in Hits mode or the hand in Sticking mode.
+R, L and B set the hand in either mode. Backspace or minus clears it. Drag each
+knob vertically or use arrow keys. Edits take effect at the next unscheduled
+step. Already scheduled notes, including split hits, may still sound.
+
+Each page holds one or more bars or a partial bar. The editor accepts up to
+4,096 pads and 16,384 notes including split parts. It keeps existing larger
+track and page counts, but stops adding at 16 tracks or 32 pages. Invalid and
+oversized inputs show an error and call `onError`. An unavailable silent track
+needs a valid sound before its first hit.
 
 ## Themes and host styles
 

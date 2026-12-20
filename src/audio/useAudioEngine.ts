@@ -208,7 +208,9 @@ export function useAudioEngine(audioHost?: HostContext): StoppableAudioEngine {
   // Supersede even an in-flight load. Its finally block disposes the stale result.
   const discardTrack = useCallback((id: string) => {
     graphRef.current?.loading.delete(id);
-    instrumentsRef.current.get(id)?.instrument.disconnect();
+    const entry = instrumentsRef.current.get(id);
+    entry?.instrument.stop({ time: 0 });
+    entry?.instrument.disconnect();
     instrumentsRef.current.delete(id);
   }, []);
 

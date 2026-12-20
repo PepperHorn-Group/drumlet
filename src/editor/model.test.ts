@@ -2,11 +2,12 @@
 import { expect, it } from 'vitest';
 import { stockRhythmsAsV4, validateV4, type V4Payload } from '../codec/index.js';
 import { canonicalV4 } from '../codec/share.js';
+import { record, travel } from '../state/history.js';
 import { resolveGroove } from '../player/resolveGroove.js';
 import { encodeStatePayload } from '../state/shareCodec.js';
 import { createBlankGroove, edit, openGroove, pageLength, type Edit, type Snapshot } from './model.js';
 
-export const full: V4Payload = {
+const full: V4Payload = {
   ...createBlankGroove(), pm: { z: 1, plugin: { flags: [true, null] } }, hu: 3, st: '16th',
   t: [{ n: 'Kick', st: 'dm', i: null, g: null, vm: 3, vo: 80, rv: 20 },
     { n: 'Snare', st: 'k', ki: 'acoustic1', ks: 'snare-on1', vm: 7 }],
@@ -48,6 +49,10 @@ it.each(changes)('preserves explicit defaults and untouched rows on $type', acti
   const original = openGroove(full);
   const after = edit(original, action);
   playable(after);
+  const history = record({ past: [], present: original, future: [] }, after);
+  const undone = travel(history, { type: 'UNDO' });
+  expect(undone.present.bytes).toBe(original.bytes);
+  expect(travel(undone, { type: 'REDO' }).present.bytes).toBe(after.bytes);
   const expected = structuredClone(full);
   const first = expected.pg[0]!;
   switch (action.type) {

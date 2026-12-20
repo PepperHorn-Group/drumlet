@@ -2,12 +2,13 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { AudioEngineApi } from '../audio/useAudioEngine.js';
 import { hasHits, loadTracks, usePlayerPlayback } from '../player/usePlayerPlayback.js';
+import { selection } from './sounds.js';
 import type { SequencerState, Track } from '../state/sequencerReducer.js';
 
 type Options = Parameters<typeof usePlayerPlayback>[1];
 
 function voice(track: Track) {
-  return JSON.stringify([track.sourceType, track.instrument, track.group, track.kitSample, track.soundfontName]);
+  return JSON.stringify([track.sourceType, track.instrument, track.group, track.kitId, track.kitSample, track.soundfontName]);
 }
 
 interface Channel {
@@ -19,19 +20,22 @@ interface Channel {
 export function useEditorPlayback(state: SequencerState, options: Options) {
   const playing = useMemo(() => ({ ...state, playMode: 'groove' as const, loopGroove: true }), [state]);
   const channels = useRef(new Map<string, Channel>());
+  const previousVoices = useRef<Map<string, string> | undefined>(undefined);
   const latest = useRef(options);
   useLayoutEffect(() => { latest.current = options; });
   useLayoutEffect(() => {
     const current = channels.current;
-    return () => current.clear();
+    return () => { current.clear(); previousVoices.current = undefined; };
   }, [options.audioHost]);
 
   async function syncTracks(audio: AudioEngineApi, next: SequencerState, active: () => boolean) {
     const current = channels.current;
     const tracks = next.pages[0]!.tracks;
-    const ids = new Set(tracks.map(track => track.id));
+    const last = previousVoices.current;
+    const voices = new Map(tracks.map(track => [track.id, voice(track)]));
+    previousVoices.current = voices;
     for (const id of current.keys()) {
-      if (!ids.has(id)) {
+      if (!voices.has(id)) {
         audio.discardTrack!(id);
         current.delete(id);
       }
@@ -39,7 +43,7 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
     await Promise.all(tracks.map((track, index) => {
       const { id, volume } = track;
       const previous = current.get(id);
-      const key = voice(track);
+      const key = voices.get(id)!;
       if (previous?.voice === key) {
         if (previous.volume !== volume) audio.updateTrackVolume(id, volume);
         previous.volume = volume;
@@ -49,7 +53,8 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
         audio.discardTrack!(id);
         current.delete(id);
       }
-      if (!next.pages.some(page => hasHits(page.tracks[index]!))) return;
+      const newSound = last && last.get(id) !== key && selection(track).key;
+      if (!newSound && !next.pages.some(page => hasHits(page.tracks[index]!))) return;
       const channel: Channel = { voice: key, volume };
       current.set(id, channel);
       const selected = () => current.get(id) === channel;

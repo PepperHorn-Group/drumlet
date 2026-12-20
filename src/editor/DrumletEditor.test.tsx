@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+import { fireEvent, render } from '@testing-library/react';
+import { createRef } from 'react';
+import { expect, it, vi } from 'vitest';
+import { stockRhythmsAsV4 } from '../codec/index.js';
+import { canonicalV4 } from '../codec/share.js';
+import { createBlankGroove, DrumletEditor, type DrumletEditorHandle } from './index.js';
+
+it('opens and undoes an edit byte-for-byte on every stock groove', () => {
+  const ref = createRef<DrumletEditorHandle>();
+  const grooves = stockRhythmsAsV4();
+  expect(grooves).toHaveLength(98);
+  const { container, rerender } = render(<></>);
+  for (const { id, payload } of grooves) {
+    rerender(<DrumletEditor key={id} ref={ref} groove={payload} />);
+    const bytes = JSON.stringify(canonicalV4(payload));
+    expect(JSON.stringify(ref.current!.getPayload())).toBe(bytes);
+    fireEvent.click(container.querySelector('.step-cell')!);
+    expect(ref.current!.isDirty()).toBe(true);
+    fireEvent.click(container.querySelector('.drumlet-editor-history button')!);
+    expect(ref.current!.isDirty()).toBe(false);
+    expect(JSON.stringify(ref.current!.getPayload())).toBe(bytes);
+  }
+}, 90000);
+
+it('keeps edits across host updates and resets all metadata through undo and redo', () => {
+  const ref = createRef<DrumletEditorHandle>();
+  const onChange = vi.fn();
+  const groove = { ...createBlankGroove(), pm: { teacher: true } };
+  const original = { ...createBlankGroove(), pm: { other: true }, b: 80 };
+  const { container, rerender, getByText } = render(<DrumletEditor ref={ref} groove={groove} onChange={onChange} />);
+  const pad = container.querySelector('.step-cell')!;
+  fireEvent.click(pad);
+  const changed = ref.current!.getPayload();
+  rerender(<DrumletEditor ref={ref} groove={original} original={original} onChange={onChange} />);
+  expect(container.querySelector('.step-cell')).toBe(pad);
+  expect(ref.current!.getPayload()).toEqual(changed);
+  fireEvent.click(getByText('Back to the original'));
+  expect(ref.current!.getPayload()).toEqual(original);
+  fireEvent.click(getByText('Undo'));
+  expect(ref.current!.getPayload()).toEqual(changed);
+  fireEvent.click(getByText('Redo'));
+  expect(ref.current!.getPayload()).toEqual(original);
+  fireEvent.click(getByText('Undo'));
+  fireEvent.click(getByText('Undo'));
+  expect(onChange.mock.calls.map(([, info]) => info.dirty)).toEqual([true, true, true, true, true, false]);
+});
+
+it('renders 4096 pads and refuses oversized or invalid input before mounting pads', () => {
+  const blank = createBlankGroove();
+  const groove = { ...blank, t: [blank.t[0]!], sp: 4096, pg: [{ s: [0 as const] }] };
+  const onError = vi.fn();
+  const { container, getByRole, rerender } = render(<DrumletEditor groove={groove} onError={onError} />);
+  expect(container.querySelectorAll('.step-cell')).toHaveLength(4096);
+  expect(onError).not.toHaveBeenCalled();
+  const split = '(' + Array(125000).fill(1).join(',') + ')' + '0'.repeat(16);
+  for (const value of [{ ...groove, sp: 4097 }, { ...groove, sp: 17, pg: [{ s: [split] }] }, { ...groove, b: 1 }]) {
+    rerender(<DrumletEditor key={value.sp} groove={value} onError={onError} />);
+    expect(getByRole('alert').textContent).toMatch(value.b === 1 ? /Invalid v4/ : /too big/);
+    expect(container.querySelector('.step-cell')).toBeNull();
+  }
+  expect(onError).toHaveBeenCalledTimes(3);
+}, 30000);
+
+it('groups key repeats separately for each hold and keeps 50 undo steps', () => {
+  const ref = createRef<DrumletEditorHandle>();
+  const { getByLabelText, getByText, container } = render(<DrumletEditor ref={ref} groove={createBlankGroove()} />);
+  for (const name of ['Volume', 'Swing', 'Tempo']) {
+    const dial = getByLabelText(name);
+    const start = Number(dial.getAttribute('aria-valuenow'));
+    for (let hold = 0; hold < 2; hold++) {
+      for (const repeat of [false, true, true]) fireEvent.keyDown(dial, { key: 'ArrowUp', repeat });
+      fireEvent.keyUp(dial, { key: 'ArrowUp' });
+    }
+    fireEvent.click(getByText('Undo'));
+    expect(Number(dial.getAttribute('aria-valuenow'))).toBe(start + 3);
+    fireEvent.click(getByText('Undo'));
+    expect(ref.current!.isDirty()).toBe(false);
+  }
+  const pad = container.querySelector('.step-cell')!;
+  const undo = getByText('Undo') as HTMLButtonElement;
+  for (let i = 0; i < 50; i++) fireEvent.click(pad);
+  for (let i = 0; i < 50; i++) {
+    expect(undo.disabled).toBe(false);
+    fireEvent.click(undo);
+  }
+  expect(ref.current!.isDirty()).toBe(false);
+});
