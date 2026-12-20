@@ -230,7 +230,7 @@ it('keeps the latest load pending when an older one finishes and applies volume 
   expect(sound.volume).toHaveBeenLastCalledWith(13);
 });
 
-it('loads instruments again when moving to another audio host', async () => {
+it('reloads instruments and clears old failures when moving to another audio host', async () => {
   const host = () => {
     const context = new AudioContext();
     return { getAudio: () => ({ context, master: context.createGain() }), resume: async () => true,
@@ -238,12 +238,25 @@ it('loads instruments again when moving to another audio host', async () => {
   };
   const groove = createBlankGroove();
   groove.pg[0]!.s[0] = '1000000000000000';
-  const { state } = openGroove(groove);
-  const h = renderHook(audioHost => useEditorPlayback(state, { audioHost }), { initialProps: host() });
+  const initial = openGroove(groove);
+  const h = renderHook(({ state, audioHost }) => useEditorPlayback(state, { audioHost }), {
+    initialProps: { state: initial.state, audioHost: host() },
+  });
   await act(h.result.current.play);
   act(h.result.current.stop);
-  h.rerender(host());
+  h.rerender({ state: initial.state, audioHost: host() });
   await act(h.result.current.play);
   await tick(100);
   expect(sound.start).toHaveBeenLastCalledWith(expect.objectContaining({ note: 'hihat-close' }), 2);
+  act(h.result.current.stop);
+
+  h.rerender({ state: initial.state, audioHost: host() });
+  sound.load.mockRejectedValueOnce(new Error('offline'));
+  await act(h.result.current.play);
+  expect(h.result.current.failedTracks.map(track => track.name)).toEqual(['Hihat']);
+  act(h.result.current.stop);
+  const audioHost = host();
+  h.rerender({ state: initial.state, audioHost });
+  h.rerender({ state: edit(initial, choose('kick')).state, audioHost });
+  expect(h.result.current.failedTracks).toHaveLength(0);
 });

@@ -26,7 +26,11 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
   useLayoutEffect(() => { latest.current = options; });
   useLayoutEffect(() => {
     const current = channels.current;
-    return () => { current.clear(); previousVoices.current = undefined; };
+    return () => {
+      current.clear();
+      previousVoices.current = undefined;
+      setFailures([]);
+    };
   }, [options.audioHost]);
 
   function clearFailure(id: string) {

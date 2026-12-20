@@ -173,6 +173,8 @@ async function exerciseEdits(page, touch, dir) {
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForFunction(() => !document.querySelector('.knob-body:active'));
+    // Chromium can swallow a tap just after a drag, especially one that returns to its start.
+    await page.waitForTimeout(700);
   }
   if (touch) await press(pad);
   else {
