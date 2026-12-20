@@ -2,7 +2,7 @@
 
 - **Spec:** ../specs/0021-groove-authoring.md (approved 2026-12-20)
 - **Revision:** r4
-- **r3 → r4 (plan review r3, 2026-12-20, both remaining findings accepted):** a limit on split-step notes next to the pad limit (T1), and Staff saves of one message run one at a time (S1a, S1b). Not reviewed again: three rounds are the limit, so the owner decides whether T1 starts.
+- **r3 → r4 (plan review r3, 2026-12-20, both remaining findings accepted):** a limit on split-step notes next to the pad limit (T1), and Staff saves of one message run one at a time (S1a, S1b). Not reviewed again: three rounds are the limit. The owner approved starting T1 on r4 on 2026-12-20, with astra as the implementer.
 - **r2 → r3 (plan review r2, 2026-12-20, nine findings, all accepted, one fixed by a smaller scope):** a firm size limit instead of rendering huge grids, real bar counts, headings can't be stranded, edit timing is per step, a style read grant, retry matching on the whole saved pattern, unclear message saves are checked before a retry, and stale edits are caught by item id.
 - **r1 → r2 (plan review r1, 2026-12-20, all nine findings accepted):** edits keep untouched payload fields exactly, output is checked before it's emitted, the edit-while-playing promise matches the scheduler, T1 owns the transport, C1 changes two grants, S1 replaces changed blocks instead of updating them, S1 has a retry contract and is split in two, the release switch covers the server, and AC2 and AC3 need real evidence.
 - **Base:** main @ 85170d5
@@ -113,7 +113,7 @@ export function createBlankGroove(): V4Payload;
 - **Depends on:** —
 - **Kind:** impl
 - **Risk:** high (public API, audio)
-- **Route:** implement (default), codex sol high, by the owner's instruction on 2026-12-20
+- **Route:** codex astra high (gpt-6.3-astra), by the owner's instruction on 2026-12-20. Reviewed by Claude Opus (different vendor)
 - **Owns:**
   - `src/editor/**` (new)
   - `src/state/history.ts` (new) and tests, `src/state/SequencerContext.tsx` (use the extracted history only)
