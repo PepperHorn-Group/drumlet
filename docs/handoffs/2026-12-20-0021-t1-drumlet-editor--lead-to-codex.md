@@ -15,7 +15,7 @@ Add a `DrumletEditor` React component to `@pepperhorn/drumlet-player`, exported 
 
 ## Context you need
 
-- **Plan Contract 1 (plan r2) is the specification.** The spec section "The shared editor (drumlet)" gives the behaviour in user terms.
+- **Plan Contract 1 (plan r3) is the specification.** The spec section "The shared editor (drumlet)" gives the behaviour in user terms.
 - Reuse:
   - `sequencerReducer` (`src/state/sequencerReducer.ts`), which already has every edit action
   - the undo history inside `src/state/SequencerContext.tsx`. Extract it to `src/state/history.ts` and keep the app on it
@@ -69,14 +69,15 @@ If a required check can't run, report it as not run with the reason. Real-device
 ## Known gotchas / decisions already made
 
 - Don't call `hydratePayload` again after your own `onChange`. It creates new track ids, which drops loaded instruments and focus.
-- `usePlayerPlayback` caches its prepared instruments for the life of the component. `useAudioEngine` ignores a second load for a track that is already loading, and plays whatever instrument currently has that track's id. `useTransport` schedules about 100 ms ahead.
+- `usePlayerPlayback` caches its prepared instruments for the life of the component. `useAudioEngine` ignores a second load for a track that is already loading, and plays whatever instrument currently has that track's id. `useTransport` schedules each step up to about 100 ms before it starts, with all of its split and swung notes at once. Contract 1 accepts that, so don't add note cancelling.
 - `canonicalV4` orders fields but doesn't add or drop defaults. A hydrate and encode round trip does, so it can't be used to get an unedited payload back. The codec itself doesn't need to change.
 - `ADD_PAGE` gives the new page's tracks new ids. In the editor they must keep the existing ids, as `hydratePayload` does.
 - `verify-dist.mjs` looks for the kit URL in `index.js` and follows static imports only. Both need to change (plan, "Verification risks").
-- `SET_TIME_SIG` always resizes to the default step count, so following it with `SET_STEPS_PER_PAGE` loses sticking. Work out the final size first and resize once.
+- `SET_TIME_SIG` always resizes to the default step count, so following it with `SET_STEPS_PER_PAGE` loses sticking. Work out the final size first and resize once. A heading past the new end would appear in the next page, so Contract 1 refuses that change.
 - `SET_CURRENT_PAGE` followed by `TOGGLE_CELL` is one undo step, because page selection isn't recorded.
 - `encodeStatePayload(state)` sets `pm` to null unless you pass the original metadata.
 - Tempo, swing and humanize already merge into one undo step. Volume doesn't yet. Two separate drags of the same control should be two steps.
+- `EndlessGrid` mounts a button for every pad, so the 4,096-pad limit replaces any windowing. Don't build windowing.
 - Every bundled source file needs the MIT SPDX header on line 1, and every bundled `.tsx` needs an `@source` line in `src/player/styles/tailwind.css`. The build fails otherwise.
 - The scoped stylesheet only styles elements inside `.drumlet-player`, so the editor's root needs that class too. `rem`, viewport units, `position: fixed` and viewport media queries are refused by `verify-dist`.
 - Kit URLs in a built package point at the published version on jsDelivr. 0.3.0 isn't published yet, so use `assetBaseUrl` in checks.

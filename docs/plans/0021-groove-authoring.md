@@ -1,7 +1,8 @@
 # Plan 0021 — Groove authoring and member copies
 
 - **Spec:** ../specs/0021-groove-authoring.md (approved 2026-12-20)
-- **Revision:** r2
+- **Revision:** r3
+- **r2 → r3 (plan review r2, 2026-12-20, nine findings, all accepted, one fixed by a smaller scope):** a firm size limit instead of rendering huge grids, real bar counts, headings can't be stranded, edit timing is per step, a style read grant, retry matching on the whole saved pattern, unclear message saves are checked before a retry, and stale edits are caught by item id.
 - **r1 → r2 (plan review r1, 2026-12-20, all nine findings accepted):** edits keep untouched payload fields exactly, output is checked before it's emitted, the edit-while-playing promise matches the scheduler, T1 owns the transport, C1 changes two grants, S1 replaces changed blocks instead of updating them, S1 has a retry contract and is split in two, the release switch covers the server, and AC2 and AC3 need real evidence.
 - **Base:** main @ 85170d5
 - **Verification (this repo):** `npm ci && npm run typecheck && npm run lint && npm run build && npm test`, then `npm run build:lib && npm run verify:lib && npm run smoke:pack && npm run check:embed`
@@ -55,16 +56,17 @@ export function createBlankGroove(): V4Payload;
 - **Hits and accents.** Tapping a pad steps through the track's velocity levels, as in the app. Tapping a split step changes its first sub-hit, as the app's endless view does.
 - **Sticking.** A "Hits / Sticking" switch makes a tap step through none, R, L and B. The keyboard keys R, L, B, `-` and Backspace work in both modes.
 - **Tracks.** Add, remove, move up and move down with buttons. Sound is a kit choice and a sound choice, using native selects with the built-in sounds that `validateV4` accepts. Choosing a sound sets the track's name. There is no text input anywhere in the editor.
-- **Bars.** One "bar" is one payload page. When a page holds more than one bar, the buttons say "Add 2 bars". A new one is empty and goes at the end. Any one can be removed.
-- **Limits.** At least one track and one page. Adding stops at 16 tracks, 32 pages, or the codec's grid limit (`isWithinV4GridLimit`) if that comes first. Bigger grooves still open and keep everything.
+- **Bars.** Adding and removing works on whole payload pages. The buttons name the real length, worked out from `sp`, `bb`, `nv` and `sv`: "Add bar", "Add 4 bars", or "Add page" when a page isn't a whole number of bars. A new page is empty and goes at the end. Any page can be removed.
+- **Limits.** At least one track and one page. Adding stops at 16 tracks or 32 pages. No edit may take the groove over **4,096 pads** (steps × tracks × pages), including a time signature change. A groove already over 4,096 pads doesn't open: the editor shows "This groove is too big to edit here" and calls `onError`. A smaller groove with more than 16 tracks or 32 pages opens and keeps everything.
 - **Tempo** edits give whole numbers from 20 to 300.
 - **Time signature.** It offers the app's `TIME_SIGNATURES`. The new step configuration is worked out first, then every row is resized once from the groove before the change:
   1. Use the configurations of the new signature that have the current step value. If there are none, use the default one.
   2. Among several, pick the one with as many bars per page as now, otherwise the one with the fewest steps.
   3. Hits and sticking keep their step number, new steps are empty, and steps past the new end are dropped. One undo restores them.
+  4. If a section heading sits on a step that would be dropped, the change is refused with a message that names the heading, and nothing changes. Otherwise the heading would show up in the next page.
 - **Undo.** At least 50 steps. One drag or key-hold of a tempo, swing or volume control is one step, and two separate drags are two.
 - **Edits while playing:**
-  - An edit is heard from the next note that hasn't been scheduled yet. Notes are scheduled up to about 100 ms ahead, and those may still sound as they were.
+  - An edit is heard from the next **step** that hasn't been scheduled yet. Steps are scheduled up to about 100 ms before they start, each with all of its split and swung notes, and those may still sound as they were.
   - If the groove gets shorter, the playhead moves to a step that exists and no beat goes missing.
   - Playback covers the whole groove, as in `DrumletPlayer`.
   - A changed or added sound loads without stopping playback, and that track stays silent until it has loaded. The old sound never plays for the new choice. With several quick changes, the last one wins.
@@ -75,29 +77,33 @@ export function createBlankGroove(): V4Payload;
 ## Contract 2 — pattern author (C1 → S1b)
 
 - `groove_pattern.made_by`: nullable many-to-one to `directus_users`, "set null" on delete. Existing rows stay null.
-- C1 adds `made_by` to the Staff Portal policy's existing **create** and **read** field lists on `groove_pattern`, and changes no other grant. Update, Studio, BeCreative and public access stay as they are, so BeCreative can't read it.
+- C1 adds `made_by` to the Staff Portal policy's existing **create** and **read** field lists on `groove_pattern`. It also adds one new grant: Staff Portal can read `id` and `name` on `groove`, the style list, which it can't read today. No other grant changes. Update, Studio, BeCreative and public access stay as they are, so BeCreative can't read it.
 - The Staff server sets it from the signed-in staff user and ignores any value in the request.
 - The grant planner must accept both the old and the new field lists, so that older stages can still be rerun.
 
 ## Contract 3 — creating a pattern from Staff (S1b)
 
-- **Key.** The composer makes a random creation key when the editor opens for a new pattern, and keeps it for every retry of that save. The server derives the pattern's unique `slug` from the key, and never from the name, so two patterns can share a name.
+- **Key.** A random creation key belongs to one exact version of the pattern: author, name, style, level and payload. The composer makes it at the first save and keeps it for retries of that same version. Any later change to one of those makes a new key, and a pattern that was already created is no longer attached for it. The server derives the unique `slug` from the key, and never from the name, so two patterns can share a name.
 - **Create.** The server checks the payload with `validateV4`, refuses one over 256 KB as JSON or with a tempo that isn't a whole number, sets `status` to `published` and `made_by` itself, then creates the row.
-- **Retry.** On a slug conflict or an unclear response, the server reads the row by slug. If the author, name and canonical payload match, it returns that row. Otherwise it refuses and reports a conflict.
-- **Two steps, reported apart.** Creating the pattern and attaching it to the message are separate. If only the first succeeds, the composer keeps the pattern's id and says the groove is in the library but not in the message. Saving again attaches it and creates nothing.
+- **Retry.** On a slug conflict or an unclear response, the server reads the row by slug. If the author, name, style, level and canonical payload all match and the row is still `published`, it returns that row. Otherwise it refuses and reports a conflict.
+- **Two steps, reported apart.** Creating the pattern and attaching it to the message are separate. If only the first succeeds, the composer keeps the pattern's id and says the groove is in the library but not in the message. Saving the same version again attaches it and creates nothing.
 
 ## Contract 4 — changing a Groove block that is already in a message (S1a and S1b)
 
 - Staff's save route updates block items before its final message write, so a refused final write would leave an attached groove changed. Groove blocks don't use that path.
 - A changed Groove block is **replaced**: the server creates a new `block_drumlet` item with the changed fields, copies every field the composer doesn't show from the old item, and points the same junction at it in the final message write. The junction keeps its id and sort.
-- The server checks just before that write that the junction still points at the item the composer loaded. If not, it stops with the existing conflict message.
+- **Stale edits.** For every Groove block it loaded, the composer sends the junction id **and** the item id, including for blocks the user removed. The server compares both before it plans any replacement or removal, and again just before the final write. A difference stops the save with the existing conflict message, so a stale removal can't delete someone else's replacement.
+- **Unclear message saves.** When the final message write fails, the server separates a refusal from an unknown result, such as a lost response. After an unknown result it reads the message back before anything is retried:
+  - A replaced or added Groove block is recognised by the new item's id, which is recorded before the write.
+  - For a new message, the composer sends a random id for the message itself, and a retry finds that id instead of creating a second message. If Directus doesn't let Staff set the id, the crf-staff lead proposes another stable marker before building.
+  - If the write went through, the save is reported as done. If the result still can't be read, the composer says so and doesn't offer a plain retry.
 - The old item is never edited or deleted. An unused new item after a refused write is harmless and is logged by id.
 
 ## Verification risks
 
 - **Edits during playback** are the main unknown. `usePlayerPlayback` prepares instruments once and caches the promise, `useAudioEngine` drops a second load for the same track, and `useTransport` can run past the end of a shortened groove. T1 proves playback and payload preservation first, before building the interface.
 - **Shared audio across two entry points.** `index.js` and `editor.js` must import the same chunk for `sharedAudioContext` and `claimPlayback`. A duplicate would break "starting one stops the others". T1 checks this in the packed build with an editor and a player on one page and **no** `audioHost`, because a host hides the problem. The kit URL that `verify-dist` looks for in `index.js` will move into the shared chunk, so that check must follow the import graph.
-- **T1 → S1b boundary.** S1b owns the integrated check on the test Directus, for both a picked and a newly made groove: save in the real Staff composer, reopen unchanged, and play in the BeCreative preview. Failure cases: the hook refuses the pattern, and Directus refuses the final message write. In both, the composer keeps the edits, and every block that was already attached is unchanged.
+- **T1 → S1b boundary.** S1b owns the integrated check on the test Directus, for both a picked and a newly made groove: save in the real Staff composer, reopen unchanged, and play in the BeCreative preview. Failure cases: the hook refuses the pattern, and Directus refuses the final message write. In both, the composer keeps the edits, and every Groove item and every block link that was already attached is unchanged. Text and other block types still save as they do today, which is outside this item.
 
 ## Release 1 tasks
 
@@ -119,8 +125,8 @@ export function createBlankGroove(): V4Payload;
   - Contract 1 in full.
   - Opening each of the 98 stock grooves and calling `getPayload()` gives its canonical payload byte for byte. For each one, an edit followed by its undo does too.
   - A fixture with every field and explicit default listed in Contract 1 keeps them after each kind of edit, and an edit followed by its undo gives the same bytes. The same holds for a reset to an original with different `pm`, through undo and redo.
-  - These edits behave as Contract 1 says: a first hit on a silent track with an unavailable sound; adding track 16 to a 2,000-step, 15-track, 32-page groove; and 4/4 to 2/2 in sixteenths with sticking on step 16.
-  - Playback tests with a simulated clock cover quick sound changes, a late load failure, a first hit on a silent track, an added page, a shorter time signature, undo of a volume change, and being stopped by another player while loading.
+  - These edits behave as Contract 1 says: a first hit on a silent track with an unavailable sound; an edit that would pass 4,096 pads, by adding a track, a page or a longer time signature; opening a groove with 4,096 pads in the mounted editor, and one just over; shortening a two-page groove with a heading on a dropped step; and 4/4 to 2/2 in sixteenths with sticking on step 16.
+  - Playback tests with a simulated clock cover an edit during a long split step, quick sound changes, a late load failure, a first hit on a silent track, an added page, a shorter time signature, undo of a volume change, and being stopped by another player while loading.
   - The app's undo, endless view and stored state behave as before, with existing tests unchanged.
   - Importing `./editor` on the server touches no browser global. No editor source module is reachable from `index.js` through static or dynamic imports, checked from the build's module list, so editor code folded into a shared chunk is caught too.
   - No new dependency. `index.js`'s static graph grows by at most 1 KB gzipped, and the return handoff reports the size of `editor.js` and `style.css` before and after.
@@ -132,10 +138,10 @@ export function createBlankGroove(): V4Payload;
 
 ### C1 — "made by" on patterns (crf-admin lead)
 - **Depends on:** Contract 2. Can run alongside T1.
-- **Acceptance:** rehearsed on the test Directus with a dry run, replan 0, rollback and reapply. The dry run shows one field, one relation and two changed grants, and nothing else. Staff's write identity can create a pattern with `made_by`, read it back, and read the styles the picker lists. BeCreative's identity can't read `made_by`. Existing rows are unchanged. Production waits for the owner's OK on the dry run.
+- **Acceptance:** rehearsed on the test Directus with a dry run, replan 0, rollback and reapply. The dry run shows one field, one relation, two changed grants and one new grant, and nothing else. Staff's write identity can create a pattern with `made_by`, read it back, and read style names. The style grant may be applied first, by itself, for S1a. BeCreative's identity can't read `made_by`. Existing rows are unchanged. Production waits for the owner's OK on the dry run.
 
 ### S1a — pick a groove, and play it in Staff (crf-staff lead)
-- **Depends on:** nothing here. It uses the published 0.2.0 player and the grants already in production, so it can start now.
+- **Depends on:** Contract 4, and C1's style grant before its tests and release. It uses the published 0.2.0 player, so building can start now.
 - **Acceptance:**
   - "Groove" appears in the **Add block** menu and the quick-add row, with **Pick a groove** (search by name, filter by style and level, play before choosing).
   - The server checks at save that the picked pattern is published.
@@ -143,12 +149,14 @@ export function createBlankGroove(): V4Payload;
   - The composer and the sent message play the groove in `DrumletPlayer`.
   - **The release switch covers the server too (AC14).** With it off, the API routes, editable block list, fields read, hydration and rendering all behave as they do now, including the kept card from 0019. An unreadable groove also shows the kept card.
   - Tests: save with the switch on, then edit the text with it off, then submit from a page loaded before the change, then reopen with it on. Junction ids, targets, sort and pattern data are unchanged throughout.
-  - Two messages that share a pattern, and two junctions that share a block item, stay independent when one is changed (AC5). A refused final write leaves every existing reference as it was (AC6).
+  - Two messages that share a pattern, and two junctions that share a block item, stay independent when one is changed (AC5). A refused final write leaves every existing Groove item and block link as it was (AC6).
+  - Two editors replacing and removing the same Groove block: the second is stopped. A lost response after a new message, an added block or a replaced block was saved creates no duplicate.
+  - The integrated check under "Verification risks", for a picked groove.
 
 ### S1b — make and edit a groove in Staff (crf-staff lead)
 - **Depends on:** S1a, T1 published, and C1 on the test Directus.
 - **Acceptance:** AC4, AC5 and AC6, plus:
-  - Contract 3 in full, tested with duplicate names, two retries at once, a response lost after the row was created, and a refusal at the pattern write and at the message write.
+  - Contract 3 in full, tested with duplicate names, a changed style or level between retries, a pattern archived before the retry, an edit after the pattern was created, two retries at once, a response lost after the row was created, and a refusal at the pattern write and at the message write.
   - **Edit** always creates a new pattern, named "<original name> (edited)" to start with, and the original row is unchanged.
   - Closing the editor with unsaved changes asks first.
   - The integrated check under "Verification risks" passes.
