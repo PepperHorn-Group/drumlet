@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import type { AudioEngineApi } from '../audio/useAudioEngine.js';
+import type { useAudioEngine } from '../audio/useAudioEngine.js';
 import { hasHits, loadTracks, usePlayerPlayback } from '../player/usePlayerPlayback.js';
 import { selection } from './sounds.js';
 import type { SequencerState, Track } from '../state/sequencerReducer.js';
@@ -28,7 +28,7 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
     return () => { current.clear(); previousVoices.current = undefined; };
   }, [options.audioHost]);
 
-  async function syncTracks(audio: AudioEngineApi, next: SequencerState, active: () => boolean) {
+  async function syncTracks(audio: ReturnType<typeof useAudioEngine>, next: SequencerState, active: () => boolean) {
     const current = channels.current;
     const tracks = next.pages[0]!.tracks;
     const last = previousVoices.current;
@@ -36,7 +36,7 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
     previousVoices.current = voices;
     for (const id of current.keys()) {
       if (!voices.has(id)) {
-        audio.discardTrack!(id);
+        audio.discardTrack(id);
         current.delete(id);
       }
     }
@@ -50,7 +50,7 @@ export function useEditorPlayback(state: SequencerState, options: Options) {
         return previous.loading;
       }
       if (previous) {
-        audio.discardTrack!(id);
+        audio.discardTrack(id);
         current.delete(id);
       }
       const newSound = last && last.get(id) !== key && selection(track).key;

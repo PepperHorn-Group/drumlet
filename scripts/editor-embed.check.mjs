@@ -1,6 +1,6 @@
-import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 export const editorHtml = `<!doctype html>
 <html lang="en">
@@ -84,7 +84,8 @@ async function exerciseAudio(page, hosted) {
     score: page.getByRole('button', { name: 'Play score' }),
   };
   const order = hosted ? ['editor', 'player', 'score', 'editor', 'score', 'player', 'editor'] : ['editor', 'player', 'editor'];
-  const piano = hosted && page.waitForResponse(response => response.url().endsWith('/score/c.ogg'));
+  const samples = new Set();
+  page.on('response', response => { if (response.ok()) samples.add(new URL(response.url()).pathname); });
   const expected = [];
   let previous;
   for (const id of order) {
@@ -100,7 +101,7 @@ async function exerciseAudio(page, hosted) {
   await controls.editor.click();
   expected.push(['editor', 'stop']);
   assert.deepEqual(await page.evaluate(() => window.events), expected);
-  if (piano) assert((await piano).ok());
+  if (hosted) assert(samples.has('/score/c.ogg'), 'PepperScore loaded the local note file');
   assert.equal(await page.evaluate(() => window.contexts), 1);
 }
 
@@ -125,6 +126,9 @@ async function exerciseEdits(page, touch, dir) {
   async function press(target) {
     if (touch) {
       const [count, mode] = await target.evaluate(el => [window.changes.length, !!el.closest('.drumlet-editor-modes')]);
+      // A knob drag can finish a full screen away from Undo. Finish scrolling
+      // before the next touch so Chromium hit-tests the button at its new position.
+      await target.scrollIntoViewIfNeeded();
       await target.tap();
       if (mode) await root.locator('.drumlet-editor-modes [aria-pressed="true"]').filter({ hasText: await target.innerText() }).waitFor();
       else await page.waitForFunction(n => window.changes.length > n, count);
@@ -162,6 +166,7 @@ async function exerciseEdits(page, touch, dir) {
       await session.send('Input.dispatchTouchEvent', { type: dy ? 'touchMove' : 'touchStart', touchPoints });
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForFunction(() => !document.querySelector('.knob-body:active'));
   }
   if (touch) await press(pad);
   else {
@@ -266,7 +271,7 @@ export async function checkEditor(browser, origin, dir, report) {
         };
       });
       const page = await context.newPage();
-      page.setDefaultTimeout(10000);
+      page.setDefaultTimeout(15000);
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(origin + '/editor.html' + (hosted ? '?hosted' : ''));

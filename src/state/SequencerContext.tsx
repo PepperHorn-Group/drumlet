@@ -1,10 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useReducer, useEffect, useMemo, type Dispatch, type ReactNode } from 'react';
 import { historyReducer, type HistoryAction, type HistoryState } from './history.js';
-export type { HistoryAction } from './history.js';
 import { createInitialState } from './sequencerReducer.js';
 import type { SequencerState, SequencerAction } from './sequencerReducer.js';
 import { normalizeSequencerState } from './normalizeSequencerState.js';
+
+export type { HistoryAction } from './history.js';
 
 interface SequencerContextValue {
   state: SequencerState;

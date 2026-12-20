@@ -25,7 +25,6 @@ interface AudioTrack extends Track {
 }
 
 export interface AudioEngineApi {
-  discardTrack?: (id: string) => void;
   getContext: () => AudioContext;
   ensureRunning: () => Promise<AudioContext>;
   stopAudio?: () => void;
@@ -39,7 +38,10 @@ export interface AudioEngineApi {
   instrumentsRef: MutableRefObject<Map<string, InstrumentEntry>>;
 }
 
-type StoppableAudioEngine = AudioEngineApi & Required<Pick<AudioEngineApi, 'stopAudio'>>;
+type StoppableAudioEngine = AudioEngineApi & {
+  stopAudio(): void;
+  discardTrack(id: string): void;
+};
 
 type HostContext = Pick<AudioHost, 'getAudio' | 'resume'>;
 

@@ -32,15 +32,14 @@ export function travel<T>(hist: HistoryState<T>, action: HistoryAction): History
       present: previous,
       future: [hist.present, ...hist.future],
     };
-  } else {
-    if (hist.future.length === 0) return hist;
-    const next = hist.future[0]!;
-    return {
-      past: [...hist.past, hist.present],
-      present: next,
-      future: hist.future.slice(1),
-    };
   }
+  if (hist.future.length === 0) return hist;
+  const next = hist.future[0]!;
+  return {
+    past: [...hist.past, hist.present],
+    present: next,
+    future: hist.future.slice(1),
+  };
 }
 
 export function record<T>(hist: HistoryState<T>, next: T, group?: string | symbol): HistoryState<T> {

@@ -61,8 +61,8 @@ function setup(row = '1111111111111111', b = 120) {
 
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const notes = () => sound.start.mock.calls.map(([event]) => event.note);
-const choose = (group: string): Edit => ({
-  type: 'SET_TRACK_SOURCE', trackIndex: 0, sourceType: 'drumMachine', instrument: 'TR-808', group, name: group,
+const choose = (group: string, trackIndex = 0): Edit => ({
+  type: 'SET_TRACK_SOURCE', trackIndex, sourceType: 'drumMachine', instrument: 'TR-808', group, name: group,
 });
 
 it('keeps the submitted split intact and edits the next unscheduled step', async () => {
@@ -142,4 +142,18 @@ it('cannot restart after another player claims playback during preparation', asy
   await tick(250);
   expect(h.onPlay).not.toHaveBeenCalled();
   expect(notes()).toEqual([]);
+});
+
+it('prepares added tracks and silent sound changes once before their first hit', async () => {
+  const h = setup();
+  await act(h.result.current.play);
+  await h.change({ type: 'ADD_TRACK' });
+  await h.change(choose('clap', 1));
+  expect(sound.load).toHaveBeenCalledTimes(3);
+  for (const trackIndex of [1, 3]) {
+    await h.change({ type: 'TOGGLE_CELL', pageIndex: 0, trackIndex, stepIndex: 0 });
+  }
+  await tick(100);
+  expect(notes()).toEqual(['hihat-close', 'clap', 'kick']);
+  expect(sound.load).toHaveBeenCalledTimes(3);
 });

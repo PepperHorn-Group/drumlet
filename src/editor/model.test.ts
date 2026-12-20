@@ -85,8 +85,11 @@ it.each(changes)('preserves explicit defaults and untouched rows on $type', acti
       else {
         expected.sp = expected.bb * 4;
         expected.pg.forEach(page => {
-          page.s = page.s.map(row => row && row.slice(0, expected.sp + (row.startsWith('(') ? 6 : 0))
-            .padEnd(expected.sp + (row.startsWith('(') ? 6 : 0), '0'));
+          page.s = page.s.map(row => {
+            if (!row) return 0;
+            const length = expected.sp + (row.startsWith('(') ? 6 : 0);
+            return row.slice(0, length).padEnd(length, '0');
+          });
           page.k = page.k!.map(row => row && row.slice(0, expected.sp).padEnd(expected.sp, '-'));
         });
       }
@@ -134,4 +137,15 @@ it('guards both drawing limits and permits existing extra tracks and pages', () 
   expect(extra.payload.pg).toHaveLength(33);
   expect(() => edit(extra, { type: 'ADD_PAGE' })).toThrow(/32/);
   expect(() => edit(extra, { type: 'ADD_TRACK' })).toThrow(/16/);
+});
+
+it('restores explicit defaults and metadata across reset, undo and redo', () => {
+  const initial = openGroove(full);
+  const original = { ...createBlankGroove(), pm: { version: 5 } };
+  const reset = edit(initial, { type: 'RESET', original });
+  expect(reset.bytes).toBe(JSON.stringify(canonicalV4(original)));
+  const history = record({ past: [], present: initial, future: [] }, reset);
+  const undone = travel(history, { type: 'UNDO' });
+  expect(undone.present.bytes).toBe(JSON.stringify(canonicalV4(full)));
+  expect(travel(undone, { type: 'REDO' }).present.bytes).toBe(reset.bytes);
 });

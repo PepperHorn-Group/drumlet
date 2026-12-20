@@ -59,7 +59,7 @@ assert(walk('editor.js').some(file => graph[file].sources.includes('editor/Druml
 const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
 const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));
 assert.equal(notation.length, 1, 'Expected one notation chunk importing Verovio');
-assert(walk("index.js").some(file => graph[file].dynamicImports.includes(notation[0])), "Notation chunk must be a dynamic import");
+assert(walk('index.js').some(file => graph[file].dynamicImports.includes(notation[0])), 'Notation chunk must be a dynamic import');
 assert(readdirSync(dist).some(name => /^Petaluma.*\.zip$/.test(name) && statSync(resolve(dist, name)).size > 0));
 read('licenses/Petaluma-OFL.txt');
 read('licenses/bundled.md');

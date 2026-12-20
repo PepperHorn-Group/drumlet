@@ -15,10 +15,18 @@ export const kits = [
 ];
 
 export function selection(track: Track) {
-  const id = track.sourceType === 'kit' ? track.kitId : track.sourceType === 'soundfont' ? 'sf' : track.instrument;
+  let id = track.instrument;
+  let key = track.group;
+  if (track.sourceType === 'kit') {
+    id = track.kitId ?? null;
+    key = track.kitSample ?? null;
+  } else if (track.sourceType === 'soundfont') {
+    id = 'sf';
+    key = track.soundfontName;
+  } else if (id && key && Object.hasOwn(MACHINE_GROUPS, id) && !Object.hasOwn(Object.prototype, key)) {
+    key = resolveGroup(id, key);
+  }
   const kit = kits.find(k => k.id === id);
-  const key = track.sourceType === 'kit' ? track.kitSample : track.sourceType === 'soundfont'
-    ? track.soundfontName : kit && !Object.hasOwn(Object.prototype, track.group!) ? resolveGroup(track.instrument!, track.group!) : '';
   return { kit, key: kit?.sounds.some(s => s.key === key) ? key : '' };
 }
 

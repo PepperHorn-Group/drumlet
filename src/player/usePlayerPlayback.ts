@@ -10,7 +10,7 @@ import { claimPlayback } from './claimPlayback.js';
 import type { DrumletPlayerProps } from './DrumletPlayer.js';
 
 type PlaybackOptions = Pick<DrumletPlayerProps, 'assetBaseUrl' | 'audioHost' | 'onPlay' | 'onStop' | 'onError' | 'onStep'> & {
-  syncTracks?: (audio: AudioEngineApi, state: SequencerState, active: () => boolean) => Promise<void>;
+  syncTracks?: (audio: ReturnType<typeof useAudioEngine>, state: SequencerState, active: () => boolean) => Promise<void>;
 };
 
 let kitQueue = Promise.resolve();

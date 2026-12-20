@@ -128,7 +128,7 @@
   .drumlet-editor-sounds { flex: 1 1 360px; }
 }
 .drumlet-editor .drumlet-editor-play { color: var(--color-text); }
-.drumlet-editor .pad .step-cell-label, .drumlet-editor .step-cell-sticking {
+.drumlet-editor .pad .step-cell-label, .drumlet-editor .step-cell-legends .step-cell-sticking {
   color: #1a1a2e;
   text-shadow: none;
   background: #ffffffde;

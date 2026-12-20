@@ -35,16 +35,17 @@ function check(payload: V4Payload) {
       : `Invalid v4 groove at ${first.path}. ${first.message}`);
   }
   // Every comma adds one part to a split. Count before expanding rows into arrays.
+  const tooBig = 'This groove is too big to edit here';
   let notes = payload.sp * payload.t.length * payload.pg.length;
-  if (notes <= 4096) {
-    for (const page of payload.pg) {
-      for (const row of page.s) {
-        if (row) for (const char of row) if (char === ',' && ++notes > 16384) break;
+  if (notes > 4096) throw new GrooveError('invalid', tooBig);
+  for (const page of payload.pg) {
+    for (const row of page.s) {
+      if (!row) continue;
+      for (const char of row) {
+        if (char === ',' && ++notes > 16384) throw new GrooveError('invalid', tooBig);
       }
     }
-    if (notes <= 16384) return;
   }
-  throw new GrooveError('invalid', 'This groove is too big to edit here');
 }
 
 function snapshot(state: SequencerState, value: V4Payload): Snapshot {
