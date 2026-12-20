@@ -250,7 +250,6 @@ function PlayerSurface({
   const expanded = FullView !== undefined;
   const expandRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const [minHeight, setMinHeight] = useState<number>();
   const openedWith = useRef(display);
   const unpark = useRef<ReturnType<typeof parkPads>>(undefined);
 
@@ -269,20 +268,26 @@ function PlayerSurface({
   function closeFullView() {
     if (!unpark.current) return;
     // A shorter drawing would move the page, so hold the old height until the next change in the message.
-    if (display !== openedWith.current) setMinHeight(surfaceRef.current?.offsetHeight);
+    // React would set it after removing the old drawing, when WebKit has already moved the page.
+    const surface = surfaceRef.current;
+    if (surface && display !== openedWith.current) surface.style.minHeight = `${surface.offsetHeight}px`;
     afterFrame(unpark.current);
     unpark.current = undefined;
     setFullView(undefined);
     expandRef.current?.focus({ preventScroll: true });
   }
 
+  function releaseHeight() {
+    if (surfaceRef.current) surfaceRef.current.style.minHeight = '';
+  }
+
   function chooseDisplay(next: PlayerDisplay) {
-    setMinHeight(undefined);
+    releaseHeight();
     setDisplay(next);
   }
 
   function chooseView(next: PlayerView) {
-    setMinHeight(undefined);
+    releaseHeight();
     setView(next);
   }
 
@@ -312,7 +317,7 @@ function PlayerSurface({
   return (
     <>
       <Freeze when={expanded}>
-        <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2" style={{ minHeight }}>
+        <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2">
           {controls.transport ? (
             <div className={`drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3 ${fullView ? 'min-[440px]:pr-[58px] min-[440px]:gap-x-2 min-[600px]:gap-x-3 min-[440px]:[&_button:not(.drumlet-player-play-btn)]:px-[7px] min-[600px]:[&_button:not(.drumlet-player-play-btn)]:px-2.5' : ''}`} role="group" aria-label="Playback controls">
               <div className="drumlet-player-main-controls flex items-center gap-[inherit]">

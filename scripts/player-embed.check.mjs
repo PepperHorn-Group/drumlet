@@ -476,14 +476,15 @@ async function checkFullViewRows(browser, origin, dir) {
     // Scrolling by hand stops following. Tapping the current row starts it again.
     const top = () => page.locator('dialog').evaluate(node => Math.round(node.scrollTop));
     await page.waitForTimeout(600);
-    const followed = await top();
+    const before = await top();
     await page.mouse.move(200, 500);
     await page.mouse.wheel(0, 120);
-    await page.waitForFunction(from => document.querySelector('dialog').scrollTop > from + 50, followed);
+    await page.waitForFunction(from => document.querySelector('dialog').scrollTop > from + 50, before);
     await page.waitForTimeout(700);
-    assert.notEqual(await top(), followed, 'a manual scroll is kept');
+    assert.notEqual(await top(), before, 'a manual scroll is kept');
     await page.locator('.full-view-row[data-current] .full-view-beat').last().click();
-    await page.waitForFunction(to => Math.abs(document.querySelector('dialog').scrollTop - to) < 1, followed);
+    await page.waitForFunction(() => Math.abs(document.querySelector('[data-current]').getBoundingClientRect().top
+      - document.querySelector('.full-view-bar').getBoundingClientRect().bottom) < 1);
   });
 }
 
