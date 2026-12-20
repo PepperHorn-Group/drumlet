@@ -113,11 +113,6 @@ export function useTransport(
       state._onPageAdvance?.(pageIndex);
     }
 
-    // A resize can strand the next unscheduled step past the new end.
-    if (cursor.step >= state.stepsPerPage) {
-      nextPositionRef.current = { page: pageIndex, step: 0 };
-    }
-
     const settings = {
       mode,
       pages: state.pages.length,
@@ -125,6 +120,17 @@ export function useTransport(
       chain: state.chainMode,
       loop: state.loopGroove ?? true,
     };
+
+    // A resize can strand the next unscheduled step past the new end.
+    if (nextPositionRef.current.step >= settings.stepsPerPage) {
+      const next = advancePosition({ page: pageIndex, step: settings.stepsPerPage - 1 }, settings);
+      if (!next) {
+        endTimeRef.current = nextStepTimeRef.current;
+        return;
+      }
+      nextPositionRef.current = next;
+      if (mode === 'page' && next.page !== pageIndex) state._onPageAdvance?.(next.page);
+    }
 
     const bpm = state.bpm || 120;
     const beatNv = NOTE_VALUES.find((n) => n.key === state.noteValue) ?? NOTE_VALUES[3];

@@ -118,7 +118,8 @@ it('plays a first hit, keeps the other track going on a late failure and follows
 it('wraps into a shortened bar without a missing beat and plays an added page without reloading', async () => {
   const h = setup();
   await act(h.result.current.play);
-  await tick(1100);
+  await tick(1120);
+  expect(h.result.current.step).toBe(8);
   expect(notes()).toHaveLength(9);
   await h.change({ type: 'SIGNATURE', label: '2/4' });
   expect(h.result.current.step).toBeLessThan(8);
