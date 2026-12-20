@@ -390,6 +390,7 @@ function PlayerSurface({
           onSeek={playback.seek}
           onDrawn={full.drawInMessage}
           onClose={full.close}
+          onDismiss={full.dismiss}
           onClosed={full.closed}
         />
       )}

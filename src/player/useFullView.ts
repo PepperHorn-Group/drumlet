@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { afterFrame } from './afterFrame.js';
-import { holdHeight, parkPads, releasePads, showPadsInFrames } from './parkPads.js';
+import { holdHeight, parkPads, releasePads, showAllPads, showPadsInFrames } from './parkPads.js';
 
 type Display = 'grid' | 'notation';
 type FullView = typeof import('./FullView.js').default;
@@ -20,6 +21,13 @@ function loadFullView() {
     again = !second;
     throw error;
   });
+}
+
+/** The view went without waiting for the message. Gets it ready before the browser draws again. */
+function restore(element: HTMLElement | null, { display, openedWith, shown }: { display: Display; openedWith: Display; shown: boolean }) {
+  if (!element || !shown) return;
+  if (display !== openedWith && !element.style.minHeight) holdHeight(element);
+  showAllPads(element);
 }
 
 /** Takes back the last request to open a view, on any player in the page. */
@@ -51,13 +59,20 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
 
+  const latest = useRef({ display, openedWith, shown: false });
   useLayoutEffect(() => {
+    latest.current = { display, openedWith, shown: phase !== 'closed' && phase !== 'loading' && phase !== 'failed' };
+  });
+
+  useLayoutEffect(() => {
+    const element = surface.current;
     if (!enabled) return;
     return () => {
       request.current = undefined;
+      restore(element, latest.current);
       setPhase('closed');
     };
-  }, [enabled]);
+  }, [enabled, surface]);
 
   useEffect(() => {
     const element = surface.current;
@@ -125,6 +140,14 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     setPhase('closing');
   }
 
+  /** The browser closes the dialog at once, as after a second Escape. */
+  function dismiss() {
+    request.current = undefined;
+    restore(surface.current, latest.current);
+    flushSync(() => setPhase('closed'));
+    button.current?.focus({ preventScroll: true });
+  }
+
   function closed() {
     const mine = request.current;
     afterFrame(() => {
@@ -146,6 +169,6 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     shown: covered ? openedWith : display,
     both,
     gridTracks: drawingGrid ? drawnTracks : Infinity,
-    open, close, closed, drawInMessage,
+    open, close, closed, dismiss, drawInMessage,
   };
 }

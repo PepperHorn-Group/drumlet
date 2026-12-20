@@ -38,6 +38,8 @@ interface FullViewProps {
   onDrawn(): void;
   /** Someone wants to close the view. It closes once `leaving` is set. */
   onClose(): void;
+  /** The browser closes the view now, without waiting. */
+  onDismiss(): void;
   onClosed(): void;
 }
 
@@ -81,7 +83,7 @@ function Toggle({ name, pressed, showName, onClick }: {
 
 export default function FullView({
   name, state, step, isPlaying, display, playButton, leaving,
-  setDisplay, setBpm, setLoop, onSeek, onDrawn, onClose, onClosed,
+  setDisplay, setBpm, setLoop, onSeek, onDrawn, onClose, onDismiss, onClosed,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -150,6 +152,7 @@ export default function FullView({
       className="full-view [position:revert]! inset-0! m-0! h-full! max-h-none! w-full! max-w-none! overflow-x-hidden! overflow-y-auto! overscroll-contain! rounded-none! border-0! bg-card! p-0! text-text! opacity-100! [animation:none]! [filter:none]! [transform:none]! [transition:none]! backdrop:hidden! open:block! [container:dp-player/inline-size]!"
       aria-label="Full view"
       onCancel={event => {
+        if (!event.cancelable) return onDismiss();
         event.preventDefault();
         onClose();
       }}
