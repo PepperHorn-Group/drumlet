@@ -10,7 +10,8 @@ vi.mock('../notation/renderStaff.js', () => ({
     const bars = Math.max(1, Math.floor(width / (scale * 8)));
     return { bars, scale: Math.min(scale, width / 8) };
   },
-  renderDrumStaff: (host: HTMLElement, options: { layout: string }) => {
+  renderDrumStaff: (host: HTMLElement, options: { layout: string }, signal?: AbortSignal) => {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const { layout } = options;
     renderOptions(options);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

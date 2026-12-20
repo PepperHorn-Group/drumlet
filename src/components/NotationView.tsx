@@ -327,6 +327,7 @@ function NotationView({
   }), [viewLayout, mergedTracks, totalSteps, stepValue, noteValue, stepsPerBeat, beatsPerBar, effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings]);
 
   const hasScore = mergedTracks.length > 0 && totalSteps > 0;
+  const splitStart = !!stacked;
   const canRender = hasScore && (endless || barsPerLine !== null || scoreWidth > 0);
   useEffect(() => {
     const el = containerRef.current;
@@ -337,7 +338,12 @@ function NotationView({
     }
 
     const controller = new AbortController();
-    renderDrumStaff(el, options, controller.signal)
+    // Notes wait while the score engine starts, and again while it engraves. A cancelled render only
+    // starts the engine, so the full view can leave a gap between the two.
+    const started = splitStart
+      ? renderDrumStaff(el, options, AbortSignal.abort()).catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 4)))
+      : Promise.resolve();
+    started.then(() => renderDrumStaff(el, options, controller.signal))
       .then((result) => {
         if (!controller.signal.aborted) setRendered({ options, attempt, result });
       })
@@ -351,7 +357,7 @@ function NotationView({
       });
 
     return () => controller.abort();
-  }, [options, attempt, canRender]);
+  }, [options, attempt, canRender, splitStart]);
 
   const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
   const layout = hasScore ? current?.result : undefined;
