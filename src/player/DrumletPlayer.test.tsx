@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createRef, useState } from 'react';
+import { createRef, StrictMode, useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getKitBaseUrl } from '../audio/customKits.js';
 import { serializeProject } from '../state/projectSerializer.js';
@@ -353,5 +353,97 @@ describe('DrumletPlayer', () => {
     expect(await screen.findByText('endless score, step -1')).toBeTruthy();
     fireEvent.click(toolbar.getByRole('button', { name: 'Grid' }));
     expect(container.querySelectorAll('.endless-page-heading').length).toBeGreaterThan(1);
+  });
+});
+
+describe('full view', () => {
+  // Role queries take seconds in a page with this many pads.
+  const find = <T extends HTMLElement>(selector: string) => waitFor(() => {
+    const element = document.querySelector<T>(selector);
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  const openButton = () => document.querySelector<HTMLElement>('.drumlet-player-full-view-btn');
+  const closeButton = () => find<HTMLButtonElement>('.full-view-close-btn');
+  const dialog = () => document.querySelector('dialog');
+
+  beforeAll(async () => {
+    await loadStockRhythms();
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement) { this.open = true; },
+      close(this: HTMLDialogElement) {
+        if (!this.open) return;
+        this.open = false;
+        setTimeout(() => this.dispatchEvent(new Event('close')));
+      },
+    });
+    Element.prototype.scrollTo = () => {};
+  });
+  beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); });
+
+  it.each([{ fullView: false }, { chrome: 'none' }] as const)('has no button with %j', async props => {
+    const { container } = render(<DrumletPlayer groove={groove} {...props} />);
+    await waitFor(() => expect(container.querySelector('.endless-grid')).not.toBeNull());
+    expect(openButton()).toBeNull();
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(['full', 'minimal'] as const)('opens over a playing %s player and closes without a play or stop', async chrome => {
+    const onPlay = vi.fn();
+    const onStop = vi.fn();
+    const { container } = render(<DrumletPlayer groove={groove} chrome={chrome} onPlay={onPlay} onStop={onStop} />);
+    fireEvent.click(await readyKey(container));
+    await waitFor(() => expect(onPlay).toHaveBeenCalledTimes(1));
+
+    for (let round = 0; round < 2; round++) {
+      fireEvent.click(openButton()!);
+      const close = await closeButton();
+      expect(document.activeElement).toBe(close);
+      expect(container.contains(dialog())).toBe(true);
+      expect(container.querySelector<HTMLElement>('.endless-track-row .endless-track-page')!.style.width).not.toBe('');
+      fireEvent.click(close);
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(document.activeElement).toBe(openButton());
+    }
+    await waitFor(() => expect([...container.querySelectorAll<HTMLElement>('.endless-track-page')]
+      .every(({ style }) => !style.width && !style.height)).toBe(true));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('shares tempo, Loop and display with the player in the message', async () => {
+    const { container } = render(<DrumletPlayer groove={groove} bpm={100} />);
+    await readyKey(container);
+    fireEvent.click(openButton()!);
+    await closeButton();
+    const messageTempo = container.querySelector('.drumlet-player-tempo [role=slider]')!;
+    fireEvent.keyDown(await find('.full-view-tempo [role=slider]'), { key: 'ArrowUp' });
+    fireEvent.click(await find('.full-view-loop-btn'));
+    fireEvent.click(await find('.full-view-notation-btn'));
+    expect(messageTempo.getAttribute('aria-valuenow')).toBe('100');
+
+    fireEvent.click(await closeButton());
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(messageTempo.getAttribute('aria-valuenow')).toBe('101');
+    expect(container.querySelector('.drumlet-player-loop-btn')!.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.drumlet-player-notation-btn')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('closes when the groove changes or the player goes away, and survives Strict Mode', async () => {
+    const element = (input: GrooveInput) => <StrictMode><DrumletPlayer groove={input} /></StrictMode>;
+    const { container, rerender, unmount } = render(element(groove));
+    await readyKey(container);
+    fireEvent.click(openButton()!);
+    await closeButton();
+    await act(() => new Promise(resolve => setTimeout(resolve, 60)));
+    expect(dialog()?.open).toBe(true);
+
+    rerender(element(share));
+    expect(dialog()).toBeNull();
+    await readyKey(container);
+    fireEvent.click(openButton()!);
+    await closeButton();
+    unmount();
+    expect(dialog()).toBeNull();
   });
 });

@@ -3,9 +3,16 @@ import { expect, it, vi } from 'vitest';
 import { createInitialState } from '../state/sequencerReducer.js';
 import NotationView from './NotationView.js';
 
+const renderOptions = vi.hoisted(() => vi.fn());
 vi.mock('../notation/renderStaff.js', () => ({
-  fitStaffToWidth: () => ({ bars: 2, scale: 45 }),
-  renderDrumStaff: (host: HTMLElement, { layout }: { layout: string }) => {
+  // One bar takes 8px for each unit of scale.
+  fitStaffToWidth: (width: number, _steps: number, scale: number) => {
+    const bars = Math.max(1, Math.floor(width / (scale * 8)));
+    return { bars, scale: Math.min(scale, width / 8) };
+  },
+  renderDrumStaff: (host: HTMLElement, options: { layout: string }) => {
+    const { layout } = options;
+    renderOptions(options);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.dataset.scoreLayout = layout;
     host.replaceChildren(svg);
@@ -32,4 +39,23 @@ it('shows one score through a wrapped → endless → wrapped switch', async () 
   await expectScore('endless');
   rerender(<NotationView {...props} layout="wrapped" />);
   await expectScore('wrapped');
+});
+
+it.each([
+  [1600, 2, 62],
+  [800, 2, 50],
+  [300, 1, 37],
+])('fills a %ipx full view with %i bars per line at scale %i, without a toolbar', async (width, bars, scale) => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private notify: (entries: { contentRect: { width: number } }[]) => void) {}
+    observe() { this.notify([{ contentRect: { width } }]); }
+    disconnect() {}
+  });
+  const { pages, stepsPerPage, noteValue, stepValue } = createInitialState();
+  const props = { pages, stepsPerPage, noteValue, stepValue, currentStep: -1, currentPageIndex: 0 };
+  const stacked = { scroller: document.createElement('div'), top: 48, isPlaying: false };
+  const { container } = render(<NotationView {...props} stacked={stacked} />);
+  await waitFor(() => expect(container.querySelector('svg[data-score-layout]')).not.toBeNull());
+  expect(renderOptions.mock.lastCall![0]).toMatchObject({ barsPerLine: bars, scale });
+  expect(container.querySelectorAll('button')).toHaveLength(0);
 });

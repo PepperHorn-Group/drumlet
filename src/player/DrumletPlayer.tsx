@@ -186,9 +186,10 @@ const PADS_PER_FRAME = 32;
 /**
  * Opening or closing a modal restyles every element behind it, and drawing many pads at once takes
  * as long. Skip the message's pads while the modal is open, so a long groove doesn't hold up the
- * notes. The returned function hands them back over a few frames, the ones on screen first.
+ * notes. The returned function hands them back over a few frames, the ones on screen first, and stops
+ * if the view opens again.
  */
-function parkPads(surface: HTMLElement, stepsPerPage: number) {
+function parkPads(surface: HTMLElement, stepsPerPage: number, reopened: () => boolean) {
   const parked: { element: HTMLElement; page: number }[] = [];
   for (const row of surface.querySelectorAll('.endless-track-row')) {
     row.querySelectorAll<HTMLElement>('.endless-track-page').forEach((element, page) => parked.push({ element, page }));
@@ -212,6 +213,7 @@ function parkPads(surface: HTMLElement, stepsPerPage: number) {
     while (onScreen.length) batches.push(onScreen.splice(0, perFrame));
     batches.push(...pages.filter(Boolean));
     const next = () => {
+      if (reopened()) return;
       for (const { style } of batches.shift() ?? []) Object.assign(style, { width: '', height: '', contentVisibility: '' });
       if (batches.length) afterFrame(next);
     };
@@ -260,7 +262,7 @@ function PlayerSurface({
     loadFullView().then(module => {
       if (!surfaceRef.current || unpark.current) return;
       openedWith.current = display;
-      unpark.current = parkPads(surfaceRef.current, stepsPerPage);
+      unpark.current = parkPads(surfaceRef.current, stepsPerPage, () => unpark.current !== undefined);
       afterFrame(() => setFullView(() => module.default));
     }, () => {});
   }
