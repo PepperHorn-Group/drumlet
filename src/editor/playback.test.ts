@@ -10,17 +10,20 @@ import { useEditorPlayback } from './useEditorPlayback.js';
 const sound = vi.hoisted(() => ({
   load: vi.fn(async () => {}),
   start: vi.fn(),
+  stop: vi.fn(),
+  disconnect: vi.fn(),
   volume: vi.fn(),
 }));
 
 vi.mock('smplr', () => {
   class Instrument {
     load = sound.load();
-    stop = vi.fn();
-    disconnect = vi.fn();
+    id = sound.load.mock.calls.length;
+    stop(options: unknown) { sound.stop(this.id, options); }
+    disconnect() { sound.disconnect(this.id); }
     output = { setVolume: sound.volume, addEffect: vi.fn() };
     getGroupNames = () => [];
-    start = sound.start;
+    start(event: unknown) { sound.start(event, this.id); }
   }
   class Reverb {
     input = { disconnect: vi.fn() };
@@ -82,16 +85,18 @@ it('never plays the old voice while loading, even when the last choice resolves 
   const h = setup();
   await act(h.result.current.play);
   await tick(100);
-  let finish!: () => void;
-  sound.load.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  const load = pendingLoad();
   await h.change(choose('snare'));
+  expect(sound.stop).toHaveBeenCalledWith(1, { time: 0 });
+  expect(sound.disconnect).toHaveBeenCalledWith(1);
   await tick(250);
   expect(notes()).toEqual(['hihat-close']);
   await h.change(choose('kick'));
   await tick(150);
-  await act(async () => finish());
+  await act(async () => load.resolve());
   await tick(150);
   expect(notes().slice(1)).toEqual(['kick', 'kick', 'kick']);
+  expect(sound.start.mock.calls.map(([, id]) => id)).toEqual([1, 3, 3, 3]);
   expect(h.onError).not.toHaveBeenCalled();
 });
 
@@ -103,12 +108,11 @@ it('plays a first hit, keeps the other track going on a late failure and follows
   undo();
   expect(sound.volume).toHaveBeenLastCalledWith(102);
   await h.change({ type: 'TOGGLE_CELL', pageIndex: 0, trackIndex: 1, stepIndex: 2 });
-  let fail!: (error: Error) => void;
-  sound.load.mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject; }));
+  const load = pendingLoad();
   await h.change(choose('kick'));
   await tick(100);
   const error = new Error('bad sample');
-  await act(async () => fail(error));
+  await act(async () => load.reject(error));
   await tick(300);
   expect(h.onError).toHaveBeenCalledWith(error);
   expect(h.result.current.isPlaying).toBe(true);
@@ -134,14 +138,13 @@ it('wraps into a shortened bar without a missing beat and plays an added page wi
 
 it('cannot restart after another player claims playback during preparation', async () => {
   const h = setup();
-  let finish!: () => void;
-  sound.load.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  const load = pendingLoad();
   let start!: Promise<void>;
   await act(async () => { start = h.result.current.play(); });
   await tick(5);
   expect(sound.load).toHaveBeenCalled();
   act(() => { claimPlayback('other', () => {})(); });
-  await act(async () => { finish(); await start; });
+  await act(async () => { load.resolve(); await start; });
   await tick(250);
   expect(h.onPlay).not.toHaveBeenCalled();
   expect(notes()).toEqual([]);
@@ -210,4 +213,37 @@ it.each(['stop', 'replace', 'stop and replace', 'unmount'])('reports a late fail
     expect(sound.load).toHaveBeenCalledTimes(3);
     expect(notes().at(-1)).toBe('snare');
   }
+});
+
+it('keeps the latest load pending when an older one finishes and applies volume edits on arrival', async () => {
+  const h = setup();
+  await act(h.result.current.play);
+  const old = pendingLoad();
+  await h.change(choose('snare'));
+  const latest = pendingLoad();
+  await h.change(choose('kick'));
+  await act(async () => old.resolve());
+  await h.change({ type: 'VOLUME', trackIndex: 0, value: 10 });
+  await act(async () => latest.resolve());
+  await tick(100);
+  expect(sound.start.mock.lastCall![1]).toBe(3);
+  expect(sound.volume).toHaveBeenLastCalledWith(13);
+});
+
+it('loads instruments again when moving to another audio host', async () => {
+  const host = () => {
+    const context = new AudioContext();
+    return { getAudio: () => ({ context, master: context.createGain() }), resume: async () => true,
+      claim: vi.fn(), release: vi.fn() };
+  };
+  const groove = createBlankGroove();
+  groove.pg[0]!.s[0] = '1000000000000000';
+  const { state } = openGroove(groove);
+  const h = renderHook(audioHost => useEditorPlayback(state, { audioHost }), { initialProps: host() });
+  await act(h.result.current.play);
+  act(h.result.current.stop);
+  h.rerender(host());
+  await act(h.result.current.play);
+  await tick(100);
+  expect(sound.start.mock.lastCall![1]).toBe(2);
 });
