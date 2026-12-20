@@ -849,7 +849,9 @@ function timeFullView(page) {
     find('.drumlet-player-full-view-btn').click();
     await until(rowsDrawn, 5000);
     find('.full-view-notation-btn').click();
-    if (!await until(() => visible(find('dialog .verovio-container svg')) && find('.drumlet-player-surface .verovio-container svg'), 15000)) throw new Error('No score');
+    if (!await until(() => visible(find('dialog .verovio-container svg')), 15000)) throw new Error('No score');
+    // The message draws its own behind the view. If it doesn't, closing is late.
+    await until(() => find('.drumlet-player-surface .verovio-container svg'), 3000);
     await wait(500);
     await act('close after changing to Notation', '.full-view-close-btn', scoreBack, 'the score is not in the message');
 
@@ -884,7 +886,7 @@ async function checkFullViewTiming(browser, origin, dir) {
         if (attempt === 6 || !error.message.includes('inconclusive')) throw error;
       }
     }
-    // Late notes need bad luck as well as a long task: drawing 1,024 pads at once takes about 200 ms.
+    // Late notes need bad luck as well as a long task. Drawing 1,024 pads at once has taken 50 to 200 ms.
     if (cpu === 1) assert.ok(longest < 130, `${groove}: opening blocks the page for ${longest} ms`);
     results.push(`${name}, to spare: ${spare}; longest task while opening ${longest} ms`);
   }

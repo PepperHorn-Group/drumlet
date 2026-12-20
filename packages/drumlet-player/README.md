@@ -58,18 +58,23 @@ The button at the top right opens the groove over the whole page, in rows from
 top to bottom. Each row holds as many whole bars as fit, and nothing scrolls
 sideways. The rows follow the playhead, and tapping a pad moves playback there.
 
-Opening and closing in Grid doesn't interrupt playback. Drawing a score holds
-up the page for a moment, so notes can be late when the view opens in or
-changes to Notation. Tempo, Loop and Grid or Notation carry over to the player
-in the page.
+Opening in Grid and closing don't interrupt playback. Drawing a score holds up
+the page for a moment, so notes can be late when the view opens in or changes
+to Notation. On a slow device, `view="paged"` can also be late when it closes in
+Notation, as it is at each page turn. Tempo, Loop and Grid or Notation carry over
+to the player in the page.
+
+Above the score is the groove's name, if it's a stock rhythm or a named project.
 
 The view is a modal `<dialog>` inside the player, so it shows above sticky
 headers and the page behind it can't be used. Close it with its button, Escape
 or Back on Android. It adds nothing to the browser history. The browser's own
 Back button leaves the page as usual.
 
-The view loads in its own chunk after the player mounts. Changing the groove or
-removing the player closes it.
+The view loads in its own chunk after the player mounts. A tap before it's ready
+shows a spinner on the button. If it can't load, a short message says so, the
+player keeps working and another tap tries again. Changing the groove, passing
+`fullView={false}` or removing the player closes the view.
 
 ## Host audio
 
