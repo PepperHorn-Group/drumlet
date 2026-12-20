@@ -46,7 +46,7 @@ const props = { groove: payload, audioHost, assetBaseUrl: '/custom-player-assets
 createRoot(document.querySelector('#demo')).render(
   <>
     <h1 className="demo-title">{name}</h1>
-    <DrumletEditor {...props} {...callbacks('editor')} ref={window.editor}
+    <DrumletEditor {...props} theme={location.search.includes("dark") ? "dark" : "light"} {...callbacks('editor')} ref={window.editor}
       onChange={(value, { dirty }) => {
         if (!validateV4(value).ok) throw Error('Invalid edit');
         window.changes.push({ value, dirty });
@@ -116,6 +116,10 @@ async function exerciseEdits(page, touch, dir) {
   const width = () => root.evaluate(el => [el.offsetWidth, el.scrollWidth, document.documentElement.scrollWidth]);
   assert.deepEqual(await width(), [375, 375, 375]);
 
+  assert.equal(await root.getAttribute('data-theme'), touch ? 'dark' : 'light');
+  assert.deepEqual(await root.locator('select').evaluateAll(fields => fields.map(el => getComputedStyle(el).alignItems)),
+    Array(4).fill('center'));
+
   async function focus(target) {
     for (let i = 0; i < 40; i++) {
       if (await target.evaluate(el => document.activeElement === el)) return;
@@ -181,6 +185,14 @@ async function exerciseEdits(page, touch, dir) {
   for (const symbol of ['R', 'L', 'B', '-', 'R']) {
     await press(pad);
     assert.equal(((await get()).pg[0].k[0] || '--')[1], symbol);
+    if (symbol === 'L') {
+      const labels = await root.locator('.step-cell-label, .step-cell-sticking').evaluateAll(elements =>
+        elements.filter(el => {
+          const style = getComputedStyle(el);
+          return parseFloat(style.paddingInlineStart) >= 3 && style.lineHeight === style.fontSize;
+        }).map(el => el.textContent));
+      assert(labels.includes('L') && labels.includes('M') && labels.includes('H'));
+    }
   }
   await press(button('Hits'));
   if (!touch) {
@@ -284,7 +296,7 @@ export async function checkEditor(browser, origin, dir, report) {
       page.setDefaultTimeout(15000);
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
-      await page.goto(origin + '/editor.html' + (hosted ? '?hosted' : ''));
+      await page.goto(origin + '/editor.html' + (hosted ? '?hosted&dark' : ''));
       await page.locator('.drumlet-editor-play').waitFor();
       await exerciseAudio(page, hosted);
       await page.reload();

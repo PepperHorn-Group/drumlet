@@ -132,10 +132,17 @@
   color: #1a1a2e;
   text-shadow: none;
   background: #ffffffde;
+  padding: 2px 4px;
+  line-height: 1;
+  top: 0;
   border-radius: 4px;
 }
 
+.drumlet-editor .step-cell-velocity { min-height: 18px; }
+.drumlet-editor .step-cell-legends { gap: 1px; }
+
 @supports (appearance: base-select) {
+  .drumlet-editor-field select { align-items: center; }
   .drumlet-editor-field select, .drumlet-editor-field select::picker(select) {
     appearance: base-select;
     color: var(--color-text);
