@@ -163,7 +163,7 @@ async function exerciseEdits(page, touch, dir) {
       await focus(dial);
       return page.keyboard.press('ArrowUp');
     }
-    await dial.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await dial.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
     const box = await dial.boundingBox();
     for (const [i, dy] of [0, 8, 16, distance].entries()) {
       const touchPoints = [{ x: box.x + 24, y: box.y + 24 - dy }];
