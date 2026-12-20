@@ -65,6 +65,8 @@ None.
 ---
 ## Receiver ack
 
+Replacement ack, 2026-12-21, Codex gpt-6.3-astra high. I took over PR #65 at 5f81c4d on orch/0023-t1-full-view-r4. I will fix all five round-two findings within T1, measure cold and warm scheduling through restoration, and leave port 5431 and S59 alone. I read projects/drumlet and the accepted Paged exception on main. No open questions.
+
 Acked 2026-12-20 by the Claude implementer.
 
 I will add a "Full view" button to the player. It opens a native modal `<dialog>` inside `.drumlet-player`, drawn from the state the message already uses, so `AudiblePlayer` never remounts. Grid draws rows from a pure `rowLayout` function, with pads only near the screen and one button per beat. Notation reuses `NotationView` with at most two bars per line. The message's drawing is frozen while the view is open, and its height doesn't change.
