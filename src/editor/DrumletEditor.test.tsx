@@ -86,3 +86,34 @@ it('groups key repeats separately for each hold and keeps 50 undo steps', () => 
   }
   expect(ref.current!.isDirty()).toBe(false);
 });
+
+function drag(dial: HTMLElement, ...positions: number[]) {
+  fireEvent.pointerDown(dial, { pointerId: 1, clientY: 100 });
+  for (const clientY of positions) fireEvent.pointerMove(dial, { pointerId: 1, clientY });
+  fireEvent.pointerUp(dial, { pointerId: 1 });
+}
+
+it.each(['Tempo', 'Swing', 'Volume'])('drops a round-trip %s drag without losing earlier edits or Redo', name => {
+  const ref = createRef<DrumletEditorHandle>();
+  const groove = createBlankGroove();
+  const { container, getByText, getByLabelText } = render(<DrumletEditor ref={ref} groove={groove} />);
+  const dial = getByLabelText(name);
+  fireEvent.click(container.querySelector('.step-cell')!);
+  const hit = ref.current!.getPayload();
+  drag(dial, 92, 84, 100);
+  expect(ref.current!.getPayload()).toEqual(hit);
+  fireEvent.click(getByText('Undo'));
+  expect(ref.current!.isDirty()).toBe(false);
+  drag(dial, 92, 100);
+  expect(getByText('Undo').hasAttribute('disabled')).toBe(true);
+  fireEvent.click(getByText('Redo'));
+  expect(ref.current!.getPayload()).toEqual(hit);
+  drag(dial, 92, 84);
+  const changed = ref.current!.getPayload();
+  expect(changed).not.toEqual(hit);
+  drag(dial, 104, 108);
+  fireEvent.click(getByText('Undo'));
+  expect(ref.current!.getPayload()).toEqual(changed);
+  fireEvent.click(getByText('Undo'));
+  expect(ref.current!.getPayload()).toEqual(hit);
+});

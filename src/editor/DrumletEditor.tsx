@@ -83,6 +83,7 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
 }) {
   const [history, setHistory] = useState<HistoryState<Snapshot>>({ past: [], present: initial, future: [] });
   const current = useRef(history);
+  const gestureStart = useRef(history);
   const [message, setMessage] = useState('');
   const [hands, setHands] = useState(false);
   const [selectedId, select] = useState('');
@@ -99,17 +100,23 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
     const before = current.current;
     let after: HistoryState<Snapshot>;
     try {
-      after = action.type === 'UNDO' || action.type === 'REDO'
-        ? travel(before, action)
-        : record(before, edit(before.present, action), gesture);
+      if (action.type === 'UNDO' || action.type === 'REDO') {
+        after = travel(before, action);
+      } else {
+        // A dial reports absolute values. Returning to the start also restores Redo.
+        if (gesture && gesture !== before.group) gestureStart.current = before;
+        const start = gesture ? gestureStart.current : before;
+        const next = edit(start.present, action);
+        after = next.bytes === start.present.bytes ? start : record(start, next, gesture);
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Cannot make this change.');
       return;
     }
     setMessage('');
-    if (after.present.bytes === before.present.bytes) return;
     current.current = after;
     setHistory(after);
+    if (after.present.bytes === before.present.bytes) return;
     if (action.type === 'ADD_TRACK') select(after.present.state.pages[0]!.tracks.at(-1)!.id);
     onChange?.(structuredClone(after.present.payload), { dirty: after.present.bytes !== initial.bytes });
   }

@@ -101,6 +101,7 @@ export function edit(before: Snapshot, action: Edit): Snapshot {
   switch (action.type) {
     case 'SIGNATURE': next = resize(before, action.label); break;
     case 'VOLUME':
+      if (state.pages[0]!.tracks[action.trackIndex]!.volume === action.value) return before;
       next = sequencerReducer(state, { ...action, type: 'SET_TRACK_PROP', prop: 'volume' });
       break;
     case 'SET_BPM': next = sequencerReducer(state, { ...action, bpm: Math.round(action.bpm) }); break;

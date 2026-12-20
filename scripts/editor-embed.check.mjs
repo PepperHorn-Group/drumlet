@@ -153,7 +153,7 @@ async function exerciseEdits(page, touch, dir) {
     }
     assert.equal(await select.evaluate(el => el.selectedOptions[0].text), name);
   }
-  async function turn(label) {
+  async function turn(label, distance = 24) {
     const dial = root.getByRole('slider', { name: label });
     if (!touch) {
       await focus(dial);
@@ -161,9 +161,9 @@ async function exerciseEdits(page, touch, dir) {
     }
     await dial.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const box = await dial.boundingBox();
-    for (const dy of [0, 8, 16, 24]) {
+    for (const [i, dy] of [0, 8, 16, distance].entries()) {
       const touchPoints = [{ x: box.x + 24, y: box.y + 24 - dy }];
-      await session.send('Input.dispatchTouchEvent', { type: dy ? 'touchMove' : 'touchStart', touchPoints });
+      await session.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints });
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForFunction(() => !document.querySelector('.knob-body:active'));
@@ -222,7 +222,17 @@ async function exerciseEdits(page, touch, dir) {
     if (name === 'Tempo') assert(after.b > before.b);
     if (name === 'Swing') assert(after.sw > 0);
     await turn(name);
+    const second = await get();
     await press(button('Undo'));
+    if (touch) {
+      const count = await page.evaluate(() => window.changes.length);
+      await turn(name, 0);
+      assert(await page.evaluate(() => window.changes.length) >= count + 2);
+      assert.deepEqual(await get(), after);
+      await press(button('Redo'));
+      assert.deepEqual(await get(), second);
+      await press(button('Undo'));
+    }
     assert.deepEqual(await get(), after, name + ' gestures must undo separately');
   }
   await choose('Time signature', '3/4');
