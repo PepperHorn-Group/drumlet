@@ -117,3 +117,38 @@ it.each(['Tempo', 'Swing', 'Volume'])('drops a round-trip %s drag without losing
   fireEvent.click(getByText('Undo'));
   expect(ref.current!.getPayload()).toEqual(hit);
 });
+
+it('keeps host mutations of the ref and callback payloads out of the editor', () => {
+  const ref = createRef<DrumletEditorHandle>();
+  const groove = createBlankGroove();
+  const { container, getByText } = render(<DrumletEditor ref={ref} groove={groove}
+    onChange={value => { value.t[0]!.n = 'Host'; }} />);
+  ref.current!.getPayload().pg[0]!.s[0] = '1111111111111111';
+  expect(ref.current!.getPayload()).toEqual(groove);
+  fireEvent.click(container.querySelector('.step-cell')!);
+  expect(ref.current!.getPayload().t).toEqual(groove.t);
+  fireEvent.click(getByText('Undo'));
+  expect(ref.current!.getPayload()).toEqual(groove);
+});
+
+it('explains why a hit was refused without changing the groove', () => {
+  const groove = createBlankGroove();
+  groove.t[0] = { n: 'Unknown', st: 'sf', sf: null };
+  const onChange = vi.fn();
+  const { container, getByRole } = render(<DrumletEditor groove={groove} onChange={onChange} />);
+  fireEvent.click(container.querySelector('.step-cell')!);
+  expect(getByRole('alert').textContent).toMatch(/Choose a sound/);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('returns focus to the neighbouring bar or Add when removing the last bar', () => {
+  const { getByText } = render(<DrumletEditor groove={createBlankGroove()} />);
+  fireEvent.click(getByText('Add bar'));
+  fireEvent.click(getByText('Add bar'));
+  const remove = getByText('Remove bar · 3');
+  remove.focus();
+  fireEvent.click(remove);
+  expect(document.activeElement).toBe(getByText('Remove bar · 2'));
+  fireEvent.click(getByText('Remove bar · 2'));
+  expect(document.activeElement).toBe(getByText('Add bar'));
+});

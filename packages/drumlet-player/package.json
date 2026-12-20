@@ -20,7 +20,7 @@
     "./style.css": "./dist/style.css",
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": ["dist", "!dist/modules.json", "README.md", "LICENSE"],
   "scripts": {
     "prepublishOnly": "npm --prefix ../.. run build:lib && npm --prefix ../.. run verify:lib"
   },

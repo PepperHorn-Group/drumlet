@@ -122,7 +122,7 @@ export function useTransport(
     };
 
     // A resize can strand the next unscheduled step past the new end.
-    if (nextPositionRef.current.step >= settings.stepsPerPage) {
+    if (endTime === null && cursor.step >= settings.stepsPerPage) {
       const next = advancePosition({ page: pageIndex, step: settings.stepsPerPage - 1 }, settings);
       if (!next) {
         endTimeRef.current = nextStepTimeRef.current;

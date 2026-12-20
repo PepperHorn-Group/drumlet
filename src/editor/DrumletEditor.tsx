@@ -158,7 +158,7 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
       <div className="drumlet-editor-modes" role="group" aria-label="Pad mode">
         <Button aria-pressed={!hands} onClick={() => setHands(false)}>Hits</Button>
         <Button aria-pressed={hands} onClick={() => setHands(true)}>Sticking</Button>
-        <span className="drumlet-editor-help">{hands ? 'Tap for R, L, B or rest' : 'Tap to cycle accents'}</span>
+        <span className="drumlet-editor-help">{hands ? 'Tap for R, L, B or rest' : 'Tap to add a hit. Tap again to change its volume.'}</span>
       </div>
       {message && <p className="drumlet-editor-message" role="alert">{message}</p>}
       {playback.failedTracks.map(t => (
@@ -176,7 +176,12 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
         <Button disabled={state.pages.length >= 32} onClick={() => apply({ type: 'ADD_PAGE' })}>Add {length}</Button>
         {state.pages.map((page, pageIndex) => (
           <Button key={page.id} disabled={state.pages.length === 1}
-            onClick={() => apply({ type: 'REMOVE_PAGE', pageIndex })}>
+            onClick={event => {
+              const buttons = event.currentTarget.parentElement!.querySelectorAll('button');
+              // Add is first. With one bar left, it is the only enabled button.
+              buttons[state.pages.length === 2 ? 0 : pageIndex || 2]!.focus();
+              apply({ type: 'REMOVE_PAGE', pageIndex });
+            }}>
             Remove {length} · {pageIndex + 1}
           </Button>
         ))}

@@ -173,6 +173,7 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
     const lock = JSON.parse(await readFile(join(repo, 'package-lock.json'), 'utf8'));
     const version = name => lock.packages[`node_modules/${name}`].version;
     const [pack] = JSON.parse(npm(['pack', packageDir, '--json', '--ignore-scripts'], dir, { capture: true }));
+    if (pack.files.some(file => file.path === 'dist/modules.json')) throw new Error('Packed the build module list');
     const host = {
       private: true,
       type: 'module',
