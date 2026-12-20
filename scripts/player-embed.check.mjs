@@ -488,6 +488,9 @@ async function checkFullViewRows(browser, origin, dir) {
     await page.waitForFunction(() => window.playbackEvents.at(-1)[2] === 25);
     await page.getByRole('button', { name: 'Bar 2, beat 4', exact: true }).press('Enter');
     await page.waitForFunction(() => window.playbackEvents.at(-1)[2] === 28);
+    // Back to beat 1, so that playback stays in this row for the rest of the check.
+    await page.getByRole('button', { name: 'Bar 2, beat 1', exact: true }).press('Enter');
+    await page.waitForFunction(() => window.playbackEvents.at(-1)[2] === 16);
 
     // Scrolling by hand stops following. Tapping the current row starts it again.
     const top = () => page.locator('dialog').evaluate(node => Math.round(node.scrollTop));
