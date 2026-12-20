@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
-  forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo,
-  useReducer, useRef, useState, type CSSProperties, type Ref,
+  Component, forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo,
+  useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref,
 } from 'react';
 import EndlessGrid from '../components/EndlessGrid.js';
 import Knob from '../components/Knob.js';
@@ -24,6 +24,7 @@ export interface DrumletPlayerProps {
   bpm?: number;
   assetBaseUrl?: string;
   audioHost?: AudioHost;
+  fullView?: boolean;
   className?: string;
   onReady?(): void;
   onPlay?(): void;
@@ -119,7 +120,7 @@ type ResolvedPlayerProps = Omit<DrumletPlayerProps, 'groove' | 'theme' | 'classN
 
 function ResolvedPlayer({
   initialState, view: initialView = 'endless', display: initialDisplay = 'grid', chrome = 'full',
-  bpm, playbackRef, ...playbackOptions
+  fullView = true, bpm, playbackRef, ...playbackOptions
 }: ResolvedPlayerProps) {
   const [state, dispatch] = useReducer(sequencerReducer, initialState);
   const [viewSetting, setView] = useState({ prop: initialView, value: initialView });
@@ -141,6 +142,7 @@ function ResolvedPlayer({
   const surface: PlayerSurfaceProps = {
     state: playerState,
     controls,
+    fullView: fullView && controls.audio,
     display: chrome === 'none' ? initialDisplay : display,
     view,
     setDisplay,
@@ -175,9 +177,49 @@ function AudiblePlayer({ options, playbackRef, ...surface }: PlayerSurfaceProps 
   return <PlayerSurface {...surface} playback={{ ...playback, seek }} />;
 }
 
+const loadFullView = () => import('./FullView.js');
+
+/** Keeps its last drawing while `when` is true. */
+class Freeze extends Component<{ when: boolean; children: ReactNode }> {
+  override shouldComponentUpdate(next: { when: boolean }) {
+    return !next.when;
+  }
+
+  override render() {
+    return this.props.children;
+  }
+}
+
+/**
+ * Opening or closing a modal restyles every element behind it. Skip the message's pads while it is
+ * open, then hand them back one page at a time, so that a long groove doesn't hold up the notes.
+ */
+function parkPads(surface: HTMLElement) {
+  const columns: { style: CSSStyleDeclaration; width: number; height: number }[][] = [];
+  for (const row of surface.querySelectorAll('.endless-track-row')) {
+    row.querySelectorAll<HTMLElement>('.endless-track-page').forEach((element, page) => {
+      const { width, height } = element.getBoundingClientRect();
+      (columns[page] ??= []).push({ style: element.style, width, height });
+    });
+  }
+  for (const { style, width, height } of columns.flat()) {
+    Object.assign(style, { width: `${width}px`, height: `${height}px`, contentVisibility: 'hidden' });
+  }
+  return () => {
+    // The browser draws the pads that are on screen at once.
+    for (const { style } of columns.flat()) style.contentVisibility = 'auto';
+    const release = () => {
+      for (const { style } of columns.shift() ?? []) Object.assign(style, { width: '', height: '', contentVisibility: '' });
+      if (columns.length) requestAnimationFrame(release);
+    };
+    requestAnimationFrame(release);
+  };
+}
+
 interface PlayerSurfaceProps {
   state: SequencerState;
   controls: ReturnType<typeof resolveChrome>;
+  fullView: boolean;
   display: PlayerDisplay;
   view: PlayerView;
   setDisplay(display: PlayerDisplay): void;
@@ -189,7 +231,7 @@ interface PlayerSurfaceProps {
 }
 
 function PlayerSurface({
-  state, controls, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
+  state, controls, fullView, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
 }: PlayerSurfaceProps) {
   const { pages, stepsPerPage, beatsPerBar, noteValue, stepValue } = state;
   const endless = view === 'endless';
@@ -201,6 +243,22 @@ function PlayerSurface({
   const gridStep = endless ? step : pageStep;
   const loop = state.loopGroove ?? true;
   const active = !!(playback?.isPlaying || playback?.isStarting);
+  const [FullView, setFullView] = useState<Awaited<ReturnType<typeof loadFullView>>['default']>();
+  const expanded = FullView !== undefined;
+  const expandRef = useRef<HTMLButtonElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const unpark = useRef<(() => void) | undefined>(undefined);
+
+  // Load before the first tap, outside the size that every host pays for up front.
+  useEffect(() => { if (fullView) loadFullView().catch(() => {}); }, [fullView]);
+
+  function openFullView() {
+    loadFullView().then(module => {
+      if (!surfaceRef.current) return;
+      unpark.current ??= parkPads(surfaceRef.current);
+      setFullView(() => module.default);
+    }, () => {});
+  }
 
   function changePage(index: number) {
     if (playback) playback.seek(index * stepsPerPage);
@@ -227,6 +285,8 @@ function PlayerSurface({
 
   return (
     <>
+      <Freeze when={expanded}>
+        <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2">
       {controls.transport ? (
         <div className="drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3" role="group" aria-label="Playback controls">
           {playButton}
@@ -290,6 +350,25 @@ function PlayerSurface({
           isPlaying={playback?.isPlaying ?? false}
           editable={false}
           onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
+        />
+      )}
+      {fullView && (
+        <button ref={expandRef} type="button" className="drumlet-player-full-view-btn hw-btn absolute top-0 right-0 size-11" aria-label="Full view" onClick={openFullView}>+</button>
+      )}
+        </div>
+      </Freeze>
+      {FullView && playback && (
+        <FullView
+          state={state}
+          step={step}
+          isPlaying={playback.isPlaying}
+          display={display}
+          playButton={playButton}
+          setDisplay={setDisplay}
+          setBpm={setBpm}
+          setLoop={setLoop}
+          onSeek={playback.seek}
+          onClose={() => { unpark.current?.(); unpark.current = undefined; setFullView(undefined); expandRef.current?.focus({ preventScroll: true }); }}
         />
       )}
     </>

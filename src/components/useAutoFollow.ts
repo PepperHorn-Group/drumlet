@@ -2,9 +2,21 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 const DRAG_THRESHOLD = 6;
-type FollowTarget = { x: number; margin?: number };
+/** `x` keeps a point inside the side margins. `y` puts a row at the top. */
+type FollowTarget = { x: number; margin?: number } | { y: number };
 
-function scrollToTarget(element: HTMLElement, { x, margin }: FollowTarget): number | null {
+function scrollToRow(element: HTMLElement, y: number, jump: boolean) {
+  const top = Math.max(0, Math.min(y, element.scrollHeight - element.clientHeight));
+  const distance = Math.abs(top - element.scrollTop);
+  if (distance >= 1) {
+    const smooth = !jump && distance <= element.clientHeight
+      && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    element.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+  }
+  return { top, distance };
+}
+
+function scrollToTarget(element: HTMLElement, { x, margin }: { x: number; margin?: number }): number | null {
   const width = element.clientWidth;
   if (!width) return null;
 
@@ -29,6 +41,8 @@ export function useMeasuredAutoFollow(
   const [following, setFollowing] = useState(true);
   const [wasPlaying, setWasPlaying] = useState(isPlaying);
   const expectedScrollLeft = useRef<number | null>(null);
+  const rowScroll = useRef<{ top: number; distance: number } | null>(null);
+  const vertical = useRef(false);
   const followNow = useRef<(() => void) | null>(null);
   const followingRef = useRef(following);
   const dragged = useRef(false);
@@ -51,6 +65,10 @@ export function useMeasuredAutoFollow(
       setFollowing(false);
     };
     const onWheel = ({ deltaX, deltaY, shiftKey }: WheelEvent) => {
+      if (vertical.current) {
+        if (Math.abs(deltaY) > Math.abs(deltaX) && !shiftKey) pause();
+        return;
+      }
       if (Math.abs(deltaX) > Math.abs(deltaY) || (shiftKey && deltaY !== 0)) pause();
     };
     const pointerDown = (event: PointerEvent) => {
@@ -67,6 +85,19 @@ export function useMeasuredAutoFollow(
       if (pointer?.id === event.pointerId) pointer = null;
     };
     const onScroll = () => {
+      if (vertical.current) {
+        const scroll = rowScroll.current;
+        const distance = scroll ? Math.abs(scroll.top - scrollEl.scrollTop) : Infinity;
+        // A smooth scroll to a row sends many events. Each one must get closer to it.
+        if (scroll && distance <= scroll.distance) {
+          scroll.distance = distance;
+          return;
+        }
+        rowScroll.current = null;
+        if (pointer) dragged.current = true;
+        pause();
+        return;
+      }
       const ownScroll = scrollEl.scrollLeft === expectedScrollLeft.current;
       expectedScrollLeft.current = null;
       if (ownScroll) return;
@@ -94,6 +125,7 @@ export function useMeasuredAutoFollow(
       doc.removeEventListener('pointercancel', pointerEnd);
       observer?.disconnect();
       expectedScrollLeft.current = null;
+      rowScroll.current = null;
       dragged.current = false;
     };
   }, [scrollEl]);
@@ -104,6 +136,11 @@ export function useMeasuredAutoFollow(
       if (!scrollEl || !isPlaying || !followingRef.current) return;
       const target = getTarget(scrollEl);
       if (!target) return;
+      if ('y' in target) {
+        rowScroll.current = scrollToRow(scrollEl, target.y, !vertical.current);
+        vertical.current = true;
+        return;
+      }
       const offset = scrollToTarget(scrollEl, target);
       if (offset !== null) expectedScrollLeft.current = offset;
     };
