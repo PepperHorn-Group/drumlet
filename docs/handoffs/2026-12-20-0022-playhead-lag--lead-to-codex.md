@@ -6,7 +6,7 @@
 - **Branch:** orch/0022-playhead-lag · **Worktree:** created by T3
 - **Base commit:** 6875a9056bb2fdf02ccca09721a45fd2d29887b2
 - **Port (if running a server):** 5420
-- **Status:** open
+- **Status:** closed
 
 ## Goal
 
