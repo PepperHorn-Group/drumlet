@@ -890,7 +890,7 @@ async function checkFullViewTiming(browser, origin, dir) {
     if (cpu === 1) assert.ok(longest < 130, `${groove}: opening blocks the page for ${longest} ms`);
     results.push(`${name}, to spare: ${spare}; longest task while opening ${longest} ms`);
   }
-  return results.join('\n');
+  return results.join('; ');
 }
 
 async function checkFullView(browser, origin, dir, report) {
