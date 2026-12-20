@@ -12,8 +12,103 @@
 ## Return
 
 - **Outcome:** done. Still open: the owner's check on an iPhone and an Android phone, which the plan puts before the 0.4.0 release.
-- **Commits:** `367a563` to `37184da`, then this handoff.
-- **Preview:** http://make-1.piranha-bitterling.ts.net:5431/message.html?groove=rock-basic-8ths (more links under "Owner's phone check")
+- **Commits:** `367a563` to `37184da` for round 0. `58c0487` onwards for fix round 1, then this handoff.
+- **Preview (48f4aac, run by the lead):** http://make-1.piranha-bitterling.ts.net:5431/message.html?groove=rock-basic-8ths (more links under "Owner's phone check")
+
+## Fix round 1
+
+The review at `48f4aac` had five findings and the lead added a sixth. All six reproduced and are fixed, with **one closing case left for the owner** (below). "Before" is `48f4aac` and "after" is this branch, as packed tarballs in the same host. Times are headless Chromium at 200 BPM unless stated. A positive number is a late note.
+
+### For the owner: paged view on a slow device
+
+With `view="paged"`, if a page turns while the view is open and the person changes to Notation, the message has to engrave the new page when the view closes. That is one step of about 220 ms at 4x slowdown, and notes are only scheduled 100 ms ahead.
+
+| `made-4x2`, paged | Worst note |
+|---|---|
+| Closing after a change to Notation, 4x | 50, 58, 68, 91 ms late (4 of 4 runs). Before: 45, 63, 79 ms |
+| Ordinary paged Notation, no full view, 4x | 53 to 70 ms late at every page turn, before and after |
+| 1,024 pads, same close, 1x | 37 to 67 ms to spare (5 runs) |
+| Closing after a change to Grid, 4x | 38 to 66 ms to spare (3 runs) |
+
+So closing costs the same as a page turn that the player already makes. Keeping the hidden score up to date would move the late notes to every page turn while the view is open. Engraving off the main thread (S55) would fix both. I recommend accepting it until then. The README says so.
+
+### 1. Closing after a change of display
+
+- **Cause:** the message drew the new display when the view closed.
+- **Fix:** the message draws it behind the view, as soon as the view has drawn its own. A grid is drawn one track per frame. Closing is split into steps with a frame each: switch the drawing, show the pads about 32 at a time, close the dialog, release the pads (`useFullView.ts`, `parkPads.ts`).
+
+| Close after | Before | After |
+|---|---|---|
+| A change to Notation, 64 pads, 4x | 112, 143, 160 ms late | 0 late of 10, at least 38 ms to spare |
+| A change to Grid, 64 pads, 4x | none late | 0 late of 10, at least 33 ms to spare |
+| No change, 64 pads, 4x | none late, longest gap between scheduler ticks 53 ms | 0 late of 60; see finding 5 for the one late run |
+| Either change, 1,024 pads, 1x | 59 ms late after Notation | none late in `check:embed`, at least 54 ms to spare |
+
+- **Cost: the first change to Notation skips for longer**, because the message engraves straight after the view. It is still one skip. Time from the first to the last late note:
+
+| First change to Notation | 0.3.0 | `48f4aac` | After |
+|---|---|---|---|
+| 1,024 pads, 1x | 1,275, 750, 450 ms | 750, 975, 750 ms | 1,125, 1,350, 1,050 ms |
+| 64 pads, 4x | 3,900, 3,900 ms | 4,350, 3,900 ms | 5,250, 5,025 ms |
+
+- **Cost: the dialog closes later.** In Chromium 80 to 320 ms after the tap, before about 20 ms. In headless WebKit, which draws in software, 0.9 s at 64 pads, before 0.2 s.
+
+### 2. Transport gestures and following
+
+- **Cause:** `useAutoFollow` took any wheel or drag inside the scroller as scrolling, and the bar is inside it.
+- **Fix:** it ignores wheel and pointer events that start in `.transport-bar`. A real scroll still pauses, and the current row still resumes.
+- **Before:** after a wheel or drag on Tempo, or a drag on Loop, the view stayed at scroll 0 while the playing row went to 1,564 px. Notation did the same.
+- **After:** all three gestures keep following in Grid and Notation, in Chromium, Firefox and WebKit.
+
+### 3. Pads after closing
+
+- **Cause:** pads kept `content-visibility: hidden` until their turn after the close.
+- **Fix:** the pads on screen are drawn before the dialog closes. The rest are on `auto`, so the browser draws any that the playhead reaches.
+- **Before (WebKit):** playing pads hidden in 12 of 14 samples, up to 2.8 s. Chromium: 6 of 182 frames.
+- **After:** 0 hidden in Chromium, Firefox and WebKit, with Close, Escape and after a change from Notation.
+
+### 4. Slow, failed and stale loading
+
+- A tap before the chunk is ready shows a spinner, sets `aria-busy` and says "Loading full view" to a screen reader. The player's height doesn't change.
+- A failure shows "Full view didn't load. Tap again, or reload the page." in a `role="status"` for 8 seconds, over the player. Playback works, and another tap tries again.
+- Only the latest request on the page opens. `fullView={false}` cancels a request, or closes an open view and restores the message.
+- **Before:** no busy state or message, and two taps on two players opened two dialogs.
+- **Limit in WebKit:** it never asks again for a module that failed. The retry uses a second copy of the chunk, so one failure recovers. If both copies fail, only a reload helps, hence the wording.
+
+### 5. The timing check
+
+- The verdict is now a function of its own, `judgeTiming`. It needs notes in the control and the action, at least three usable trials for each action, and no late note in any of them. It also fails if the grid wasn't drawn or the message wasn't restored. After six trials with too few usable ones it fails as `inconclusive`.
+- Every run first puts synthetic results through it: the reviewer's 480 ms late trial, no notes, too few trials, none usable, an empty control and pads not restored. All are rejected.
+- It now times five actions for each groove: open, close, close after Notation, change to Grid, close after Grid.
+- **It fails on `48f4aac`:** `close after changing to Notation: 2 notes submitted late, by up to 59 ms`.
+- **On a build that draws every pad at once with no gaps between steps it failed 2 of 3 runs.** With the gaps left in, it passed 3 of 3 with as little as 2 ms to spare. This machine is faster since a reboot: that break failed 3 of 3 in round 0. The 130 ms limit on the longest task didn't catch either, at 52 ms.
+- **It can be flaky.** It passed 7 of 8 full runs here. The failed run had one plain close 68 ms late at 4x, while the load average rose from 1.4 to 6. In a separate 34 closes none was late: at least 48 ms to spare while the machine was under 30% busy, and 3 to 8 ms in the three worst, at 40% to 51% busy. I left the check strict, as asked. A CI run will show whether it holds there.
+
+### 6. The heading
+
+- The full view shows the name of a stock rhythm or a named project, and no heading otherwise. Share codes carry no name, and neither does the default "Drumlet Project". Other notation views are unchanged.
+
+### Also found
+
+- **After Notation then Grid, the score stayed visible under the grid**, on `48f4aac` too. The package's CSS reset cancels the `hidden` attribute. The view now uses a class, and `check:embed` covers it.
+
+### Checks
+
+- **All ten commands exit 0.** `check:embed` ran on `8dc3a51`, and only this handoff changed after it. The other nine ran again on the pushed head. 408 unit tests pass. Lint has the same two old warnings in `AuthModal.tsx`.
+- **Timing on `8dc3a51`**, least time to spare over three trials:
+
+| | Open | Close | Close after Notation | Change to Grid | Close after Grid |
+|---|---|---|---|---|---|
+| 1,024 pads, 1x | 58 ms | 57 ms | 54 ms | 56 ms | 57 ms |
+| 64 pads, 4x | 19 ms | 59 ms | 47 ms | 55 ms | 54 ms |
+
+- **All eight full-view checks pass in Chromium, Firefox and WebKit.** On `48f4aac` the four new ones (following, pads after closing, loading, heading) fail in Chromium, and so do the four unit tests for the same behaviour.
+- **Firefox needs its checks run one or two at a time.** With four or more in parallel it dropped some of Playwright's clicks: the page received no pointer event. CI runs Chromium only.
+- **Height:** identical to `48f4aac` at 24 combinations of width, chrome and display, and `48f4aac` was measured against npm 0.3.0.
+- **Static entry:** 30,098 gzip bytes, limit 30,716. It was 28,932.
+- **Not run:** a real phone, as before.
+
+The sections below are round 0. Their figures for closing are replaced by the ones above.
 
 ## What changed
 
