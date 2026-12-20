@@ -49,7 +49,7 @@ In a lesson message the player sits in a card inside a section. On a phone held 
 
 - [ ] AC1: At 375 px wide, a 4/4 groove in sixteenths shows one whole bar per row with no sideways scrolling, and at least two rows are visible for a four-track groove.
 - [ ] AC2: During playback the current row and the next one are both visible, except at the end of the groove. This covers grooves of up to eight tracks on a screen at least 375 px high. With more, the next row may be partly hidden.
-- [ ] AC3: Opening and closing during playback causes no gap, restart or tempo change. The short gap that already happens when notation loads for the first time during playback isn't part of this.
+- [ ] AC3: Opening and closing during playback causes no gap, restart or tempo change. One short skip is accepted when the view opens in notation, or changes to it, during playback (owner, 2026-12-20).
 - [ ] AC4: Close, Escape and Android's Back button each return to the same scroll position in the message.
 - [ ] AC5: Grid and notation both work, in light and dark, upright and sideways, on an iPhone and an Android phone.
 - [ ] AC6: The message's layout is the same height as before, apart from the icon.

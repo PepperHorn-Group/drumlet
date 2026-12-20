@@ -2,7 +2,7 @@
 
 - **Spec:** ../specs/0023-full-view.md (approved 2026-12-20)
 - **Base:** main @ b366d4e5724487394abe2d971f093f0920254a95
-- **Revision:** r4 (after review r3, the last round: one blocking finding, about notation, which is the owner's decision, and one suggestion taken). **Not dispatchable until the owner accepts the notation limit** in "Verification risks" 1 and the spec's AC3
+- **Revision:** r4 (after review r3, the last round: one blocking finding, about notation, and one suggestion taken). The owner accepted the notation limit on 2026-12-20 ("A is fine")
 - **Verification (whole item):** `npm ci && npm run typecheck && npm run lint && npm run build && npm test`, then `npm run build:lib && npm run verify:lib && npm run smoke:pack && npm run check:embed && npm run check:embed-route`
 - **Baseline to keep:** 363 tests pass at c45bdce, drumlet-player 0.3.0
 
@@ -68,7 +68,7 @@ Reuse `NotationView`'s wrapped layout with its automatic fitting, with at most t
 1. **Sound while opening. Prove this first.** The transport schedules only 100 ms ahead on the main thread, so a slow first draw makes notes late even though nothing remounts. So draw the pads near the current row first, and leave out the pads of rows further than about one screen away, at the same height, until they come close. Record each note's requested start against `AudioContext.currentTime` when it's submitted.
    - Pass: opening and closing in Grid submits no note late with 1,024 pads at 200 BPM at normal speed, nor with a 64-pad groove at 200 BPM with 4x CPU slowdown.
    - If it fails with rows drawn this way, stop and report before building the rest. Don't change `src/audio`.
-   - **Waiting for the owner: notation.** Each newly mounted score is engraved on the main thread, even when the engine is loaded. Review r3 measured notes 46 to 80 ms late when opening a 1,024-pad groove in Notation at normal speed. So one short skip is allowed when the view opens in Notation, or changes to it, while playing. Keep it to one: draw the score once per opening, reuse a score already drawn at that width, and don't redraw the message's score on close unless the display changed. Report the measured lateness for a 64-pad and a 1,024-pad groove, at normal speed and 4x slowdown.
+   - **Notation (accepted by the owner).** Each newly mounted score is engraved on the main thread, even when the engine is loaded. Review r3 measured notes 46 to 80 ms late when opening a 1,024-pad groove in Notation at normal speed. So one short skip is allowed when the view opens in Notation, or changes to it, while playing. Keep it to one: draw the score once per opening, reuse a score already drawn at that width, and don't redraw the message's score on close unless the display changed. Report the measured lateness for a 64-pad and a 1,024-pad groove, at normal speed and 4x slowdown.
 2. **Switching to notation while playing is already slow, and stays out of scope.** Review r2 measured notes about 0.5 s late on the first switch at normal speed, and 2.3 s at 4x slowdown. The cause is the score engine starting and engraving on the main thread. The player in the message uses the same code and has no protection either. T1 must not make it worse: measure the first and a later switch in the message on 0.3.0 and in the full view, and report both. Fixing it means engraving off the main thread, which is suggestion S55.
 3. **Real phones.** The owner checks an iPhone and an Android phone on the preview, after T1's browser checks and before 0.4.0 is released. That includes Back on Android.
 
