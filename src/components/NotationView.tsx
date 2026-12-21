@@ -219,6 +219,26 @@ const NotationCounts = memo(function NotationCounts({
   );
 });
 
+/**
+ * Engraving stops the notes. Until the full view has engraved its score, others wait, and then engrave straight
+ * after it, in the same task, so that the notes stop once.
+ */
+let leaders = 0;
+const followers = new Set<() => void>();
+
+function lead() {
+  leaders++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--leaders) return;
+    const queued = [...followers];
+    followers.clear();
+    for (const engrave of queued) engrave();
+  };
+}
+
 function NotationView({
   pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
   noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn,
@@ -245,6 +265,8 @@ function NotationView({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scoreRef = useRef<HTMLDivElement | null>(null);
   const [scoreWidth, setScoreWidth] = useState(0);
+  /** Lets the scores that wait for this one engrave. */
+  const leading = useRef<() => void>(undefined);
   // The full view hides the score under Grid. It mustn't take Grid's scrolling for the person's.
   const [hidden, setHidden] = useState(false);
 
@@ -352,17 +374,16 @@ function NotationView({
     }
 
     const controller = new AbortController();
-    // Notes wait while the score engine starts, and again while it engraves. A cancelled render only
-    // starts the engine, so the full view can leave a gap between the two.
-    const started = splitStart
-      ? renderDrumStaff(el, options, AbortSignal.abort()).catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 4)))
-      : Promise.resolve();
-    started.then(() => renderDrumStaff(el, options, controller.signal))
+    const engrave = (started: Promise<unknown>) => started
+      .then(() => renderDrumStaff(el, options, controller.signal))
       .then((result) => {
-        if (!controller.signal.aborted) setRendered({ options, attempt, result, titleHeight: splitStart ? removeTitle(el) : 0 });
+        if (controller.signal.aborted) return;
+        leading.current?.();
+        setRendered({ options, attempt, result, titleHeight: splitStart ? removeTitle(el) : 0 });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        leading.current?.();
         el.replaceChildren();
         setRendered({
           options, attempt,
@@ -370,10 +391,38 @@ function NotationView({
         });
       });
 
-    return () => controller.abort();
+    if (splitStart) {
+      // Notes wait while the score engine starts, and again while it engraves. A cancelled render only
+      // starts the engine, so the full view can leave a gap between the two.
+      engrave(renderDrumStaff(el, options, AbortSignal.abort()).catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 4))));
+      return () => controller.abort();
+    }
+
+    const follow = () => engrave(Promise.resolve());
+    // The full view may mount in the same commit, after this score.
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      if (leaders) followers.add(follow);
+      else follow();
+    });
+    return () => {
+      controller.abort();
+      followers.delete(follow);
+    };
   }, [options, attempt, canRender, splitStart]);
 
   const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
+  const waiting = splitStart && !current;
+  useEffect(() => {
+    if (!waiting) return;
+    const finish = lead();
+    leading.current = finish;
+    return () => {
+      leading.current = undefined;
+      // A full view that goes leaves the others to engrave.
+      queueMicrotask(finish);
+    };
+  }, [waiting]);
   const layout = hasScore ? current?.result : undefined;
   const reportDrawn = useEffectEvent(() => onDrawn?.());
   useEffect(() => { if (layout) reportDrawn(); }, [layout]);

@@ -816,38 +816,50 @@ async function checkFullViewAccess(browser, origin, dir) {
 
 const USABLE_TRIALS = 3;
 
+/** Runs of late notes, each a time the notes stopped. */
+const skips = notes => notes.filter((ms, index) => ms > 0 && !(notes[index - 1] > 0)).length;
+
+const range = values => {
+  const [low, high] = [Math.min(...values), Math.max(...values)].map(Math.round);
+  return low === high ? `${low}` : `${low} to ${high}`;
+};
+
 /**
  * Notes are submitted 100 ms early. Each trial times some actions in one page, as
- * `{ [action]: { control, notes, problem } }`: how late each note was just before the action and after it, and
- * what is wrong with the result. An action counts when every control note had 40 ms to spare, so a busy
- * machine can't fail it. Too few that count proves nothing, so that fails too.
+ * `{ [action]: { control, notes, problem, skip } }`: how late each note was just before the action and after it, what
+ * is wrong with the result, and whether the notes may stop once. An action counts when every control note had 40 ms
+ * to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
  */
 function judgeTiming(name, trials) {
   const usable = ({ control }) => control.length > 0 && Math.max(...control) < -40;
-  const spare = [];
+  const results = [];
   const missing = [];
   for (const action of Object.keys(trials[0])) {
     const samples = trials.map(trial => trial[action]);
     for (const { problem } of samples) assert.ok(!problem, `${name}, ${action}: ${problem}`);
     const counted = samples.filter(usable);
-    for (const { notes } of counted) {
+    for (const { notes, skip } of counted) {
       assert.ok(notes.length > 0, `${name}, ${action}: no notes submitted`);
       const late = notes.filter(ms => ms > 0);
-      assert.equal(late.length, 0, `${name}, ${action}: ${late.length} notes submitted late, by up to ${Math.round(Math.max(...late))} ms`);
+      if (skip) assert.ok(skips(notes) <= 1, `${name}, ${action}: the notes stopped ${skips(notes)} times`);
+      else assert.equal(late.length, 0, `${name}, ${action}: ${late.length} notes submitted late, by up to ${Math.round(Math.max(...late))} ms`);
     }
     if (counted.length < USABLE_TRIALS) missing.push(`${action} (${counted.length} of ${samples.length} trials usable)`);
-    else spare.push(`${action} ${Math.round(Math.min(...counted.map(({ notes }) => -Math.max(...notes))))} ms`);
+    else if (counted[0].skip) results.push(`${action} stopped once, up to ${range(counted.map(({ notes }) => Math.max(0, ...notes)))} ms late`);
+    else results.push(`${action} ${range(counted.map(({ notes }) => -Math.max(...notes)))} ms to spare`);
   }
   assert.equal(missing.length, 0, `${name}: inconclusive, the machine is too busy to time ${missing.join(', ')}`);
-  return spare.join(', ');
+  return results.join(', ');
 }
 
 /** The timing check must reject results that prove nothing as well as late notes. */
 function checkJudgeTiming() {
   const good = { control: [-80, -70], notes: [-60, -5], problem: '' };
   const trials = (...samples) => samples.map(sample => ({ close: { ...good, ...sample } }));
-  assert.equal(judgeTiming('good', trials({}, {}, {})), 'close 5 ms');
-  assert.equal(judgeTiming('busy once', trials({ control: [-10], notes: [300] }, {}, {}, {})), 'close 5 ms');
+  assert.equal(judgeTiming('good', trials({}, {}, {})), 'close 5 ms to spare');
+  assert.equal(judgeTiming('busy once', trials({ control: [-10], notes: [300] }, {}, {}, { notes: [-30] })), 'close 5 to 30 ms to spare');
+  const skip = { skip: true, notes: [-60, 150, 75, 2, -70] };
+  assert.equal(judgeTiming('one skip', trials(skip, skip, { ...skip, notes: [-60] })), 'close stopped once, up to 0 to 150 ms late');
   for (const [result, message] of [
     [trials({ notes: [480] }), /1 notes submitted late, by up to 480 ms/],
     [trials({}, {}, {}, { notes: [-60, 2] }), /1 notes submitted late, by up to 2 ms/],
@@ -856,10 +868,14 @@ function checkJudgeTiming() {
     [trials(...Array(6).fill({ control: [-10] })), /inconclusive.*0 of 6/],
     [trials(...Array(6).fill({ control: [], notes: [] })), /inconclusive.*0 of 6/],
     [trials({}, {}, { problem: 'pads missing' }), /pads missing/],
+    [trials(skip, { ...skip, notes: [150, 75, -10, 100] }, skip), /stopped 2 times/],
   ]) assert.throws(() => judgeTiming('synthetic', result), message);
 }
 
-/** Opens, changes and closes the view in both displays. The skip when Notation first draws isn't timed: the owner accepted it. */
+/**
+ * Opens, changes and closes the view in both displays. Changing to Notation may stop the notes once: the owner accepted
+ * that. The first change also starts the score engine, so it isn't timed.
+ */
 function timeFullView(page) {
   return page.evaluate(async () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -882,13 +898,18 @@ function timeFullView(page) {
     const observer = new PerformanceObserver(list => {
       longest = Math.max(longest, ...list.getEntries().map(entry => entry.duration));
     });
-    const act = async (action, selector, check, problem) => {
+    // Notes are copied until the action has finished, and then through the next notes, so that a late finish counts.
+    const act = async (action, selector, check, problem, skip = false) => {
       const control = await notesIn(800);
       const from = window.notes.length;
       find(selector).click();
       await wait(900);
+      const done = await until(check, 5000);
+      const finished = window.notes.length;
+      await wait(250);
+      const more = window.notes.length > finished;
       const notes = window.notes.slice(from);
-      trial[action] = { control, notes, problem: await until(check, 5000) ? '' : problem };
+      trial[action] = { control, notes, skip, problem: !done ? problem : more ? '' : 'no notes after it finished' };
     };
     const rowsDrawn = () => {
       const rows = [...document.querySelectorAll('.full-view-row')].filter(row => row.getBoundingClientRect().top < innerHeight);
@@ -920,17 +941,52 @@ function timeFullView(page) {
     await wait(500);
     await act('change to Grid', '.full-view-grid-btn', rowsDrawn, 'the grid was not drawn');
     await act('close after changing to Grid', '.full-view-close-btn', gridBack, 'the pads were not restored');
+
+    // The engine has started, so engraving both scores is all that stops the notes.
+    const scores = () => visible(find('dialog .verovio-container svg')) && find('.drumlet-player-surface .verovio-container svg');
+    find('.drumlet-player-full-view-btn').click();
+    await until(rowsDrawn, 5000);
+    await act('change to Notation', '.full-view-notation-btn', scores, 'the scores were not drawn', true);
     return { trial, longest };
   });
 }
 
+/** A trial in which closing finishes a second late and then stops the page. The check must see the late notes. */
+async function checkLateClose(browser, origin, dir) {
+  for (let attempt = 1; ; attempt++) {
+    const trial = await withMessage(browser, origin, dir, { groove: 'made-4x1', bpm: 200 }, async (page, root) => {
+      await page.evaluate(() => {
+        const close = HTMLDialogElement.prototype.close;
+        HTMLDialogElement.prototype.close = function () {
+          setTimeout(() => {
+            for (const end = performance.now() + 260; performance.now() < end;);
+            close.call(this);
+          }, 1000);
+        };
+      });
+      await playMessage(page, root);
+      await page.waitForTimeout(800);
+      return (await timeFullView(page)).trial;
+    });
+    try {
+      judgeTiming('late close', Array(USABLE_TRIALS).fill({ close: trial.close }));
+    } catch (error) {
+      if (/notes submitted late/.test(error.message)) return;
+      if (attempt === 6 || !error.message.includes('inconclusive')) throw error;
+      continue;
+    }
+    assert.fail('the timing check missed a close that finished late');
+  }
+}
+
 async function checkFullViewTiming(browser, origin, dir) {
   checkJudgeTiming();
+  await checkLateClose(browser, origin, dir);
   const results = [];
   for (const [groove, cpu] of [['made-8x8', 1], ['made-4x1', 4]]) {
     const name = `${groove} at ${cpu}x`;
     const trials = [];
-    let longest = Infinity;
+    const longest = [];
     let spare;
     for (let attempt = 1; !spare; attempt++) {
       const result = await withMessage(browser, origin, dir, { groove, bpm: 200 }, async (page, root) => {
@@ -939,7 +995,7 @@ async function checkFullViewTiming(browser, origin, dir) {
         return timeFullView(page);
       }, { cpu });
       trials.push(result.trial);
-      longest = Math.min(longest, Math.round(result.longest));
+      if (Math.max(...result.trial.open.control) < -40) longest.push(result.longest);
       try {
         spare = judgeTiming(name, trials);
       } catch (error) {
@@ -947,8 +1003,8 @@ async function checkFullViewTiming(browser, origin, dir) {
       }
     }
     // Late notes need bad luck as well as a long task. Drawing 1,024 pads at once has taken 50 to 200 ms.
-    if (cpu === 1) assert.ok(longest < 130, `${groove}: opening blocks the page for ${longest} ms`);
-    results.push(`${name}, to spare: ${spare}; longest task while opening ${longest} ms`);
+    if (cpu === 1) assert.ok(Math.min(...longest) < 130, `${groove}: opening blocks the page for ${range(longest)} ms`);
+    results.push(`${name}: ${spare}; longest task while opening ${range(longest)} ms`);
   }
   return results.join('; ');
 }

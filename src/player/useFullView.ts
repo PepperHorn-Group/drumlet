@@ -34,8 +34,8 @@ function restore(element: HTMLElement | null, { display, openedWith, shown }: { 
 let dropLatest: (() => void) | undefined;
 
 /**
- * Opens and closes the full view, and gets the message ready behind it. The message draws a new display
- * as soon as the view has, so that nothing is left to draw, and no note is late, when the view closes.
+ * Opens and closes the full view, and gets the message ready behind it, so that nothing is left to draw, and no note
+ * is late, when the view closes. The message engraves a score along with the view, and draws a grid after it.
  */
 export function useFullView({ surface, button, enabled, display, trackCount }: {
   surface: RefObject<HTMLElement | null>;
@@ -50,11 +50,16 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
   const [both, setBoth] = useState(false);
   /** Tracks drawn so far in a grid that the message draws behind the view, one per frame. */
   const [drawnTracks, setDrawnTracks] = useState(0);
+  /** The message has engraved a score behind the view. */
+  const [engraved, setEngraved] = useState(false);
   const request = useRef<symbol>(undefined);
 
-  const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
-  const ready = display === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount));
   const covered = phase === 'open' || phase === 'closing';
+  // In the same commit as the view's score, so that the notes stop once for both.
+  if (covered && display === 'notation' && openedWith === 'grid' && !both) setBoth(true);
+  const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
+  const ready = display === openedWith
+    || (both && !(drawingGrid && drawnTracks <= trackCount) && (display === 'grid' || engraved));
 
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
@@ -117,6 +122,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     };
     setOpenedWith(display);
     setBoth(false);
+    setEngraved(false);
     if (FullViewComponent) {
       setPhase('opening');
       return;
@@ -170,5 +176,7 @@ export function useFullView({ surface, button, enabled, display, trackCount }: {
     both,
     gridTracks: drawingGrid ? drawnTracks : Infinity,
     open, close, closed, dismiss, drawInMessage,
+    /** Works when called from an old render, as the hidden score keeps the props it mounted with. */
+    scoreEngraved: () => setEngraved(true),
   };
 }

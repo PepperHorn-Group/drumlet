@@ -328,6 +328,7 @@ function PlayerSurface({
                     currentPageIndex={0}
                     currentGlobalStep={shown ? gridStep : -1}
                     layout={endless ? 'endless' : 'wrapped'}
+                    onDrawn={full.scoreEngraved}
                   />
                 ) : (
                   <EndlessGrid
