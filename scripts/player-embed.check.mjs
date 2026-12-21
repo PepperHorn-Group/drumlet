@@ -639,8 +639,9 @@ async function checkFullViewReturn(browser, origin, dir) {
     'turning it off': page => page.evaluate(() => window.setFullView(false)),
   };
   const problems = [];
-  for (const [display, how, to] of [
+  for (const [display, how, to, jump] of [
     ['grid', 'Close', 'Grid'], ['grid', 'Escape', 'Grid'], ['notation', 'Close', 'Grid'],
+    ['notation', 'Close', 'Grid', true],
     ['notation', 'Escape twice', 'Grid'], ['notation', 'turning it off', 'Grid'],
     ['grid', 'Escape twice', 'Notation'], ['grid', 'turning it off', 'Notation'],
   ]) {
@@ -653,7 +654,14 @@ async function checkFullViewReturn(browser, origin, dir) {
       if (to === 'Grid') await rowsDrawn(page);
       else await page.locator('.drumlet-player-surface .verovio-container > svg').waitFor({ state: 'attached' });
       await page.waitForTimeout(300);
-      const result = page.evaluate(grid => new Promise(resolve => {
+      // Start on the last page, then return to the first during restoration, as at a loop boundary.
+      if (jump) {
+        await page.waitForFunction(() => document.querySelectorAll('.drumlet-player-surface .endless-track-row').length === 12);
+        await page.evaluate(() => window.players[0].current.seek(48));
+      }
+      const result = page.evaluate(({ grid, jump }) => new Promise(resolve => {
+        let firstStep;
+        let crossed = false;
         let frames = 0;
         let hidden = 0;
         let end;
@@ -663,25 +671,34 @@ async function checkFullViewReturn(browser, origin, dir) {
             frames++;
             if (grid) {
               const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell.playhead-active')];
-              if (!pads.length || pads.some(pad => !pad.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }))) hidden++;
+              if (pads.length !== 12 || pads.some(pad => !pad.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }))) hidden++;
+              if (jump && pads.length) {
+                const step = Number(pads[0].closest('[data-global-step]').dataset.globalStep);
+                if (frames === 1) {
+                  firstStep = step;
+                  window.players[0].current.seek(0);
+                } else if (firstStep >= 48 && step < 16) crossed = true;
+              }
             } else {
               const score = document.querySelector('.drumlet-player-surface .verovio-container > svg');
               const pads = [...document.querySelectorAll('.drumlet-player-surface .step-cell')];
               if (!score?.checkVisibility({ visibilityProperty: true }) || pads.some(pad => pad.checkVisibility({ visibilityProperty: true }))) hidden++;
             }
           }
-          if (end && performance.now() > end) resolve({ frames, hidden, scroll: scrollY });
+          if (end && performance.now() > end) resolve({ frames, hidden, crossed, scroll: scrollY });
           else requestAnimationFrame(() => setTimeout(look));
         };
         // Look once each frame is drawn: the browser decides then which pads to draw.
         look();
-      }), to === 'Grid');
+      }), { grid: to === 'Grid', jump });
       await closes[how](page);
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
-      const { frames, hidden, scroll } = await result;
+      const { frames, hidden, crossed, scroll } = await result;
+      if (jump && !crossed) problems.push('did not reach the first page after closing on the last');
+      const action = jump ? 'Close and seek' : how;
       const shown = to === 'Grid' ? 'the playing pads are' : 'the score is';
-      if (!frames || hidden) problems.push(`${how} from ${display} after ${to}: ${shown} missing in ${hidden} of ${frames} frames`);
-      if (scroll !== before) problems.push(`${how} from ${display} after ${to}: the page moved from ${before} to ${scroll}`);
+      if (!frames || hidden) problems.push(`${action} from ${display} after ${to}: ${shown} missing in ${hidden} of ${frames} frames`);
+      if (scroll !== before) problems.push(`${action} from ${display} after ${to}: the page moved from ${before} to ${scroll}`);
     });
   }
   assert.deepEqual(problems, []);

@@ -49,6 +49,20 @@ function showPads(pages: HTMLElement[]) {
   for (const { style } of pages) if (style.contentVisibility) style.contentVisibility = 'auto';
 }
 
+/** After a jump, Chromium can still skip the new column for two frames with content-visibility: auto. */
+export function showPlayingPads(surface: HTMLElement) {
+  let changed = false;
+  for (const pad of surface.querySelectorAll('.step-cell.playhead-active')) {
+    const page = pad.closest<HTMLElement>('.endless-track-page');
+    if (page?.style.contentVisibility) {
+      page.style.contentVisibility = '';
+      changed = true;
+    }
+  }
+  // Apply the whole column together. Chromium can keep the old skipped state until layout.
+  if (changed) surface.getBoundingClientRect();
+}
+
 /** Shows every pad at once, when the modal has gone without waiting. The ones on screen show in full. */
 export function showAllPads(surface: HTMLElement) {
   const pages = padPages(surface).flat();

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { flushSync } from 'react-dom';
 import type { PreparedScore } from '../components/NotationView.js';
 import { afterFrame } from './afterFrame.js';
-import { holdHeight, parkPads, releasePads, showAllPads, showPadsInFrames } from './parkPads.js';
+import { holdHeight, parkPads, releasePads, showAllPads, showPadsInFrames, showPlayingPads } from './parkPads.js';
 
 type Display = 'grid' | 'notation';
 type FullView = typeof import('./FullView.js').default;
@@ -66,8 +66,12 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
 
+  const parked = useRef(false);
   const latest = useRef({ display, openedWith, shown: false });
   useLayoutEffect(() => {
+    if (parked.current && surface.current && inline === 'grid' && (phase === 'leaving' || phase === 'closed')) {
+      showPlayingPads(surface.current);
+    }
     latest.current = { display, openedWith, shown: phase !== 'closed' && phase !== 'loading' && phase !== 'failed' };
   });
 
@@ -85,6 +89,7 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     const element = surface.current;
     if (!element) return;
     if (phase === 'opening') {
+      parked.current = true;
       parkPads(element);
       return afterFrame(() => setPhase('open'));
     }
@@ -97,7 +102,10 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
       });
     }
     if (phase === 'uncovered') return showPadsInFrames(element, () => setPhase('leaving'));
-    if (phase === 'closed') return releasePads(element, () => setBoth(false));
+    if (phase === 'closed') return releasePads(element, () => {
+      parked.current = false;
+      setBoth(false);
+    });
     if (phase === 'failed') {
       const timer = setTimeout(() => setPhase('closed'), 8000);
       return () => clearTimeout(timer);

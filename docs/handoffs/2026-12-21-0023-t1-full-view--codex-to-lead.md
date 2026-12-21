@@ -23,6 +23,21 @@ I verified FETCH_HEAD and both recovery checksums. I committed the replacement a
 
 **Suggestions.** P1 taken. Report the range of usable opens and gate the worst long task. A MutationObserver also requires an intermediate pad count. An all-at-once local build of 5f81c4d failed this assertion despite 18 ms spare. P2 is S59, already present in 0.3.0 per review. No change here.
 
+## C3 follow-up on 22 December
+
+[Actions check on 7f0363e](https://github.com/PepperHorn-Group/drumlet/actions/runs/50685681302/job/156401100218) reported missing playing pads in 2 of 31 frames after Notation → Grid → Close. This continues round 2. The fresh review could not start because of the provider usage limit. The GBrain lookup was unavailable on resumption. The scope and timing questions below still apply.
+
+- I reproduced the gap on a packed 12-track, four-page groove at 200 BPM and 375 × 812. When playback wrapped from 63 to 0, all 12 active buttons were present and measured 36 × 36. The browser still skipped their previously offscreen page under `content-visibility: auto` for two frames. Checking visibility without the auto option missed it.
+- The player now clears that property on the playing column as React commits during dismissal and staged release. Clearing it alone still missed a frame in two of three probes. One layout read after changing the column applied it before the next observation. The other pages still return one column per frame. The work ends when release finishes.
+- The eighth close case seeks to the last page, closes, seeks to the first on the first observed frame and verifies both pages were reached. Every Grid case now requires all 12 playing pads from the first frame. The check retains both visibility options. On the pinned package, the added case failed in 2 of 122 frames under Chromium 1248. Three separate jump probes on the candidate found no skipped pads in 36 frames. The scheduler checks, workflow and original close actions are unchanged.
+
+### Follow-up results
+
+- AC4/A4. Three consecutive Chromium 1248 runs passed all eight packed close cases at 375 × 812. These include double Escape and disabling Full View in both directions. The full Chromium 1254 suite passed scroll, display, focus, playback, accessibility and the same eight cases.
+- AC3/A3. The full suite rejected the delayed close at 143 ms late. At 1,024 pads 1×, Grid close had 54–80 ms spare and close after switching to Grid had 63–77 ms spare. At 64 pads 4× those ranges were 49–61 and 35–62 ms. The warm change to Notation was on time at 1× and 41–51 ms late in one burst at 4×. These results do not clear the cold, stress or intermittent Grid risks below.
+- A7. All ten commands passed with 414 tests and the same two AuthModal lint warnings. Static entry 30,504 of 30,716 gzip bytes. The local packed fixture below matches the verified library. I left the HTTPS service alone. This follow-up used Chromium only. Phone audio, safe areas and Android Back still need device checks.
+- Cleanup and scope. I dropped the prototype's `:has()` selector and found each page from its playing pad. I kept the diagnostic layout read out of the assertion. Verification passed on that code. Only `parkPads.ts`, `useFullView.ts`, `player-embed.check.mjs` and this return changed since 7f0363e. The diff passed whitespace checks.
+
 ## Verify with
 
 ```bash
@@ -33,7 +48,7 @@ npm ci && npm run typecheck && npm run lint && npm run build && npm test
 npm run build:lib && npm run verify:lib && npm run smoke:pack && npm run check:embed && npm run check:embed-route
 ```
 
-## Proof of done
+## Proof of done before the C3 follow-up
 
 Player code e405750, tests bff7524, Chromium headless 1254. The only changes since the first timing comparison moved the SVG copy to the player so it doesn't retain the dialog, supplied all pages for preview counts and kept the preview if playback pauses behind the dialog. Final results below take precedence.
 
@@ -60,7 +75,7 @@ After review, if the lead's service still serves `~/.local/state/drumlet-0023-pr
 
 The lead can record that sampling through the next note after actual restoration caught stalls a fixed timing window missed. The prepared SVG and its step positions allow the player to show the playing line without a second engraving.
 
-## Final packed check
+## Packed check before the C3 follow-up
 
 The unchanged `npm run check:embed` passed on bff7524 in isolation. The delayed close failed as expected at 166 ms late. The judge required at least three qualifying trials per action. No opening long task was observed. The range below is ms spare, except the last column, which shows peak lateness with at most one burst.
 
