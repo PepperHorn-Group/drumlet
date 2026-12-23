@@ -300,7 +300,7 @@ function parseSvg(markup: string): SVGElement {
 
 /** Out of sight, but laid out so that it can be measured. A fixed position adds nothing to scroll to. */
 function hide(svg: SVGElement) {
-  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden', opacity: '0', pointerEvents: 'none' });
+  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden', opacity: '0' });
 }
 
 /** Restyles the score while it's still transparent, because that and painting it together hold up the notes. */
@@ -312,7 +312,8 @@ async function prepareToShow(svg: SVGElement, breathe: Breathe) {
 }
 
 function show(svg: SVGElement) {
-  for (const name of ['position', 'top', 'left', 'opacity', 'pointer-events']) svg.style.removeProperty(name);
+  // None of these is inherited, so the notes keep their style.
+  for (const name of ['position', 'top', 'left', 'opacity']) svg.style.removeProperty(name);
 }
 
 /** Lays the bar out at once. Left to the end, one call would lay out the whole score. */
