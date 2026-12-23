@@ -980,7 +980,7 @@ async function checkDevServer(browser, dir, report) {
   const server = await createServer({ root: dir, server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
   try {
     await server.listen();
-    const { bars } = await checkWorkerScore(browser, server.resolvedUrls.local[0]);
+    const { bars } = await checkWorkerScore(browser, server.resolvedUrls.local[0], { dev: true });
     report.push({ check: 'Vite dev server', result: `${bars} bars in Petaluma from the worker` });
   } finally {
     await server.close();

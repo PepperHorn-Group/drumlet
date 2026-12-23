@@ -5,11 +5,11 @@
  *   node scripts/astro-host.mjs
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { preview } from 'vite';
 import { checkHostWorker, checkWorkerScore, lockedVersion, npm, packLibrary } from './pack-smoke.mjs';
 
@@ -50,24 +50,16 @@ import '@pepperhorn/drumlet-player/style.css';
   server = await preview({ configFile: false, root: dir, preview: { host: '127.0.0.1', port: 0 } });
   const built = await checkWorkerScore(browser, server.resolvedUrls.local[0]);
 
-  dev = spawn(join(dir, 'node_modules/.bin/astro'), ['dev', '--host', '127.0.0.1', '--port', '5449'], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
-  const url = await new Promise((resolve, reject) => {
-    let output = '';
-    dev.on('exit', code => reject(new Error(`astro dev stopped with ${code}: ${output}`)));
-    dev.stdout.on('data', data => {
-      output += data;
-      const found = /http:\/\/127\.0\.0\.1:\d+\//.exec(output);
-      if (found) resolve(found[0]);
-    });
-  });
-  const inDev = await checkWorkerScore(browser, url);
+  const astro = await import(pathToFileURL(join(dir, 'node_modules/astro/dist/index.js')));
+  dev = await astro.dev({ root: dir, server: { host: '127.0.0.1', port: 5440 }, logLevel: 'error' });
+  const inDev = await checkWorkerScore(browser, `http://127.0.0.1:${dev.address.port}/`, { dev: true });
   assert.equal(built.bars, inDev.bars);
   console.table([
     { check: `Astro ${version} production build`, result: `${built.bars} bars in Petaluma from ${built.worker}` },
     { check: `Astro ${version} dev server`, result: `${inDev.bars} bars in Petaluma from ${inDev.worker}` },
   ]);
 } finally {
-  if (dev?.exitCode === null) process.kill(-dev.pid);
+  await dev?.stop();
   await browser?.close();
   await server?.close();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });

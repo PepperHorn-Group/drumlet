@@ -295,13 +295,24 @@ export async function checkHostWorker(assets) {
 /** The start of the percussion clef in Petaluma. Verovio falls back to another font without an error. */
 const PETALUMA_CLEF = 'M334 -250c-35 0 -85 21 -96 46';
 
-/** Shows the player's score and checks that it came from the worker, in the right font, with nothing loaded early. */
-export async function checkWorkerScore(browser, url) {
+/**
+ * Shows the player's score and checks that it came from the worker, in the right font, with nothing loaded early.
+ * A dev server doesn't bundle the worker, and Chromium lists what the worker imports as if the page had loaded it.
+ */
+export async function checkWorkerScore(browser, url, { dev = false } = {}) {
   const page = await browser.newPage();
   try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    // Only what the page itself asks for, not what the worker imports.
+    await page.addInitScript(() => {
+      window.workerScores = 0;
+      window.Worker = class extends window.Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', ({ data }) => { if (data.scores) window.workerScores++; });
+        }
+      };
+    });
     const engineFiles = () => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name)
       .filter(name => /notationWorker|toolkit|verovio|petaluma/i.test(name)));
     await page.goto(url);
@@ -313,7 +324,8 @@ export async function checkWorkerScore(browser, url) {
     const files = await engineFiles();
     const [worker, ...others] = files.filter(name => !/petaluma/i.test(name));
     assert.match(worker, /\/notationWorker[^/]*$/, 'the worker loads');
-    assert.deepEqual(others, [], 'the fallback engine never loads');
+    if (!dev) assert.deepEqual(others, [], 'the fallback engine never loads');
+    assert.equal(await page.evaluate(() => window.workerScores), 1, 'the worker draws the score');
     assert.deepEqual(page.workers().map(running => running.url()), [worker], 'one worker runs');
     assert.equal(new URL(worker).origin, new URL(url).origin, 'the worker comes from the same origin');
     const score = page.locator('.verovio-container').first();
@@ -364,7 +376,7 @@ import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 export default {
   plugins: [react(), tailwind()],
-  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html', 'message.html', 'editor.html'] } },
+  build: { manifest: true, rolldownOptions: { input: ['index', 'tailwind', 'message', 'editor'].map(name => import.meta.dirname + '/' + name + '.html') } },
 };
 `),
     ]);
