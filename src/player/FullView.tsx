@@ -31,6 +31,7 @@ interface FullViewProps {
   display: 'grid' | 'notation';
   playButton: ReactNode;
   leaving: boolean;
+  dropScore: boolean;
   setDisplay(display: 'grid' | 'notation'): void;
   setBpm(bpm: number): void;
   setLoop(loop: boolean): void;
@@ -83,7 +84,7 @@ function Toggle({ name, pressed, showName, onClick }: {
 }
 
 export default function FullView({
-  name, state, step, isPlaying, display, playButton, leaving,
+  name, state, step, isPlaying, display, playButton, leaving, dropScore,
   setDisplay, setBpm, setLoop, onSeek, onDrawn, onClose, onDismiss, onClosed,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -209,7 +210,7 @@ export default function FullView({
                 onDrawn={onDrawn}
               />
             )}
-            {engraved && stacked && (
+            {engraved && stacked && !dropScore && (
               <div className={`full-view-notation ${notation ? '' : 'hidden'}`}>
                 <Freeze when={!notation}>
                   {name && (

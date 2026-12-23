@@ -386,6 +386,7 @@ function PlayerSurface({
           display={display}
           playButton={playButton}
           leaving={full.leaving}
+          dropScore={full.dropScore}
           setDisplay={setDisplay}
           setBpm={setBpm}
           setLoop={setLoop}

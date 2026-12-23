@@ -185,6 +185,8 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     failed: phase === 'failed',
     /** Time for the dialog to go. The message is ready. */
     leaving: phase === 'leaving',
+    /** Closing without the score. Drawing it behind the closing view holds up the notes. */
+    dropScore: preview === null && phase !== 'open',
     /** The message keeps its drawing as it was. */
     covered,
     shown: covered ? openedWith : inline,

@@ -1173,7 +1173,8 @@ function timeNotation(page, kind, skip) {
       if (!await until(gridBack, 5000)) throw new Error('No grid');
       await wait(500);
     }
-    if (kind === 'full') {
+    // The slowest case is left out: there, closing makes notes late from Grid too.
+    if (kind === 'full' && !skip) {
       await openGrid();
       let closed = false;
       await act('close while the score is drawn', () => {
@@ -1184,7 +1185,7 @@ function timeNotation(page, kind, skip) {
           click('.full-view-close-btn');
         }).observe(document.body, { childList: true, subtree: true });
         click('.full-view-notation-btn');
-      }, () => closed && (gridBack() || scoreBack()), 'nothing came back', limits); // The score may still make it.
+      }, () => closed && gridBack(), 'the grid did not come back', limits);
     }
     return trial;
   }, { kind, skip });

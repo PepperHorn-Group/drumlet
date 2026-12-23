@@ -305,6 +305,7 @@ function hide(svg: SVGElement) {
 
 /** Restyles the score while it's still transparent, because that and painting it together hold up the notes. */
 async function prepareToShow(svg: SVGElement, breathe: Breathe) {
+  await breathe();
   svg.style.removeProperty('visibility');
   svg.getBoundingClientRect();
   await breathe();
@@ -336,7 +337,6 @@ export async function copyScore(container: HTMLElement, score: SVGSVGElement, si
       await breathe();
       addBar(gap, bar);
     }
-    await breathe();
     await prepareToShow(svg, breathe);
     show(svg);
   } catch (error) {
@@ -474,7 +474,6 @@ export async function renderDrumStaff(container: HTMLElement, options: RenderDru
       chunks.push(await place(svg, scores[index]!, options, stepsPerBar, ranges[index]!, breathe));
     }
     const result = endless ? joinChunks(root, chunks, options, stepsPerBar) : chunks[0]!.result;
-    await breathe();
     await prepareToShow(root, breathe);
     for (const child of [...container.children]) if (child !== root) child.remove();
     show(root);
