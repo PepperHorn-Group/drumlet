@@ -62,7 +62,7 @@ for (const name of scripts) assert(!/vrvToolkit|asm\.js|WebAssembly/.test(read(n
 const engines = scripts.filter(name => read(name).includes('"verovio/wasm"'));
 assert.equal(engines.length, 1, 'Expected one chunk importing Verovio');
 const importsEngine = (file, kind) => graph[file][kind].includes(engines[0]);
-assert(importsEngine('notationWorker.js', 'imports'), 'The worker must import the engine');
+assert(scripts.includes('notationWorker.js') && importsEngine('notationWorker.js', 'imports'), 'The worker file must exist and import the engine');
 const notation = Object.keys(graph).filter(file => graph[file].sources.includes('components/NotationView.tsx'));
 assert.equal(notation.length, 1, 'Expected one notation chunk');
 // Walking static imports also rejects Verovio among them.
