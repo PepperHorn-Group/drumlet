@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: MIT
-import { engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
+import { encodeFont, engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
 import { startToolkit } from './toolkit.js';
 
-export type WorkerRequest = { font: string } | { options: RenderDrumStaffOptions; ranges: BarRange[] };
-/** One answer when the engine has started, then one for each score. After a failure the page stops asking. */
-export type WorkerAnswer = 'ready' | EngravedRange[] | { failure: string };
+export type WorkerRequest = { font: ArrayBuffer } | { id: number; options: RenderDrumStaffOptions; ranges: BarRange[] };
+/** The code has loaded, a job is done, or the engine failed. */
+export type WorkerAnswer = 'loaded' | { id: number; scores: EngravedRange[] } | { failure: string };
 
-let font = '';
-const starting = startToolkit();
 const answer = (message: WorkerAnswer) => postMessage(message);
-// The page isn't told when a promise rejects in here.
-const fail = (error: unknown) => answer({ failure: String(error) });
+answer('loaded');
 
-starting.then(() => answer('ready'), fail);
+const starting = startToolkit();
+let font = '';
 
-addEventListener('message', ({ data }: MessageEvent<WorkerRequest>) => {
-  if ('font' in data) font = data.font;
-  else starting.then(toolkit => answer(data.ranges.map(range => engraveRange(toolkit, font, data.options, range)))).catch(fail);
+addEventListener('message', async ({ data }: MessageEvent<WorkerRequest>) => {
+  if ('font' in data) {
+    font = encodeFont(data.font);
+    return;
+  }
+  // The page isn't told when a promise rejects in here.
+  try {
+    const toolkit = await starting;
+    answer({ id: data.id, scores: data.ranges.map(range => engraveRange(toolkit, font, data.options, range)) });
+  } catch (error) {
+    answer({ failure: String(error) });
+  }
 });

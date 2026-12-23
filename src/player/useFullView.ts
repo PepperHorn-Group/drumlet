@@ -55,13 +55,14 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
 
   // null means the score hasn't arrived. A fast close keeps Grid playing until Stop.
   const [preview, setPreview] = useState<PreparedScore | null>();
+  const [previewDrawn, setPreviewDrawn] = useState(false);
   const covered = phase === 'open' || phase === 'closing';
   if (preview !== undefined && !covered && (!active || display === 'grid')) setPreview(undefined);
   if (covered && active && openedWith === 'grid' && display === 'notation' && !both && preview === undefined) setPreview(null);
   const inline = preview === null && active ? 'grid' : display;
 
   const drawingGrid = both && openedWith === 'notation' && phase !== 'closed';
-  const ready = inline === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount));
+  const ready = inline === openedWith || (both && !(drawingGrid && drawnTracks <= trackCount) && !(preview && !previewDrawn));
 
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
@@ -147,6 +148,7 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     if (both || display === openedWith) return;
     if (display === 'notation' && active) {
       if (!score) return;
+      setPreviewDrawn(false);
       setPreview({ ...score, svg: document.importNode(score.svg, true) });
     }
     setDrawnTracks(1);
@@ -187,6 +189,7 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     covered,
     shown: covered ? openedWith : inline,
     preview: preview ?? undefined,
+    previewDrawn: () => setPreviewDrawn(true),
     both,
     gridTracks: drawingGrid ? drawnTracks : Infinity,
     open, close, closed, dismiss, drawInMessage,

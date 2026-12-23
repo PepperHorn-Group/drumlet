@@ -2,7 +2,7 @@
 import { useRef, useEffect, useEffectEvent, useState, useCallback, useMemo, memo } from 'react';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
 import type { Page, NoteValueKey, SectionHeading } from '../state/sequencerReducer.js';
-import { fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
+import { copyScore, fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
 import { downloadSVG, downloadPNG } from '../notation/notationExport.js';
 import { effectiveStep } from '../util/stepHelpers.js';
 import { v4 as uuid } from 'uuid';
@@ -134,6 +134,7 @@ interface NotationViewProps {
   /** Full view: at most two bars per line, no toolbar, and `scroller` follows the lines. Keep it stable. */
   stacked?: { scroller: HTMLElement; top: number; isPlaying: boolean };
   onDrawn?(score: PreparedScore): void;
+  /** Shows a copy of this score instead of drawing one. */
   preview?: PreparedScore;
 }
 
@@ -239,6 +240,7 @@ function NotationView({
     titleHeight?: number;
     error?: string;
   }>();
+  const [copied, setCopied] = useState<PreparedScore>();
   const [attempt, setAttempt] = useState(0);
   const retry = () => {
     restartPendingPetaluma();
@@ -347,29 +349,28 @@ function NotationView({
   }), [viewLayout, mergedTracks, totalSteps, stepValue, noteValue, stepsPerBeat, beatsPerBar, effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings]);
 
   const hasScore = mergedTracks.length > 0 && totalSteps > 0;
-  const splitStart = !!stacked;
+  const dropTitle = !!stacked;
   const canRender = hasScore && (endless || barsPerLine !== null || scoreWidth > 0);
   useEffect(() => {
+    if (!preview || !containerRef.current) return;
+    const controller = new AbortController();
+    copyScore(containerRef.current, preview.svg, controller.signal).then(() => setCopied(preview), () => {});
+    return () => controller.abort();
+  }, [preview]);
+
+  const copying = !!preview;
+  useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
-    if (preview) {
-      el.replaceChildren(preview.svg);
-      return;
-    }
+    if (!el || copying) return;
     if (!canRender) {
       el.replaceChildren();
       return;
     }
 
     const controller = new AbortController();
-    // Notes wait while the score engine starts, and again while it engraves. A cancelled render only
-    // starts the engine, so the full view can leave a gap between the two.
-    const started = splitStart
-      ? renderDrumStaff(el, options, AbortSignal.abort()).catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 4)))
-      : Promise.resolve();
-    started.then(() => renderDrumStaff(el, options, controller.signal))
+    renderDrumStaff(el, options, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setRendered({ options, attempt, result, titleHeight: splitStart ? removeTitle(el) : 0 });
+        if (!controller.signal.aborted) setRendered({ options, attempt, result, titleHeight: dropTitle ? removeTitle(el) : 0 });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -381,10 +382,10 @@ function NotationView({
       });
 
     return () => controller.abort();
-  }, [options, attempt, canRender, splitStart, preview]);
+  }, [options, attempt, canRender, dropTitle, copying]);
 
   const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
-  const layout = preview?.layout ?? (hasScore ? current?.result : undefined);
+  const layout = preview ? (copied === preview ? preview.layout : undefined) : hasScore ? current?.result : undefined;
   const reportDrawn = useEffectEvent((result: RenderDrumStaffResult) => {
     if (!onDrawn) return;
     const svg = containerRef.current?.querySelector('svg');
@@ -636,7 +637,7 @@ function NotationView({
       {endless ? (
         <div key="endless" ref={setEndlessScroll} className="notation-endless-scroll grid-scroll overflow-x-auto" tabIndex={0} aria-label="Endless drum notation">
           {preview ? (
-            <div className="notation-preview" style={{ height: lineHeight * 2, width: preview.layout.svgWidth, overflow: 'clip' }}>{score}</div>
+            <div className="notation-preview" style={{ height: preview.layout.lineHeight * 2, width: preview.layout.svgWidth, overflow: 'clip' }}>{score}</div>
           ) : score}
         </div>
       ) : score}

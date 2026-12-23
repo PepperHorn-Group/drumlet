@@ -85,7 +85,9 @@ export interface BarRange {
 }
 
 export interface EngravedRange {
-  markup: string;
+  /** The whole SVG, with an empty `<g id="bar-N">` in place of each bar. */
+  frame: string;
+  bars: string[];
   pageWidth: number;
   pageHeight: number;
 }
@@ -261,6 +263,39 @@ function buildMei({
 </mei>`;
 }
 
+/** The page adds the bars a few at a time, because a whole score holds up the notes. */
+function takeOutBars(markup: string) {
+  const bars: string[] = [];
+  let frame = '';
+  let from = 0;
+  let depth = 0;
+  let barStart = 0;
+  for (const { 0: tag, index } of markup.matchAll(/<g\b[^>]*>|<\/g>/g)) {
+    if (depth === 0) {
+      const id = /^<g id="bar-\d+"/.exec(tag);
+      if (!id) continue;
+      frame += `${markup.slice(from, index)}${id[0]}/>`;
+      barStart = index;
+    }
+    if (tag === '</g>') depth--;
+    else if (!tag.endsWith('/>')) depth++;
+    if (depth > 0) continue;
+    from = index + tag.length;
+    bars.push(markup.slice(barStart, from));
+  }
+  return { frame: frame + markup.slice(from), bars };
+}
+
+/** Verovio takes a font as base64. That takes a slow phone too long for the main thread, so the worker does it. */
+export function encodeFont(font: ArrayBuffer): string {
+  const bytes = new Uint8Array(font);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 export function engraveRange(
   toolkit: VerovioToolkit, petalumaFont: string, options: RenderDrumStaffOptions, { firstBar, endBar, barsPerLine }: BarRange,
 ): EngravedRange {
@@ -297,5 +332,5 @@ export function engraveRange(
     throw new Error(`Verovio failed to load MEI data: ${toolkit.getLog()}`);
   }
 
-  return { markup: toolkit.renderToSVG(1, false), pageWidth, pageHeight };
+  return { ...takeOutBars(toolkit.renderToSVG(1, false)), pageWidth, pageHeight };
 }

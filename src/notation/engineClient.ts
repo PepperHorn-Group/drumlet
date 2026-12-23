@@ -1,91 +1,87 @@
 // SPDX-License-Identifier: MIT
 /**
  * Runs the score engine in one web worker for the whole page. If the worker can't start, fails or goes
- * quiet, the same engine runs in the page until it's reloaded.
+ * quiet, every waiting job moves to the same engine in the page, which then does the rest until a reload.
  */
 import { loadPetaluma } from '../components/notationPrefetch.js';
-import { engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
+import { encodeFont, engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
 import type { WorkerAnswer, WorkerRequest } from './notationWorker.js';
 
 interface Job {
   options: RenderDrumStaffOptions;
   ranges: BarRange[];
   signal?: AbortSignal;
-  resolve(scores: EngravedRange[]): void;
-  reject(error: unknown): void;
+  settle(scores: EngravedRange[] | Promise<EngravedRange[]>): void;
 }
 
-/** The worker owes an answer within this time. */
+/** Long enough to download Verovio on a slow connection. A download that fails is reported at once. */
+const LOAD_LIMIT = 60_000;
+/** Covers starting the engine, loading the font and drawing. */
 const ANSWER_LIMIT = 15_000;
 
 let worker: Worker | undefined;
 let broken = false;
 let hasFont = false;
-let queue: Job[] = [];
-let current: Job | undefined;
 let deadline: ReturnType<typeof setTimeout> | undefined;
+let lastId = 0;
+/** Jobs without a score yet, oldest first. The worker gets one at a time, so an aborted job never runs. */
+const jobs = new Map<number, Job>();
 
 let toolkit: ReturnType<typeof import('./toolkit.js').startToolkit> | undefined;
+let encodedFont: string | undefined;
 
-function startToolkit() {
-  return toolkit ??= import('./toolkit.js').then(module => module.startToolkit()).catch(error => {
+async function engraveHere({ options, ranges, signal }: Omit<Job, 'settle'>) {
+  toolkit ??= import('./toolkit.js').then(module => module.startToolkit()).catch(error => {
     toolkit = undefined;
     throw error;
   });
-}
-
-async function engraveHere(options: RenderDrumStaffOptions, ranges: BarRange[], signal?: AbortSignal) {
-  const [engine, font] = await Promise.all([startToolkit(), loadPetaluma()]);
+  const [engine, font] = await Promise.all([toolkit, loadPetaluma()]);
   // Notes wait while the engine starts, and again while it engraves. Leave them a gap between the two.
   await new Promise(resolve => setTimeout(resolve, 4));
   signal?.throwIfAborted();
-  return ranges.map(range => engraveRange(engine, font, options, range));
+  const text = encodedFont ??= encodeFont(font);
+  return ranges.map(range => engraveRange(engine, text, options, range));
+}
+
+function giveUp() {
+  clearTimeout(deadline);
+  worker?.terminate();
+  worker = undefined;
+  broken = true;
+  for (const job of [...jobs.values()]) job.settle(engraveHere(job));
 }
 
 function send(request: WorkerRequest) {
   worker?.postMessage(request);
 }
 
-function expectAnswer() {
-  deadline = setTimeout(giveUp, ANSWER_LIMIT);
+/** The worker always owes an answer while this runs. */
+function waitForAnswer(limit: number) {
+  deadline = setTimeout(giveUp, limit);
 }
 
-function giveUp() {
-  clearTimeout(deadline);
-  deadline = undefined;
-  worker?.terminate();
-  worker = undefined;
-  broken = true;
-  const jobs = current ? [current, ...queue] : queue;
-  current = undefined;
-  queue = [];
-  for (const { options, ranges, signal, resolve, reject } of jobs) {
-    engraveHere(options, ranges, signal).then(resolve, reject);
+function sendNext() {
+  if (deadline !== undefined) return;
+  for (const [id, { options, ranges }] of jobs) {
+    send({ id, options, ranges });
+    waitForAnswer(ANSWER_LIMIT);
+    return;
   }
 }
 
-function next() {
-  if (deadline !== undefined) return;
-  queue = queue.filter(job => !job.signal?.aborted);
-  current = queue.shift();
-  if (!current) return;
-  send({ options: current.options, ranges: current.ranges });
-  expectAnswer();
-}
-
 function hear({ data }: MessageEvent<WorkerAnswer>) {
+  if (!worker) return;
   if (typeof data === 'object' && 'failure' in data) {
     giveUp();
     return;
   }
   clearTimeout(deadline);
   deadline = undefined;
-  if (data !== 'ready') current?.resolve(data);
-  current = undefined;
-  next();
+  if (data !== 'loaded') jobs.get(data.id)?.settle(data.scores);
+  sendNext();
 }
 
-/** Starts the worker, once. Only call this in a browser. */
+/** Starts the worker, once for each page. Only call this in a browser. */
 export function startEngine() {
   if (worker || broken) return;
   try {
@@ -97,18 +93,32 @@ export function startEngine() {
   worker.addEventListener('message', hear);
   worker.addEventListener('messageerror', giveUp);
   worker.addEventListener('error', giveUp);
-  expectAnswer();
+  waitForAnswer(LOAD_LIMIT);
 }
 
 export async function engrave(options: RenderDrumStaffOptions, ranges: BarRange[], signal?: AbortSignal): Promise<EngravedRange[]> {
   startEngine();
   const font = await loadPetaluma();
   signal?.throwIfAborted();
-  if (!worker) return engraveHere(options, ranges, signal);
+  if (!worker) return engraveHere({ options, ranges, signal });
   if (!hasFont) send({ font });
   hasFont = true;
+
   return new Promise((resolve, reject) => {
-    queue.push({ options, ranges, signal, resolve, reject });
-    next();
+    const id = ++lastId;
+    const leave = () => {
+      jobs.delete(id);
+      signal?.removeEventListener('abort', cancel);
+    };
+    const cancel = () => {
+      leave();
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', cancel);
+    jobs.set(id, { options, ranges, signal, settle(scores) {
+      leave();
+      resolve(scores);
+    } });
+    sendNext();
   });
 }

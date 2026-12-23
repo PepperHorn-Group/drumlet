@@ -16,6 +16,7 @@ import {
 export type { MergedTrack, RenderDrumStaffOptions };
 
 const MAX_ENDLESS_CHUNK_BARS = 64;
+const TASK_LENGTH = 6; // ms. A slow phone takes a few times longer to finish the step that goes past this.
 const HEADING_BAND_HEIGHT = 23;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DRUM_KEY_STAVE_GAP = 20; // Verovio units; about 2 rendered px at the current scale.
@@ -62,7 +63,7 @@ function getPrimaryStepColor(mergedTracks: MergedTrack[], step: number, sub: num
   return hexToRGBA(top.track.color, getVelocityOpacity(top.vel, top.track.velMode || 3));
 }
 
-function applyScoreTitleFont(svg: SVGSVGElement): void {
+function applyScoreTitleFont(svg: SVGElement): void {
   svg.querySelectorAll<SVGTitleElement>('title.labelAttr').forEach((label) => {
     if (label.textContent !== 'title') return;
     const titleText = label.parentElement;
@@ -94,7 +95,7 @@ function labelForTrack(track: MergedTrack): string {
   return track.name;
 }
 
-function applyFirstSystemDrumKey(svg: SVGSVGElement, mergedTracks: MergedTrack[], useColor: boolean): void {
+function applyFirstSystemDrumKey(svg: SVGElement, mergedTracks: MergedTrack[], useColor: boolean): void {
   const firstSystem = svg.querySelector<SVGGElement>('g.system');
   const staff = firstSystem?.querySelector<SVGGElement>('g.staff');
   if (!firstSystem || !staff) return;
@@ -147,7 +148,7 @@ function applyFirstSystemDrumKey(svg: SVGSVGElement, mergedTracks: MergedTrack[]
     });
 }
 
-function getSystemStaffTopByLine(svg: SVGSVGElement): number[] {
+function getSystemStaffTopByLine(svg: SVGElement): number[] {
   return Array.from(svg.querySelectorAll<SVGGElement>('g.system')).map((system) => {
     const staff = system.querySelector<SVGGElement>('g.staff');
     const staffLineYs = staff ? Array.from(staff.querySelectorAll<SVGPathElement>(':scope > path'))
@@ -159,13 +160,14 @@ function getSystemStaffTopByLine(svg: SVGSVGElement): number[] {
   });
 }
 
-function getStepPositions(svg: SVGSVGElement, startStep: number, endStep: number, stepsPerBar: number): StepPosition[] {
+async function getStepPositions(svg: SVGElement, startStep: number, endStep: number, stepsPerBar: number, breathe: Breathe): Promise<StepPosition[]> {
   const positions: StepPosition[] = [];
   const systems = Array.from(svg.querySelectorAll<SVGGElement>('g.system'));
   const staffTops = getSystemStaffTopByLine(svg);
-  const measures = svg.querySelectorAll<SVGGElement>('g.measure[id^="bar-"]');
+  const measures = Array.from(svg.querySelectorAll<SVGGElement>('g.measure[id^="bar-"]'));
 
-  measures.forEach((measure, index) => {
+  for (const [index, measure] of measures.entries()) {
+    await breathe();
     const start = (Number(measure.id.slice(4)) - 1) * stepsPerBar;
     const end = Math.min(start + stepsPerBar, endStep);
     const system = measure.closest<SVGGElement>('g.system');
@@ -192,12 +194,12 @@ function getStepPositions(svg: SVGSVGElement, startStep: number, endStep: number
       lastStep = step;
       lastX = x;
     }
-  });
+  }
 
   return positions;
 }
 
-function applySectionHeadings(svg: SVGSVGElement, sectionHeadings: SectionHeadingForRender[], stepPositions: StepPosition[]): void {
+function applySectionHeadings(svg: SVGElement, sectionHeadings: SectionHeadingForRender[], stepPositions: StepPosition[]): void {
   if (sectionHeadings.length === 0) return;
   const staffTops = getSystemStaffTopByLine(svg);
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -219,14 +221,7 @@ function applySectionHeadings(svg: SVGSVGElement, sectionHeadings: SectionHeadin
   }
 }
 
-function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startStep: number, endStep: number, stepsPerBar: number, useColor: boolean, sectionHeadings: SectionHeadingForRender[]): StepPosition[] {
-  applyScoreTitleFont(svg);
-  applyFirstSystemDrumKey(svg, mergedTracks, useColor);
-  const stepPositions = getStepPositions(svg, startStep, endStep, stepsPerBar);
-  applySectionHeadings(svg, sectionHeadings, stepPositions);
-
-  if (!useColor) return stepPositions;
-
+function colourBar(bar: SVGGElement, mergedTracks: MergedTrack[], startStep: number, endStep: number): void {
   for (let step = startStep; step < endStep; step++) {
     for (let trackIdx = 0; trackIdx < mergedTracks.length; trackIdx++) {
       const track = mergedTracks[trackIdx]!;
@@ -236,10 +231,10 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
       const opacity = getVelocityOpacity(vel, track.velMode || 3);
       const color = hexToRGBA(track.color, opacity);
       const noteNodes = [
-        ...Array.from(svg.querySelectorAll<SVGElement>(`#step-${step}-note-${trackIdx}`)),
-        ...Array.from(svg.querySelectorAll<SVGElement>(`[id^="step-${step}-sub-"][id$="-note-${trackIdx}"]`)),
+        ...Array.from(bar.querySelectorAll<SVGElement>(`#step-${step}-note-${trackIdx}`)),
+        ...Array.from(bar.querySelectorAll<SVGElement>(`[id^="step-${step}-sub-"][id$="-note-${trackIdx}"]`)),
       ];
-      const nodes = noteNodes.length > 0 ? noteNodes : Array.from(svg.querySelectorAll<SVGElement>(`#step-${step}`));
+      const nodes = noteNodes.length > 0 ? noteNodes : Array.from(bar.querySelectorAll<SVGElement>(`#step-${step}`));
       nodes.forEach((node) => {
         node.querySelectorAll<SVGElement>('path, use, line, polygon, polyline').forEach((child) => {
           child.setAttribute('fill', color);
@@ -249,7 +244,7 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
     }
   }
 
-  svg.querySelectorAll<SVGGElement>('g.beam').forEach((beam) => {
+  bar.querySelectorAll<SVGGElement>('g.beam').forEach((beam) => {
     const counts = new Map<string, number>();
     beam.querySelectorAll<SVGGElement>('g.note, g.chord').forEach((event) => {
       const match = /^step-(\d+)(?:-sub-(\d+))?$/.exec(event.id);
@@ -264,8 +259,6 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
       child.setAttribute('stroke', dominant);
     });
   });
-
-  return stepPositions;
 }
 
 export function pickBarsPerLine(containerWidth: number, barWidthPx: number, leftMarginPx: number): { bars: 1 | 2 | 3 | 4; scale: number } {
@@ -285,25 +278,93 @@ export function fitStaffToWidth(containerWidth: number, stepsPerBar: number, sca
   };
 }
 
-function place(
-  host: HTMLElement | SVGSVGElement, { markup, pageWidth, pageHeight }: EngravedRange,
-  options: RenderDrumStaffOptions, stepsPerBar: number, { firstBar, endBar }: BarRange,
+type Breathe = () => Promise<void>;
+
+/** Splits the work into short tasks, with a gap for the note scheduler's timer between them. */
+function shortTasks(signal?: AbortSignal): Breathe {
+  let start = performance.now();
+  return async () => {
+    if (performance.now() - start < TASK_LENGTH) return;
+    // The delay makes an overdue timer go first. A browser may run a zero delay ahead of it.
+    await new Promise(resolve => setTimeout(resolve, 4));
+    signal?.throwIfAborted();
+    start = performance.now();
+  };
+}
+
+function parseSvg(markup: string): SVGElement {
+  const box = document.createElementNS(SVG_NS, 'svg');
+  box.innerHTML = markup;
+  return box.firstElementChild as SVGElement;
+}
+
+/** Out of sight, but laid out so that it can be measured. A fixed position adds nothing to scroll to. */
+function hide(svg: SVGElement) {
+  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden' });
+}
+
+function show(svg: SVGElement) {
+  for (const name of ['position', 'top', 'left', 'visibility']) svg.style.removeProperty(name);
+}
+
+/** Lays the bar out at once. Left to the end, one call would lay out the whole score. */
+function addBar(gap: Element, bar: SVGGElement) {
+  gap.replaceWith(bar);
+  bar.getBBox();
+}
+
+/** Puts a copy of a finished score in the container. */
+export async function copyScore(container: HTMLElement, score: SVGSVGElement, signal: AbortSignal): Promise<void> {
+  const breathe = shortTasks(signal);
+  const svg = document.importNode(score, true);
+  const bars = Array.from(svg.querySelectorAll<SVGGElement>('g.measure'), bar => {
+    const gap = document.createElementNS(SVG_NS, 'g');
+    bar.replaceWith(gap);
+    return { gap, bar };
+  });
+  hide(svg);
+  container.replaceChildren(svg);
+  try {
+    for (const { gap, bar } of bars) {
+      await breathe();
+      addBar(gap, bar);
+    }
+    show(svg);
+  } catch (error) {
+    svg.remove();
+    throw error;
+  }
+}
+
+async function place(
+  svg: SVGElement, { bars, pageWidth, pageHeight }: EngravedRange,
+  options: RenderDrumStaffOptions, stepsPerBar: number, { firstBar, endBar }: BarRange, breathe: Breathe,
 ) {
   const startStep = firstBar * stepsPerBar;
   const endStep = Math.min(endBar * stepsPerBar, options.totalSteps);
-  host.insertAdjacentHTML('beforeend', markup);
-  const svg = host.lastElementChild;
-  if (!(svg instanceof SVGSVGElement)) throw new Error('Verovio did not produce an SVG');
+  const { mergedTracks, useColor = true } = options;
 
-  svg.style.display = 'block';
   svg.setAttribute('fill', 'currentColor');
   const scaledScore = svg.querySelector('svg.definition-scale');
   // Verovio's inner SVG pins the colour to black, including currentColor strokes.
   scaledScore?.removeAttribute('color');
+  applyScoreTitleFont(svg);
+
+  for (const [index, markup] of bars.entries()) {
+    await breathe();
+    const bar = parseSvg(markup) as SVGGElement;
+    const barStart = startStep + index * stepsPerBar;
+    if (useColor) colourBar(bar, mergedTracks, barStart, Math.min(barStart + stepsPerBar, endStep));
+    await breathe();
+    addBar(svg.querySelector(`#${bar.id}`)!, bar);
+  }
+  await breathe();
+  applyFirstSystemDrumKey(svg, mergedTracks, useColor);
+
+  const rawPositions = await getStepPositions(svg, startStep, endStep, stepsPerBar, breathe);
+  if (options.layout !== 'endless') applySectionHeadings(svg, options.sectionHeadings ?? [], rawPositions);
   const svgWidth = numberFromSvgLength(svg.getAttribute('width'), pageWidth);
   const svgHeight = numberFromSvgLength(svg.getAttribute('height'), pageHeight);
-  const headings = options.layout === 'endless' ? [] : options.sectionHeadings ?? [];
-  const rawPositions = patchSvgForApp(svg, options.mergedTracks, startStep, endStep, stepsPerBar, options.useColor ?? true, headings);
   // Verovio puts the staff inside a nested viewBox. App overlays use CSS pixels.
   const viewBox = scaledScore?.getAttribute('viewBox')?.split(/\s+/);
   const unit = svgWidth / Number(viewBox?.[2] ?? pageWidth * 10);
@@ -326,7 +387,7 @@ function place(
 }
 
 function addEndlessHeadings(
-  strip: SVGSVGElement, headings: SectionHeadingForRender[], positions: StepPosition[],
+  strip: SVGElement, headings: SectionHeadingForRender[], positions: StepPosition[],
   barStarts: Map<number, number>, svgWidth: number, staffHeight: number,
 ) {
   const labels = headings.flatMap((heading) => {
@@ -388,17 +449,35 @@ export async function renderDrumStaff(container: HTMLElement, options: RenderDru
   const scores = await engrave(options, ranges, signal);
 
   signal?.throwIfAborted();
-  container.replaceChildren();
+  const svgs = scores.map(({ frame }) => parseSvg(frame));
+  const root = endless ? document.createElementNS(SVG_NS, 'svg') : svgs[0]!;
+  if (endless) root.setAttribute('class', 'drumlet-notation-strip');
+  hide(root);
+  container.append(root);
+  try {
+    const breathe = shortTasks(signal);
+    const chunks = [];
+    for (const [index, svg] of svgs.entries()) {
+      if (endless) {
+        svg.style.display = 'block';
+        root.append(svg);
+      }
+      chunks.push(await place(svg, scores[index]!, options, stepsPerBar, ranges[index]!, breathe));
+    }
+    const result = endless ? joinChunks(root, chunks, options, stepsPerBar) : chunks[0]!.result;
+    for (const child of [...container.children]) if (child !== root) child.remove();
+    show(root);
+    return result;
+  } catch (error) {
+    root.remove();
+    throw error;
+  }
+}
 
-  if (!endless) return place(container, scores[0]!, options, stepsPerBar, ranges[0]!).result;
-
-  const strip = document.createElementNS(SVG_NS, 'svg');
-  strip.setAttribute('class', 'drumlet-notation-strip');
-  strip.style.display = 'block';
-  container.append(strip);
-
-  const chunks = ranges.map((range, index) => place(strip, scores[index]!, options, stepsPerBar, range));
-
+/** Puts the parts of an endless score side by side. */
+function joinChunks(
+  strip: SVGElement, chunks: Awaited<ReturnType<typeof place>>[], options: RenderDrumStaffOptions, stepsPerBar: number,
+): RenderDrumStaffResult {
   const headings = options.sectionHeadings ?? [];
   const barStarts = new Map<number, number>();
   const topPadding = Math.max(...chunks.map(({ result }) => result.topPadding)) + (headings.length ? HEADING_BAND_HEIGHT : 0);

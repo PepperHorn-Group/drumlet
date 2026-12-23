@@ -327,6 +327,7 @@ function PlayerSurface({
                     currentStep={shown ? pageStep : -1}
                     currentPageIndex={0}
                     preview={full.preview}
+                    onDrawn={full.previewDrawn}
                     currentGlobalStep={shown ? (full.preview ? step : gridStep) : -1}
                     layout={endless ? 'endless' : 'wrapped'}
                   />
