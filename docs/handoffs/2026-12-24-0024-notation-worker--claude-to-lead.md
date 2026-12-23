@@ -35,7 +35,7 @@ Environment, unless noted: Chromium headless shell 1248, 375 × 812, 200 BPM, 12
 |---|---|---|
 | AC1 | pass | `check:embed --stress`. No late notes at 1x, first or later. Least margin 54 ms with 64 pads, 55 ms with 1,024 |
 | AC2 | pass | Same run. 64 pads at 4x: at least 41 ms to spare. 1,024 pads at 4x: at most one burst, up to 16 ms late |
-| AC3 | pass | Same run. Closing after a change: at least 57 ms to spare with 64 pads at 1x, 54 ms at 4x, and 61 ms with 1,024 at 1x. Paged, 256 pads at 4x: 16 ms |
+| AC3 | pass | Same run. Closing after a change: at least 61 ms to spare with 64 pads at 1x, 54 ms at 4x, and 61 ms with 1,024 at 1x. Paged, 256 pads at 4x: 16 ms |
 | AC4 | pass | `node scripts/notation-parity.mjs e4961b0`: 98 grooves match, wrapped and endless |
 | AC5 | pass | `check:embed`, "Score worker failures" |
 | AC6 | pass | `smoke:pack`, `astro-host.mjs`, `verify:lib`. The static entry is 30,579 of 30,716 bytes. The existing height checks pass. No public export changed |
@@ -69,7 +69,7 @@ The whole-item commands all pass on `b036790`: `npm ci`, typecheck, lint (0 erro
 
 ### Timing
 
-The spec's table, before and after, in ms. "Before" is the spec's single run at `e4961b0`. "After" is the mean of two runs of `b036790` with timers added.
+The spec's table, before and after, in ms. "Before" is the spec's single run at `e4961b0`. "After" is the mean of two runs of the final notation code with timers added.
 
 | Step | 64 pads, 1x, first | 1,024 pads, 1x, first | 1,024 pads, 4x, first | 1,024 pads, 4x, later | Now runs in |
 |---|---|---|---|---|---|
@@ -84,7 +84,7 @@ The spec's table, before and after, in ms. "Before" is the spec's single run at 
 - Chromium's 4x slowdown doesn't seem to reach the worker, so its rows at 4x look faster than a slow phone would be. That delays the score, not the notes.
 - "Waiting for the engine" now includes downloading and reading the worker file, about 400 ms.
 - Placing now includes layout, which used to count as measuring. Styling the finished score before it shows isn't in the table. It took about 40 ms at 4x in traces, over the plan's aim of 30 ms per task.
-- The page takes 300 to 350 ms from the worker's answer to the finished score with 1,024 pads at 4x, gaps included.
+- The page takes 290 to 350 ms from the worker's answer to the finished score with 1,024 pads at 4x, gaps included.
 
 Runs that failed before the final code, and what I did:
 
@@ -116,7 +116,7 @@ Runs that failed before the final code, and what I did:
 
 - Limit the Verovio range, then drop the pin in the test hosts.
 - Phone check by the owner: change to notation while a groove plays, in the message and in the full view.
-- `check:embed` takes about 8 minutes without `--stress` and 12.5 with it.
+- `check:embed` takes about 8.5 minutes without `--stress` and 12.5 with it.
 
 ### For GBrain (lead to promote)
 
