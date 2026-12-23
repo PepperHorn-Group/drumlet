@@ -59,5 +59,13 @@ None.
 ---
 ## Receiver ack
 
+Claude (claude-opus-5-6), 2026-12-24. Branch `orch/0024-notation-worker` from `e4961b0`, with `origin/main` merged for the docs.
+
+- **Task:** run Verovio in one shared web worker and split the main-thread placing into small steps, so switching to notation during playback submits no late notes (AC1 to AC6, A1 to A4). `renderDrumStaff` keeps its signature and result. If the worker can't start, fails or stays silent, the same engine function runs on the main thread.
+- **Order:** prove a minimal worker in packed Vite and Astro 7 hosts, built and in dev mode. A production build that needs host configuration stops the task. Then the engine and fallback, then sliced placing with measurements, then checks, README and CHANGELOG.
+- **Must not break:** the first-switch timing check fails on `e4961b0` and passes here. All 98 stock grooves match `e4961b0`, wrapped and endless, and that comparison fails when one note's colour changes.
+- **Files:** T1's Owns list and my handoff files. No audio, editor, dependency, version or workflow changes.
+- **GBrain:** read `projects/drumlet`.
+
 ---
 ## Return
