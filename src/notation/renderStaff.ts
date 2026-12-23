@@ -300,11 +300,18 @@ function parseSvg(markup: string): SVGElement {
 
 /** Out of sight, but laid out so that it can be measured. A fixed position adds nothing to scroll to. */
 function hide(svg: SVGElement) {
-  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden' });
+  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden', opacity: '0', pointerEvents: 'none' });
+}
+
+/** Restyles the score while it's still transparent, because that and painting it together hold up the notes. */
+async function prepareToShow(svg: SVGElement, breathe: Breathe) {
+  svg.style.removeProperty('visibility');
+  svg.getBoundingClientRect();
+  await breathe();
 }
 
 function show(svg: SVGElement) {
-  for (const name of ['position', 'top', 'left', 'visibility']) svg.style.removeProperty(name);
+  for (const name of ['position', 'top', 'left', 'opacity', 'pointer-events']) svg.style.removeProperty(name);
 }
 
 /** Lays the bar out at once. Left to the end, one call would lay out the whole score. */
@@ -329,6 +336,8 @@ export async function copyScore(container: HTMLElement, score: SVGSVGElement, si
       await breathe();
       addBar(gap, bar);
     }
+    await breathe();
+    await prepareToShow(svg, breathe);
     show(svg);
   } catch (error) {
     svg.remove();
@@ -465,6 +474,8 @@ export async function renderDrumStaff(container: HTMLElement, options: RenderDru
       chunks.push(await place(svg, scores[index]!, options, stepsPerBar, ranges[index]!, breathe));
     }
     const result = endless ? joinChunks(root, chunks, options, stepsPerBar) : chunks[0]!.result;
+    await breathe();
+    await prepareToShow(root, breathe);
     for (const child of [...container.children]) if (child !== root) child.remove();
     show(root);
     return result;

@@ -62,6 +62,20 @@ it.each([
   expect(container.querySelectorAll('button')).toHaveLength(0);
 });
 
+it('keeps the last score on screen while a change is drawn', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const { pages, stepsPerPage, noteValue, stepValue } = createInitialState();
+  const props = { pages, stepsPerPage, noteValue, stepValue, currentStep: -1, currentPageIndex: 0 };
+  const { container, getByRole, queryByRole } = render(<NotationView {...props} layout="endless" />);
+  expect(queryByRole('status')).not.toBeNull();
+  await waitFor(() => expect(queryByRole('status')).toBeNull());
+  const first = container.querySelector('svg[data-score-layout]');
+  fireEvent.click(getByRole('button', { name: 'Color On' }));
+  expect(container.querySelector('svg[data-score-layout]')).not.toBeNull();
+  expect(queryByRole('status')).toBeNull();
+  await waitFor(() => expect(container.querySelector('svg[data-score-layout]')).not.toBe(first));
+});
+
 it('drops the score title in the full view only', async () => {
   vi.stubGlobal('ResizeObserver', class {
     constructor(private notify: (entries: { contentRect: { width: number } }[]) => void) {}

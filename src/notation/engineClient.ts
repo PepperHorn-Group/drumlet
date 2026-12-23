@@ -59,12 +59,11 @@ function waitForAnswer(limit: number) {
 }
 
 function sendNext() {
-  if (deadline !== undefined) return;
-  for (const [id, { options, ranges }] of jobs) {
-    send({ id, options, ranges });
-    waitForAnswer(ANSWER_LIMIT);
-    return;
-  }
+  const [oldest] = jobs;
+  if (!oldest || deadline !== undefined) return;
+  const [id, { options, ranges }] = oldest;
+  send({ id, options, ranges });
+  waitForAnswer(ANSWER_LIMIT);
 }
 
 function hear({ data }: MessageEvent<WorkerAnswer>) {
