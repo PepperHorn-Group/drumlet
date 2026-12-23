@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { encodeFont, engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
+import { engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
 import { startToolkit } from './toolkit.js';
 
 export type WorkerRequest = { font: ArrayBuffer } | { id: number; options: RenderDrumStaffOptions; ranges: BarRange[] };
@@ -9,18 +9,19 @@ export type WorkerAnswer = 'loaded' | { id: number; scores: EngravedRange[] } | 
 const answer = (message: WorkerAnswer) => postMessage(message);
 answer('loaded');
 
-const starting = startToolkit();
-let font = '';
+let receiveFont: (font: ArrayBuffer) => void;
+const starting = startToolkit(new Promise(resolve => { receiveFont = resolve; }));
+starting.catch(() => {}); // Each job reports it below.
 
 addEventListener('message', async ({ data }: MessageEvent<WorkerRequest>) => {
   if ('font' in data) {
-    font = encodeFont(data.font);
+    receiveFont(data.font);
     return;
   }
   // The page isn't told when a promise rejects in here.
   try {
     const toolkit = await starting;
-    answer({ id: data.id, scores: data.ranges.map(range => engraveRange(toolkit, font, data.options, range)) });
+    answer({ id: data.id, scores: data.ranges.map(range => engraveRange(toolkit, data.options, range)) });
   } catch (error) {
     answer({ failure: String(error) });
   }

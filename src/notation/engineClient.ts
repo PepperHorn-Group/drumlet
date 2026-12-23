@@ -4,7 +4,7 @@
  * quiet, every waiting job moves to the same engine in the page, which then does the rest until a reload.
  */
 import { loadPetaluma } from '../components/notationPrefetch.js';
-import { encodeFont, engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
+import { engraveRange, type BarRange, type EngravedRange, type RenderDrumStaffOptions } from './engine.js';
 import type { WorkerAnswer, WorkerRequest } from './notationWorker.js';
 
 interface Job {
@@ -28,19 +28,17 @@ let lastId = 0;
 const jobs = new Map<number, Job>();
 
 let toolkit: ReturnType<typeof import('./toolkit.js').startToolkit> | undefined;
-let encodedFont: string | undefined;
 
 async function engraveHere({ options, ranges, signal }: Omit<Job, 'settle'>) {
-  toolkit ??= import('./toolkit.js').then(module => module.startToolkit()).catch(error => {
+  toolkit ??= import('./toolkit.js').then(module => module.startToolkit(loadPetaluma())).catch(error => {
     toolkit = undefined;
     throw error;
   });
-  const [engine, font] = await Promise.all([toolkit, loadPetaluma()]);
+  const engine = await toolkit;
   // Notes wait while the engine starts, and again while it engraves. Leave them a gap between the two.
   await new Promise(resolve => setTimeout(resolve, 4));
   signal?.throwIfAborted();
-  const text = encodedFont ??= encodeFont(font);
-  return ranges.map(range => engraveRange(engine, text, options, range));
+  return ranges.map(range => engraveRange(engine, options, range));
 }
 
 function giveUp() {
@@ -81,8 +79,8 @@ function hear({ data }: MessageEvent<WorkerAnswer>) {
   sendNext();
 }
 
-/** Starts the worker, once for each page. Only call this in a browser. */
-export function startEngine() {
+/** Starts the worker, once for each page. */
+function startEngine() {
   if (worker || broken) return;
   try {
     worker = new Worker(new URL('./notationWorker.ts', import.meta.url), { type: 'module' });
@@ -96,13 +94,23 @@ export function startEngine() {
   waitForAnswer(LOAD_LIMIT);
 }
 
-export async function engrave(options: RenderDrumStaffOptions, ranges: BarRange[], signal?: AbortSignal): Promise<EngravedRange[]> {
-  startEngine();
+async function sendFont() {
   const font = await loadPetaluma();
-  signal?.throwIfAborted();
-  if (!worker) return engraveHere({ options, ranges, signal });
   if (!hasFont) send({ font });
   hasFont = true;
+}
+
+/** Gets the worker ready to draw before anyone asks for a score. */
+export function warmEngine(): Promise<void> {
+  startEngine();
+  return sendFont();
+}
+
+export async function engrave(options: RenderDrumStaffOptions, ranges: BarRange[], signal?: AbortSignal): Promise<EngravedRange[]> {
+  startEngine();
+  await sendFont();
+  signal?.throwIfAborted();
+  if (!worker) return engraveHere({ options, ranges, signal });
 
   return new Promise((resolve, reject) => {
     const id = ++lastId;

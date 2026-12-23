@@ -384,7 +384,10 @@ function NotationView({
     return () => controller.abort();
   }, [options, attempt, canRender, dropTitle, copying]);
 
-  const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
+  // While a change is drawn, the last score stays. Here its container has been emptied or replaced.
+  if (rendered && (!hasScore || copying || rendered.options.layout !== viewLayout)) setRendered(undefined);
+  const upToDate = rendered?.options === options && rendered.attempt === attempt;
+  const current = upToDate || rendered?.result ? rendered : undefined;
   const layout = preview ? (copied === preview ? preview.layout : undefined) : hasScore ? current?.result : undefined;
   const reportDrawn = useEffectEvent((result: RenderDrumStaffResult) => {
     if (!onDrawn) return;

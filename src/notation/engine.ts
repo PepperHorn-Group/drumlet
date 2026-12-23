@@ -286,18 +286,18 @@ function takeOutBars(markup: string) {
   return { frame: frame + markup.slice(from), bars };
 }
 
-/** Verovio takes a font as base64. That takes a slow phone too long for the main thread, so the worker does it. */
-export function encodeFont(font: ArrayBuffer): string {
+/** Adding the font takes longer than drawing most scores. Do it once for each toolkit. */
+export function addPetaluma(toolkit: VerovioToolkit, font: ArrayBuffer): void {
   const bytes = new Uint8Array(font);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
-  return btoa(binary);
+  toolkit.setOptions({ fontAddCustom: [btoa(binary)] });
 }
 
 export function engraveRange(
-  toolkit: VerovioToolkit, petalumaFont: string, options: RenderDrumStaffOptions, { firstBar, endBar, barsPerLine }: BarRange,
+  toolkit: VerovioToolkit, options: RenderDrumStaffOptions, { firstBar, endBar, barsPerLine }: BarRange,
 ): EngravedRange {
   const stepsPerBar = (options.beatsPerBar ?? 4) * options.stepsPerBeat;
   const steps = Math.min(endBar * stepsPerBar, options.totalSteps) - firstBar * stepsPerBar;
@@ -322,7 +322,6 @@ export function engraveRange(
     pageMarginRight: 30,
     scale: options.scale ?? 45,
     font: 'Petaluma',
-    fontAddCustom: [petalumaFont],
     fontFallback: 'Bravura',
     smuflTextFont: 'embedded',
   });

@@ -39,7 +39,9 @@ export function restartPendingPetaluma() {
 }
 
 export async function prefetchNotation(): Promise<void> {
-  await Promise.all([loadNotation(), loadPetaluma()]);
+  await Promise.all([
+    loadNotation(), loadPetaluma(), import('../notation/engineClient.js').then(engine => engine.warmEngine()),
+  ]);
 }
 
 export function shouldPrefetchOnIdle(conn?: { saveData?: boolean; effectiveType?: string }): boolean {
