@@ -76,7 +76,7 @@ export default function AppFullView({
         {(['grid', 'notation'] as const).map(kind => {
           const shown = kind === full.shown;
           if (!shown && !both) return;
-          // Underneath the view a drawing appears once. A grid does so a track at a time.
+          // Underneath the view a drawing is made once and then left alone. A grid is made a track at a time.
           const drawn = kind === 'notation' || full.gridTracks > (page?.tracks.length ?? 0);
           return (
             <div
