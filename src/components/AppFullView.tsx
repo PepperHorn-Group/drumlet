@@ -61,7 +61,7 @@ export default function AppFullView({
       aria-label={isPlaying ? 'Stop' : 'Play'}
       title={isPlaying ? 'Stop' : 'Play'}
     >
-      <span className={`app-full-view-play-led hw-led absolute right-1.5 top-1.5${isPlaying ? ' hw-led-on text-play' : ''}`} aria-hidden="true" />
+      <span className={`app-full-view-play-led hw-led absolute right-1.5 top-1.5 ${isPlaying ? 'hw-led-on text-play' : ''}`} aria-hidden="true" />
       <svg className="app-full-view-play-icon text-text" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         {isPlaying
           ? <rect className="app-full-view-stop-glyph" x="2" y="2" width="12" height="12" rx="1" />
