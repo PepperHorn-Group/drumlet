@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0030
+Next ID: 0031
 
 ## Active
 
@@ -24,6 +24,7 @@ Next ID: 0030
 | 0027 | [quick] Player's Play light sits in the button's corner again | merged | deps: ships in 0.4.0 | claudeAgent/claude-sonnet-5-6 high | orch/0027-play-light | [#69](https://github.com/PepperHorn-Group/drumlet/pull/69) | /home/shaun/.t3/worktrees/drumlet/t3-6af73baa-5561b12f6abf0505 | 0027-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0027-play-light--lead-to-claude.md) | 2026-12-24 |
 | 0028 | [quick] The full view always closes soon after Close | merged | deps: ships in 0.4.0 | claudeAgent/claude-opus-5-6 high | orch/0028-close-limit | [#70](https://github.com/PepperHorn-Group/drumlet/pull/70) | /home/shaun/.t3/worktrees/drumlet/t3-7752b978-4f00a591ac336543 | 0028-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0028-close-limit--lead-to-claude.md) | 2026-12-24 |
 | 0029 | [quick] Dim muted tracks in every grid (S69, S71, S74) | proposed | deps: 0025 merged | — | — | — | — | — | — | — | — | 2026-12-24 |
+| 0030 | [quick] A double tap on Close never presses what's behind the view | dispatched | child 0030-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0030-double-tap-close | — | created by T3 | 0030-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0030-double-tap-close--lead-to-claude.md) | 2026-12-24 |
 
 ## Done / closed
 
@@ -145,6 +146,7 @@ Last health scan: never
 | S74 | improvement | The app's full view calls `full.close()` without the press event, so if the page stalls between two taps, an accidental double tap closes it at once and may make a note late. Pass the event through. Also make the double-tap step in the slow-frames check fail without the 300 ms rule | 0028 review r2, findings 1 and 2; `src/components/AppFullView.tsx:130` on PR #68, `scripts/player-embed.check.mjs:844` on PR #70 | S | the double-tap rule holds in the app too | 0028 review r2 | in 0029 |
 
 ## Log
+2026-12-24 becreative 0171 on candidate 01afc3d7: in 4 of 14 double taps on Close the second tap reached the message, because the view had already gone. Lead chose to fix it before 0.4.0: after a tap on Close, the dialog stays until 300 ms after that press. Opened and dispatched as 0030 (0030-impl-r1). The candidate will be rebuilt after it.
 2026-12-24 New 0.4.0 candidate built from b8a509d: ~/.local/state/drumlet-player-rc/b8a509d/, sha256 01afc3d7a2100c7e1909528ccd1f43e74d0c58896c45f5ce441cc81c48b1c336. verify:lib, smoke:pack and 431 tests pass; static entry 30,687 bytes. Sent to the becreative lead to recheck. Left for the release: their result, the owner's iPhone answer, then an npm token.
 2026-12-24 Owner: "OK to merge the closing fix, dim everywhere". 0028 squash merged as b8a509d (PR #70); main matches the reviewed tree at 783edde. 0029 opened for the dimming, with S71 and S74. It touches files that #68 also changes, so it waits for 0025. Its player part ships after 0.4.0, because the static entry has little room (S72).
 2026-12-24 0028 [review r2](https://github.com/PepperHorn-Group/drumlet/pull/70#pullrequestreview-6493425292) at 783edde: approve, same vendor, CI green on that head. Merged with 0025 (06df25b) in a temporary folder, the static entry is 30,705 bytes and the app's --behaviour check passes 17 of 17. Correct the return handoff after the merge: the slow-frames double-tap step doesn't prove the 300 ms rule, the unit tests do. Waiting for the owner's OK. S74 logged.
