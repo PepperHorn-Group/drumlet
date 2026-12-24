@@ -23,24 +23,41 @@ interface AppFullViewProps {
   setLoop?(loop: boolean): void;
   onTogglePlay(): void;
   onSeek(globalStep: number): void;
-  /** The view has gone, however it was closed. */
-  onClosed(): void;
+  /** The view starts to close. It can also go without this. */
+  onClosing(): void;
 }
 
 export default function AppFullView({
   full, surface, drawings, name, state, onePage, step, isPlaying, display,
-  setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosed,
+  setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosing,
 }: AppFullViewProps) {
   const { both, View } = full;
-  // The page keeps its height when a shorter drawing replaces a taller one, so that it doesn't move. Let go of the
-  // height if the page can shrink without moving.
+  // The page keeps its height when a shorter drawing replaces a taller one, so that it doesn't move. Let go of the part
+  // below the screen, now and as the page scrolls up.
   useEffect(() => {
     const element = surface.current;
-    if (both || View || !element?.style.minHeight) return;
-    const spare = element.offsetHeight - (element.firstElementChild as HTMLElement).offsetHeight;
-    const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
-    if (scrollHeight - spare - clientHeight >= scrollTop) element.style.removeProperty('min-height');
+    if (both || View || !element) return;
+    const trim = () => {
+      if (!element.style.minHeight) return;
+      const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
+      const spare = element.offsetHeight - (element.firstElementChild as HTMLElement).offsetHeight;
+      // On a phone, innerHeight grows when the address bar goes.
+      const below = scrollTop > 0 ? Math.floor(scrollHeight - Math.max(clientHeight, innerHeight) - scrollTop) : spare;
+      if (below >= spare) element.style.removeProperty('min-height');
+      else if (below > 0) element.style.setProperty('min-height', `${element.offsetHeight - below}px`);
+    };
+    trim();
+    addEventListener('scroll', trim, { passive: true });
+    addEventListener('resize', trim);
+    return () => {
+      removeEventListener('scroll', trim);
+      removeEventListener('resize', trim);
+    };
   }, [surface, both, View]);
+
+  // Another groove, or a page added or removed. Edits keep the height.
+  const groove = [name, ...state.pages.map(({ id }) => id)].join();
+  useEffect(() => { surface.current?.style.removeProperty('min-height'); }, [surface, groove]);
 
   const { currentPageIndex, stepsPerPage } = state;
   const page = state.pages[currentPageIndex];
@@ -110,9 +127,9 @@ export default function AppFullView({
           setLoop={setLoop}
           onSeek={target => onSeek(firstStep + target)}
           onDrawn={full.drawInMessage}
-          onClose={full.close}
-          onDismiss={() => { full.dismiss(); onClosed(); }}
-          onClosed={() => { full.closed(); onClosed(); }}
+          onClose={() => { onClosing(); full.close(); }}
+          onDismiss={full.dismiss}
+          onClosed={full.closed}
         />
       )}
     </>

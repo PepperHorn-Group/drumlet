@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent,
+} from 'react';
 import { AddToDrumlet } from './drumlet/AddToDrumlet.js';
 import { SequencerProvider, useSequencer } from './state/SequencerContext.js';
 import { useAudioEngine } from './audio/useAudioEngine.js';
@@ -146,12 +148,18 @@ function Drumlet() {
   const pagedGridStep = isPlaying && currentPlayPage === state.currentPageIndex ? currentStep : -1;
   const loopGroove = state.loopGroove ?? true;
 
+  /** Closing the full view can hold the page at the height of the last drawing. */
+  const releaseSurfaceHeight = useCallback(() => {
+    if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
+  }, []);
+
   const handleSetPage = useCallback((pageIndex: number) => {
+    releaseSurfaceHeight();
     setSelectedStep(null);
     dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
     dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
     if (endless) setPageJump(pageIndex);
-  }, [dispatch, endless]);
+  }, [dispatch, endless, releaseSurfaceHeight]);
 
   useEffect(() => {
     const view = grooveSurfaceRef.current;
@@ -170,11 +178,6 @@ function Drumlet() {
     observer.observe(view, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [endless, notationView, pageJump]);
-
-  /** Closing the full view can hold the page at the height of the last drawing. */
-  const releaseSurfaceHeight = () => {
-    if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
-  };
 
   const handleViewModeChange = (mode: ViewMode) => {
     if (mode === viewMode) return;
@@ -246,8 +249,26 @@ function Drumlet() {
     setNotationView(display === 'notation');
   };
 
-  // A beat tapped while stopped starts playback there. Forget it on closing, or Play could start on another page.
-  const handleFullViewClosed = () => { if (!isPlaying) stop(); };
+  const placeBeforeView = useRef<{ pageId: string | undefined; step: number }>(null);
+  /** A beat tapped in the view, or playing there, can move the page and where Play starts. Stopped, the app takes back its own. */
+  const restorePlace = () => {
+    const place = placeBeforeView.current;
+    const pageIndex = state.pages.findIndex(page => page.id === place?.pageId);
+    if (isPlaying || !place || pageIndex < 0) return;
+    const moved = currentGlobalStep !== place.step;
+    if (moved) {
+      if (place.step < 0) stop();
+      else seek(place.step);
+    }
+    // After seeking, which can change the page.
+    if (moved || pageIndex !== state.currentPageIndex) dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
+  };
+  const handleFullViewChange = useEffectEvent((open: boolean) => {
+    if (open) placeBeforeView.current = { pageId: currentPage?.id, step: isPlaying ? -1 : currentGlobalStep };
+    else restorePlace();
+  });
+  // Before the browser draws, and however the view went.
+  useLayoutEffect(() => handleFullViewChange(fullViewOpen), [fullViewOpen]);
 
   const padKeyMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -1374,7 +1395,7 @@ function Drumlet() {
           setLoop={endless ? (loop) => dispatch({ type: 'SET_LOOP_GROOVE', loopGroove: loop }) : undefined}
           onTogglePlay={handlePlay}
           onSeek={seek}
-          onClosed={handleFullViewClosed}
+          onClosing={restorePlace}
           drawings={{
             notation: (
               <div className="notation-view-wrap mb-4">

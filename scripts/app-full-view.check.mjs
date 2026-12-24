@@ -412,6 +412,24 @@ async function checkMatches(browser, origin, mode) {
     assert.equal(after.loopGroove, mode !== 'Endless');
   });
 
+  // A muted track is dim, as in the paged grid, and says so.
+  const oneMuted = makeGroove(4, 3);
+  for (const { tracks } of oneMuted.pages) tracks[1].mute = true;
+  await withApp(browser, origin, { mode, groove: oneMuted }, async page => {
+    await openView(page);
+    await press(view(page), 'Play');
+    await page.locator('.full-view-playhead').first().waitFor();
+    const { rows, playhead, hits } = await view(page).evaluate(dialog => {
+      const opacities = selector => [...dialog.querySelectorAll(selector)].map(track => Number(getComputedStyle(track).opacity));
+      return {
+        rows: opacities('.full-view-row:first-child .full-view-row-track'), playhead: opacities('.full-view-playhead > *').slice(0, 4),
+        hits: [...dialog.querySelectorAll('.full-view-row:first-child .full-view-track-hits')].map(track => track.textContent.split(':')[0].trim()),
+      };
+    });
+    assert.deepEqual({ rows, playhead }, { rows: [1, 0.4, 1, 1], playhead: [1, 0.4, 1, 1] }, 'only the muted track is dim');
+    assert.deepEqual(hits, ['Hi-hat', 'Snare (muted)', 'Kick', 'Crash']);
+  });
+
   // Mutes hold when playback starts in the view.
   const quiet = makeGroove(4, 2);
   for (const { tracks } of quiet.pages) for (const track of tracks) track.mute = true;
@@ -432,38 +450,91 @@ async function checkReturn(browser, origin, mode) {
     undo: document.querySelector('.undo-btn').disabled,
     grid: !!document.querySelector('.groove-surface .step-cell'),
   }));
+  /** Plays in the app, and returns the first pad to light up. */
+  const firstPad = async page => {
+    const pad = await page.evaluate(() => new Promise(done => {
+      const button = document.querySelector('.mobile-play-btn');
+      button.click();
+      const look = () => {
+        const name = document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label');
+        if (!name) return requestAnimationFrame(look);
+        button.click();
+        done(name);
+      };
+      look();
+    }));
+    await page.waitForFunction(() => !document.querySelector('.step-cell.playhead-active'));
+    return pad;
+  };
+  const close = async (page, way) => {
+    if (way === 'Close') await press(view(page), 'Close full view');
+    else {
+      await page.keyboard.press('Escape');
+      if (way === 'Escape twice') await page.keyboard.press('Escape');
+    }
+    await closed(page);
+    await page.waitForFunction(() => document.activeElement?.classList.contains('full-view-open-btn'));
+  };
+  const WAYS = ['Close', 'Escape', 'Escape twice'];
   await withApp(browser, origin, { mode, groove: makeGroove(8, 6, { currentPageIndex: 2, bpm: 40 }), viewport: [375, 500] }, async page => {
-    await page.evaluate(() => {
-      scrollTo(0, 150);
-      const strip = document.querySelector('.endless-grid');
-      if (strip) strip.scrollLeft = 700;
-    });
-    await page.waitForTimeout(100);
-    const before = await place(page);
-    assert.equal(before.scroll, 150);
-    for (const way of ['Close', 'Escape', 'Escape twice']) {
+    const setPlace = async () => {
+      await page.evaluate(() => {
+        scrollTo(0, 150);
+        const strip = document.querySelector('.endless-grid');
+        if (strip) strip.scrollLeft = 700;
+      });
+      await page.waitForTimeout(100);
+      const before = await place(page);
+      assert.equal(before.scroll, 150);
+      return before;
+    };
+    const tapLastBeat = () => view(page).locator('.full-view-beat').last().click();
+    const before = await setPlace();
+    for (const way of WAYS) {
       await openView(page);
-      if (way === 'Close') await press(view(page), 'Close full view');
-      else {
-        await page.keyboard.press('Escape');
-        if (way === 'Escape twice') await page.keyboard.press('Escape');
-      }
-      await closed(page);
-      await page.waitForFunction(() => document.activeElement?.classList.contains('full-view-open-btn'));
+      await close(page, way);
       assert.deepEqual(await place(page), before, way);
+
+      // A beat tapped while stopped plays from there in the view. It's forgotten on closing.
+      await openView(page);
+      await tapLastBeat();
+      await close(page, way);
+      assert.deepEqual(await place(page), before, `${way}, after tapping a beat`);
+    }
+    const start = new RegExp(`bar ${mode === 'Endless' ? 1 : 3} beat 1, step 1\\b`);
+    assert.match(await firstPad(page), start, 'Play starts where it did before');
+    await setPlace();
+
+    // The same after playing in the view for a while, which can move the page.
+    await openView(page);
+    await tapLastBeat();
+    await press(view(page), 'Play');
+    await view(page).locator('.full-view-playhead').waitFor();
+    await press(view(page), 'Stop');
+    await close(page, 'Close');
+    assert.deepEqual(await place(page), before, 'after playing and stopping in the view');
+    assert.match(await firstPad(page), start, 'after playing and stopping in the view');
+
+    if (mode === 'Endless') {
+      // With Pads on, a tap picks where Play starts.
+      const pads = page.locator('.mobile-mode-btn');
+      await pads.click();
+      const pick = () => page.locator('.endless-track-row').first().locator('[data-global-step="40"] .step-cell').evaluate(pad => {
+        pad.click();
+        return pad.getAttribute('aria-label');
+      });
+      for (const [way, tap] of WAYS.flatMap(way => [[way, false], [way, true]])) {
+        const picked = await pick();
+        await openView(page);
+        if (tap) await tapLastBeat();
+        await close(page, way);
+        assert.equal(await firstPad(page), picked, `${way}: Play starts on the pad picked before${tap ? ', not the beat tapped in the view' : ''}`);
+      }
+      await pads.click();
     }
 
-    // A beat tapped while stopped plays from there in the view. It's forgotten on closing.
-    await openView(page);
-    await view(page).locator('.full-view-beat').last().click();
-    await closeView(page);
-    await page.locator('.page-tab').first().evaluate(tab => tab.click());
-    await page.locator('.mobile-play-btn').evaluate(button => button.click());
-    const first = await page.waitForFunction(() => document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label'));
-    assert.match(await first.jsonValue(), /bar 1\b/i, 'Play starts on the page in sight');
-    await page.locator('.mobile-play-btn').evaluate(button => button.click());
-
     // Changing the display in the view changes it in the app. The page stays put, as far as it's still tall enough.
+    await setPlace();
     for (const display of ['Notation', 'Grid']) {
       await openView(page);
       await press(view(page), display);
@@ -473,9 +544,70 @@ async function checkReturn(browser, origin, mode) {
         await scoreIn(page, '.groove-surface');
         await page.locator('.notation-toolbar').waitFor();
       }
-      const { scroll, grid } = await place(page);
-      assert.deepEqual({ scroll, grid }, { scroll: before.scroll, grid: display === 'Grid' }, `after changing to ${display}`);
+      const { scroll, grid, tab } = await place(page);
+      assert.deepEqual({ scroll, grid, tab }, { scroll: before.scroll, grid: display === 'Grid', tab: before.tab }, `after changing to ${display}`);
     }
+  });
+}
+
+/** Closing on a shorter drawing keeps the page still, and leaves no blank space once the page can shrink. */
+async function checkHeight(browser, origin, mode) {
+  const look = page => page.evaluate(() => {
+    const surface = document.querySelector('.groove-surface');
+    return { scroll: scrollY, gap: Math.round(surface.offsetHeight - surface.firstElementChild.offsetHeight) };
+  });
+  const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await withApp(browser, origin, { mode, groove: makeGroove(16, 3), viewport: PHONE }, async page => {
+    const closeOnNotation = async (way = 'Close') => {
+      if (await page.locator('.groove-surface .verovio-container').count()) {
+        await openView(page);
+        await press(view(page), 'Grid');
+        await rowsDrawn(page);
+        await closeView(page);
+      }
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await settle(page);
+      const { scroll } = await look(page);
+      await openView(page);
+      await press(view(page), 'Notation');
+      await scoreIn(page, 'dialog');
+      if (way === 'Close') await closeView(page);
+      else {
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await closed(page);
+      }
+      await scoreIn(page, '.groove-surface');
+      await settle(page);
+      const after = await look(page);
+      assert.ok(scroll > 200 && after.gap > 0, `the score must be too short for this place: ${JSON.stringify({ scroll, ...after })}`);
+      assert.ok(Math.abs(after.scroll - scroll) <= 1, `${way}: the page moved from ${scroll} to ${after.scroll}`);
+      return after;
+    };
+    for (const way of ['Close', 'Escape twice']) {
+      const { scroll } = await closeOnNotation(way);
+      // The page follows each scroll exactly, and the blank space goes with it.
+      for (const target of [scroll - 1, scroll - 90, Math.round(scroll / 2), 0]) {
+        await page.evaluate(top => scrollTo(0, top), target);
+        await settle(page);
+        const now = await look(page);
+        assert.equal(now.scroll, target, `${way}: scrolling moves the page as asked`);
+        const below = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+        assert.ok(now.gap === 0 || below <= 1, `${way}: ${now.gap} px of blank space, ${below} px of it below the screen`);
+      }
+      assert.equal((await look(page)).gap, 0, `${way}: blank space at the top of the page`);
+    }
+    await closeOnNotation();
+    await page.locator('.page-tab').first().evaluate(tab => tab.click());
+    await settle(page);
+    assert.equal((await look(page)).gap, 0, 'blank space after changing page');
+    await closeOnNotation();
+    await page.locator('.action-library-btn-mobile').evaluate(button => button.click());
+    await page.locator('.library-section-search').first().fill('Basic 8th-Note Rock');
+    await page.locator('.library-panel').getByText('Basic 8th-Note Rock').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('.page-tab').length === 4);
+    await settle(page);
+    assert.equal((await look(page)).gap, 0, 'blank space after loading another groove');
   });
 }
 
@@ -578,7 +710,7 @@ async function checkBehaviour(browser, origin) {
     ['the button and the screen', checkButton],
     ['loading, and the scoring page', checkLoading],
     ...Object.keys(MODES).flatMap(mode => [
-      ['the groove, tempo and loop', checkMatches], ['closing', checkReturn], ['editing and shortcuts', checkEditing], ['turning the phone', checkTurning],
+      ['the groove, tempo and loop', checkMatches], ['closing', checkReturn], ['height after closing', checkHeight], ['editing and shortcuts', checkEditing], ['turning the phone', checkTurning],
     ].map(([name, check]) => [`${mode}: ${name}`, () => check(browser, origin, mode)])),
   ];
   const failures = [];

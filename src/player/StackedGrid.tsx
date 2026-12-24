@@ -89,7 +89,9 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, width, height, b
   );
 });
 
-const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, only }: {
+const MUTED = 'opacity-40';
+
+const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, only, muted }: {
   pages: SequencerState['pages'];
   meter: Meter;
   row: Row;
@@ -97,9 +99,10 @@ const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, o
   padHeight: number;
   /** Draw just this step, lit by the playhead. */
   only?: number;
+  muted?: boolean;
 }) {
   return (
-    <div className="full-view-track flex" style={{ height: padHeight + PAD_GAP }}>
+    <div className={`full-view-track flex ${muted ? MUTED : ''}`} style={{ height: padHeight + PAD_GAP }}>
       {Array.from({ length: only === undefined ? row.steps : 1 }, (_, index) => {
         const step = only ?? index;
         const { page, pageStep } = position(row.start + step, meter);
@@ -198,6 +201,7 @@ const StackedRow = memo(function StackedRow({
   const last = position(row.start + row.steps - 1, meter);
   const targets = useMemo(() => beatTargets(row, meter), [row, meter]);
   const tracks = pages[0]!.tracks;
+  const isMuted = (track: number) => !!pages[first.page]?.tracks[track]?.mute;
   const headings = Array.from({ length: row.steps }, (_, step) => {
     const { page, pageStep, bar, beat, part } = position(row.start + step, meter);
     const section = pages[page]!.sectionHeadings?.find(heading => heading.step === pageStep)?.label
@@ -219,7 +223,7 @@ const StackedRow = memo(function StackedRow({
       <ul className="full-view-row-hits sr-only">
         {tracks.map((track, trackIndex) => (
           <li key={track.id} className="full-view-track-hits">
-            {track.name}: {hitText(pages, trackIndex, row, meter, first.bar !== last.bar)}
+            {track.name}{isMuted(trackIndex) && ' (muted)'}: {hitText(pages, trackIndex, row, meter, first.bar !== last.bar)}
           </li>
         ))}
       </ul>
@@ -231,7 +235,7 @@ const StackedRow = memo(function StackedRow({
             ))}
           </div>
           {tracks.map((track, trackIndex) => (
-            <div key={track.id} className="full-view-row-track flex">
+            <div key={track.id} className={`full-view-row-track flex ${isMuted(trackIndex) ? MUTED : ''}`}>
               <span
                 className="full-view-track-label shrink-0 truncate border-l-[3px] pl-1 font-display text-sm font-semibold text-text"
                 style={{ width: labelColumn, height: padHeight, lineHeight: `${padHeight}px`, borderLeftColor: track.color }}
@@ -252,7 +256,7 @@ const StackedRow = memo(function StackedRow({
           aria-hidden="true"
         >
           {tracks.map((track, trackIndex) => (
-            <RowTrack key={track.id} pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} only={activeStep} />
+            <RowTrack key={track.id} pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} only={activeStep} muted={isMuted(trackIndex)} />
           ))}
         </div>
       )}

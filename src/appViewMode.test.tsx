@@ -245,4 +245,30 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
     expect(transport.seek).toHaveBeenLastCalledWith(0);
   });
+
+  it('puts the page and the start position back on closing, unless playing', async () => {
+    const { stepsPerPage } = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+    transport.seek.mockImplementation((step: number) => {
+      Object.assign(transport.position, { currentGlobalStep: step });
+      (transport.state as SequencerState & { _onPageAdvance(page: number): void })._onPageAdvance(Math.floor(step / stepsPerPage));
+    });
+    transport.position.currentGlobalStep = 5;
+    render(<App />);
+    press('Loop mode');
+    for (const playing of [false, true]) {
+      transport.position.isPlaying = false;
+      const view = await openFullView();
+      await waitFor(() => expect(document.querySelectorAll('.full-view-row').length).toBe(2), { timeout: 10_000 });
+      transport.position.isPlaying = playing;
+      fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
+      expect(transport.state?.currentPageIndex).toBe(1);
+      transport.stop.mockClear();
+      fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
+      await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+      expect(transport.position.currentGlobalStep).toBe(playing ? stepsPerPage : 5);
+      expect(transport.state?.currentPageIndex).toBe(playing ? 1 : 0);
+      expect(transport.stop).not.toHaveBeenCalled();
+    }
+    transport.seek.mockReset();
+  });
 });
