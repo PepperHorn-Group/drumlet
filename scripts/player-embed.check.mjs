@@ -723,6 +723,160 @@ async function checkFullViewReturn(browser, origin, dir) {
   assert.deepEqual(problems, []);
 }
 
+/** `CLOSE_LIMIT` in src/player/useFullView.ts. */
+const CLOSE_LIMIT = 2000;
+const SLOW_FRAME = 1000;
+/** Longer than `DOUBLE_TAP` there. */
+const SECOND_PRESS = 350;
+
+/** Holds the page's frames back to one a second, until `drawNormally()`. */
+const slowFrames = page => page.evaluate(delay => {
+  const frames = [window.requestAnimationFrame, window.cancelAnimationFrame];
+  window.requestAnimationFrame = task => setTimeout(() => task(performance.now()), delay);
+  window.cancelAnimationFrame = clearTimeout;
+  window.drawNormally = () => { [window.requestAnimationFrame, window.cancelAnimationFrame] = frames; };
+}, SLOW_FRAME);
+
+/** The message has a height left from the last view. However the next one closes, the page stays where it was. */
+async function checkFullViewHeight(browser, origin, dir) {
+  const press = page => page.evaluate(() => document.querySelector('.full-view-close-btn').click());
+  const ways = {
+    'Close twice': async page => {
+      await press(page);
+      await page.waitForTimeout(SECOND_PRESS);
+      await press(page);
+    },
+    'the limit': press,
+    'Escape twice': async page => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Escape');
+    },
+    'turning it off': page => page.evaluate(() => window.setFullView(false)),
+  };
+  const problems = [];
+  const change = async (page, root, to) => {
+    await expand(root).evaluate(node => node.click());
+    await page.locator('dialog').getByRole('button', { name: to, exact: true }).click();
+    if (to === 'Grid') await rowsDrawn(page);
+    else await page.locator('.drumlet-player-surface .verovio-container > svg').waitFor({ state: 'attached' });
+    await page.waitForTimeout(500);
+  };
+  const run = ([groove, display, way, start = 375, width = start]) => withMessage(browser, origin, dir, { groove, display, lead: 1400, tail: 10 }, async (page, root) => {
+    const [first, second] = display === 'grid' ? ['Notation', 'Grid'] : ['Grid', 'Notation'];
+    await change(page, root, first);
+    await closeView(page);
+    // At another width, the drawing is taller or shorter than the height that was left.
+    await page.setViewportSize({ width, height: 812 });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const before = await page.evaluate(() => scrollY);
+    await change(page, root, second);
+    await slowFrames(page);
+    await ways[way](page);
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    const closed = await page.evaluate(() => scrollY);
+    await page.evaluate(() => window.drawNormally());
+    await page.waitForTimeout(SLOW_FRAME + 500);
+    const settled = await page.evaluate(() => scrollY);
+    if (closed !== before || settled !== before) problems.push(`${way}, ${groove} from ${display}, ${start} to ${width} px wide: the page moved from ${before} to ${closed}, then ${settled}`);
+  }, { viewport: [start, 812] });
+  const cases = [
+    ...Object.keys(ways).flatMap(way => [['made-4x4', 'grid', way], ['made-12x4', 'notation', way]]),
+    ['made-4x4', 'grid', 'Close twice', 375, 812],
+    ['made-4x4', 'grid', 'Close twice', 812, 375],
+  ];
+  for (let from = 0; from < cases.length; from += 3) await Promise.all(cases.slice(from, from + 3).map(run));
+  assert.deepEqual(problems, []);
+}
+
+/** With a frame a second, the view closes at the limit or on a second press, but not on a double tap, and leaves the message ready. */
+async function checkFullViewSlowClose(browser, origin, dir) {
+  const ways = {
+    Close: page => page.evaluate(() => document.querySelector('.full-view-close-btn').click()),
+    Escape: page => page.keyboard.press('Escape'),
+  };
+  const cases = [
+    ['grid', 'Grid'], ['notation', 'Grid'], ['grid', 'Notation'],
+  ].flatMap(([display, to]) => Object.keys(ways).flatMap(way => [{ display, to, way }, { display, to, way, twice: true }]));
+  const took = { once: [], twice: [] };
+  const problems = [];
+  const run = ({ display, to, way, twice }) => withMessage(browser, origin, dir, { groove: 'made-12x4', bpm: 200, display, lead: 1400, tail: 10 }, async (page, root) => {
+    const name = `${way}${twice ? ' twice' : ''} from ${display} to ${to}`;
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await playMessage(page, root);
+    const scroll = await page.evaluate(() => scrollY);
+    await expand(root).evaluate(node => node.click());
+    if (to.toLowerCase() !== display) await page.locator('dialog').getByRole('button', { name: to, exact: true }).click();
+    if (to === 'Grid') await rowsDrawn(page);
+    else await page.waitForFunction(() => window.timing().visible(document.querySelector('dialog .verovio-container > svg'))
+      && document.querySelector('.notation-preview .verovio-container > svg')?.style.opacity === '');
+    await slowFrames(page);
+    await page.evaluate(grid => {
+      window.closes = [];
+      let start;
+      const pressed = event => {
+        if (event.type === 'keydown' ? event.key === 'Escape' : event.target.closest('.full-view-close-btn')) start = performance.now();
+      };
+      document.addEventListener('keydown', pressed, true);
+      document.addEventListener('click', pressed, true);
+      // The view may be out of the page by now, so listen on the dialog itself.
+      document.querySelector('dialog').addEventListener('close', () => {
+        const took = performance.now() - start;
+        const seen = node => node?.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true });
+        const inMessage = selector => [...document.querySelectorAll(`.drumlet-player-surface ${selector}`)];
+        window.closes.push({
+          took,
+          rows: grid ? inMessage('.endless-track-row').length : 0,
+          parked: inMessage('.endless-track-page').filter(({ style }) => style.contentVisibility === 'hidden').length,
+          score: inMessage('.verovio-container > svg').some(seen),
+          right: grid ? inMessage('.step-cell.playhead-active').filter(seen).length === 12 : !inMessage('.step-cell').some(seen),
+          focus: document.activeElement.getAttribute('aria-label'),
+          scroll: scrollY,
+        });
+      });
+    }, to === 'Grid');
+    if (twice && way === 'Close') assert.ok(await page.evaluate(() => {
+      const button = document.querySelector('.full-view-close-btn');
+      button.click();
+      button.click();
+      return document.querySelector('dialog').open;
+    }), `${name}: a double tap closed the view at once`);
+    else await ways[way](page);
+    if (twice) {
+      await page.waitForTimeout(SECOND_PRESS);
+      await ways[way](page);
+    }
+    await label(`${name}: the view is still open`, page.waitForFunction(() => window.closes.length));
+    const [{ took: time, ...message }] = await page.evaluate(() => window.closes);
+    took[twice ? 'twice' : 'once'].push(time);
+    // A second press waits for no frame. The limit allows for one.
+    assert.ok(time < (twice ? SLOW_FRAME : CLOSE_LIMIT + SLOW_FRAME), `${name}: closed after ${Math.round(time)} ms`);
+    const grid = to === 'Grid';
+    assert.deepEqual(message, { rows: grid ? 12 : 0, parked: 0, score: !grid, right: true, focus: 'Full view', scroll }, name);
+
+    // The next view opens while the last one's limit would still be running.
+    await page.evaluate(() => window.drawNormally());
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    const steps = () => page.evaluate(() => window.playbackEvents.filter(([, event]) => event === 'step').length);
+    const before = await steps();
+    await expand(root).evaluate(node => node.click());
+    if (grid) await rowsDrawn(page);
+    else await page.locator('dialog .verovio-container > svg').waitFor();
+    await page.waitForTimeout(CLOSE_LIMIT + 200);
+    assert.equal(await page.locator('dialog[open]').count(), 1, `${name}: the next view stays open`);
+    assert.equal(await page.evaluate(() => window.closes.length), 1, `${name}: one close event`);
+    await closeView(page);
+    await page.waitForFunction(grid => { const { gridBack, scoreBack } = window.timing(); return grid ? gridBack() : scoreBack(); }, grid);
+    assert.ok(await steps() > before, `${name}: playback stopped`);
+    assert.deepEqual(await page.evaluate(() => window.playbackEvents.filter(([, event]) => event !== 'step')), [[0, 'play']], name);
+  }).catch(({ cause }) => problems.push(cause.message));
+  // A few pages at a time, so that the page's work doesn't count towards the limit.
+  for (let from = 0; from < cases.length; from += 3) await Promise.all(cases.slice(from, from + 3).map(run));
+  assert.deepEqual(problems, []);
+  return `closed in ${range(took.once)} ms, or ${range(took.twice)} ms after a second press`;
+}
+
 /** A slow, stale or failed download shows on the button, opens at most one view, and can be tried again. */
 async function checkFullViewLoading(browser, origin, dir) {
   const slow = () => {
@@ -1009,9 +1163,10 @@ const range = values => {
 
 /**
  * Notes are submitted 100 ms early. Each trial times some actions in one page, as
- * `{ [action]: { control, notes, problem, skip } }`: how late each note was just before the action and after it, what
- * is wrong with the result, and how late one burst of notes may be, if at all. An action counts when every control note had 40 ms
- * to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
+ * `{ [action]: { control, notes, problem, skip, closing } }`: how late each note was just before the action and after it,
+ * what is wrong with the result, how late one burst of notes may be, if at all, and how long the view took to close.
+ * Closing must finish before its limit, except in the slowest case, which allows a burst. An action counts when every
+ * control note had 40 ms to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
  */
 function judgeTiming(name, trials) {
   const usable = ({ control }) => control.length > 0 && Math.max(...control) < -40;
@@ -1021,18 +1176,24 @@ function judgeTiming(name, trials) {
     const samples = trials.map(trial => trial[action]);
     for (const { problem } of samples) assert.ok(!problem, `${name}, ${action}: ${problem}`);
     const counted = samples.filter(usable);
-    for (const { notes, skip } of counted) {
+    for (const { notes, skip, closing } of counted) {
       assert.ok(notes.length > 0, `${name}, ${action}: no notes submitted`);
       const late = notes.filter(ms => ms > 0);
       if (skip) {
         assert.ok(skips(notes) <= 1, `${name}, ${action}: ${skips(notes)} bursts of late notes`);
         assert.ok(Math.max(...notes) <= skip, `${name}, ${action}: notes ${Math.ceil(Math.max(...notes))} ms late`);
       }
-      else assert.equal(late.length, 0, `${name}, ${action}: ${late.length} notes submitted late, by up to ${Math.ceil(Math.max(...late))} ms`);
+      else {
+        assert.equal(late.length, 0, `${name}, ${action}: ${late.length} notes submitted late, by up to ${Math.ceil(Math.max(...late))} ms`);
+        assert.ok(!(closing >= CLOSE_LIMIT), `${name}, ${action}: closing took ${Math.round(closing)} ms and reached its limit`);
+      }
     }
     if (counted.length < USABLE_TRIALS) missing.push(`${action} (${counted.length} of ${samples.length} trials usable)`);
     else if (counted[0].skip) results.push(`${action} at most one burst, ${range(counted.map(({ notes }) => Math.max(0, ...notes)))} ms late`);
-    else results.push(`${action} ${range(counted.map(({ notes }) => -Math.max(...notes)))} ms to spare`);
+    else {
+      const closing = counted.map(sample => sample.closing).filter(Boolean);
+      results.push(`${action} ${range(counted.map(({ notes }) => -Math.max(...notes)))} ms to spare${closing.length ? `, closed in ${range(closing)} ms` : ''}`);
+    }
   }
   assert.equal(missing.length, 0, `${name}: inconclusive, the machine is too busy to time ${missing.join(', ')}`);
   return results.join(', ');
@@ -1044,11 +1205,13 @@ function checkJudgeTiming() {
   const trials = (...samples) => samples.map(sample => ({ close: { ...good, ...sample } }));
   assert.equal(judgeTiming('good', trials({}, {}, {})), 'close 5 ms to spare');
   assert.equal(judgeTiming('busy once', trials({ control: [-10], notes: [300] }, {}, {}, { notes: [-30] })), 'close 5 to 30 ms to spare');
-  const skip = { skip: 150, notes: [-60, 150, 75, 2, -70] };
+  assert.equal(judgeTiming('closing', trials({ closing: 90 }, { closing: 1999 }, {})), 'close 5 ms to spare, closed in 90 to 1999 ms');
+  const skip = { skip: 150, closing: 4000, notes: [-60, 150, 75, 2, -70] };
   assert.equal(judgeTiming('one skip', trials(skip, skip, { ...skip, notes: [-60] })), 'close at most one burst, 0 to 150 ms late');
   for (const [result, message] of [
     [trials({ notes: [480] }), /1 notes submitted late, by up to 480 ms/],
     [trials({}, {}, {}, { notes: [-60, 2] }), /1 notes submitted late, by up to 2 ms/],
+    [trials({}, {}, { closing: 2000 }), /closing took 2000 ms and reached its limit/],
     [trials({ notes: [] }, {}, {}), /no notes submitted/],
     [trials({}, {}), /inconclusive.*2 of 2/],
     [trials(...Array(6).fill({ control: [-10] })), /inconclusive.*0 of 6/],
@@ -1078,10 +1241,15 @@ function timingTools() {
       return window.notes.slice(from);
     };
     const trial = {};
+    let closeStart;
+    let closing;
+    document.addEventListener('click', ({ target }) => { if (target.closest('.full-view-close-btn')) closeStart = performance.now(); }, true);
+    document.addEventListener('close', () => { closing = performance.now() - closeStart; }, true);
     // A delayed close can stall after the initial 900 ms. Include the next submission after restoration.
     const act = async (action, target, check, problem, { skip, limit = 5000 } = {}) => {
       const control = await notesIn(800);
       const from = window.notes.length;
+      closing = undefined;
       if (typeof target === 'function') target();
       else find(target).click();
       await wait(900);
@@ -1089,7 +1257,7 @@ function timingTools() {
       const finished = window.notes.length;
       const more = await until(() => window.notes.length > finished, 1000);
       const notes = window.notes.slice(from);
-      trial[action] = { control, notes, skip, problem: !done ? problem : more ? '' : 'no notes after it finished' };
+      trial[action] = { control, notes, skip, closing, problem: !done ? problem : more ? '' : 'no notes after it finished' };
     };
     const rowsDrawn = () => {
       const rows = [...document.querySelectorAll('.full-view-row')].filter(row => row.getBoundingClientRect().top < innerHeight);
@@ -1297,10 +1465,11 @@ async function checkFullViewTiming(browser, origin, dir) {
 async function checkFullView(browser, origin, dir, report) {
   if (browser.browserType().name() === 'chromium') {
     report.push({ check: 'Full view: note timing', result: await checkFullViewTiming(browser, origin, dir) });
+    report.push({ check: 'Full view: closing with a frame a second', result: await checkFullViewSlowClose(browser, origin, dir) });
   }
   await Promise.all([
     checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess,
-    checkFullViewFollow, checkFullViewReturn, checkFullViewLoading, checkFullViewHeading,
+    checkFullViewFollow, checkFullViewReturn, checkFullViewHeight, checkFullViewLoading, checkFullViewHeading,
   ].map(check => check(browser, origin, dir)));
   await checkFullViewReturnToNotation(browser, origin, dir);
   await checkScoreRecovery(browser, origin, dir);

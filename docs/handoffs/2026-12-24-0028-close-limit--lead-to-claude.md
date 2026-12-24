@@ -4,7 +4,7 @@
 - **Type:** dispatch
 - **Ledger:** 0028 · **Background:** docs/specs/0023-full-view.md, S63 in docs/wip/LEDGER.md
 - **Branch:** orch/0028-close-limit · **Worktree:** created by T3 · **Base commit:** 4a6c1923cfff6e40b524985e8122da649fd19819 or later on main
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -41,6 +41,8 @@ When someone closes the full view, it goes away soon, however slowly the browser
 Other agents are timing on this machine. Run one browser check at a time, check idle CPU before any timing, and leave the full `check:embed` to CI. The browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIGHT_CORE_PATH=$HOME/piano-invaders/node_modules/playwright-core` and `CHROMIUM_PATH=$HOME/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`. WebKit 2359 is in ~/.cache/ms-playwright. Use port 5480, and leave 5431, 5450, 5451, 5452 and 6871 alone.
 
 ## Receiver ack
+
+Claude, 2026-12-24. Closing waits for a frame at each step, so slow drawing can hold the view open with no limit, and `close()` ignores a second press. I'll measure normal closing at 1x and 4x with 64 and 1,024 pads, choose a limit above those times and no more than 2 s, and finish through the `dismiss()` steps when the limit passes or someone presses Close or Escape again. The hook's interface stays as it is, and normal closing keeps its steps. If no limit fits both conditions, I'll stop and report the numbers. No questions.
 
 ---
 ## Return

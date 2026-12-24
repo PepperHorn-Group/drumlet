@@ -13,6 +13,8 @@ All notable changes to Drumlet are documented here.
   option that loads the Petaluma score font.
 - `@pepperhorn/drumlet-player` 0.4.0 puts the Play button's light back in its
   top right corner.
+- `@pepperhorn/drumlet-player` 0.4.0 waits at most 2 s for slow drawing when
+  the full view closes. Pressing Close again closes it at once.
 
 - `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
   `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
