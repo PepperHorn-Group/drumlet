@@ -557,7 +557,8 @@ async function checkHeight(browser, origin, mode) {
     return { scroll: scrollY, gap: Math.round(surface.offsetHeight - surface.firstElementChild.offsetHeight) };
   });
   const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await withApp(browser, origin, { mode, groove: makeGroove(16, 3), viewport: PHONE }, async page => {
+  // Paged stacks a bar in four rows on a phone, so fewer tracks are tall enough.
+  await withApp(browser, origin, { mode, groove: makeGroove(mode === 'Endless' ? 16 : 8, 3), viewport: PHONE }, async page => {
     const closeOnNotation = async (way = 'Close') => {
       if (await page.locator('.groove-surface .verovio-container').count()) {
         await openView(page);
