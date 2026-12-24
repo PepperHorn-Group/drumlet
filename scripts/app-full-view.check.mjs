@@ -306,8 +306,12 @@ async function closeView(page) {
 
 /** What the app has saved. It saves a second after the last change. */
 async function saved(page) {
-  // The app saves a moment after a change. Wait on the page's clock, which runs late when the machine is busy.
-  return page.evaluate(() => new Promise(done => setTimeout(() => done(JSON.parse(localStorage.getItem('drumlet-state-v2'))), 1300)));
+  // The app saves 1 s after it has drawn a change. Wait on the page's clock, which runs late when the machine is busy.
+  return page.evaluate(async () => {
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+    await new Promise(done => setTimeout(done, 1300));
+    return JSON.parse(localStorage.getItem('drumlet-state-v2'));
+  });
 }
 
 const tempo = page => page.evaluate(() => Number([...document.querySelectorAll('.bpm-input')].find(input => input.offsetWidth).value));
