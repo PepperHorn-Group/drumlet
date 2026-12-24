@@ -35,5 +35,7 @@ The browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIG
 
 ## Receiver ack
 
+The groove player's Play light loses its `top-1.5` class because `${` follows it directly, so Tailwind never generates it. I fix that line, look for the same fault in every `@source` file in `src/player/styles/tailwind.css` (the editor is one of them), and add a check to `verify-dist.mjs` that fails on main and passes here. No styling or version changes, and nothing in the files 0025 owns. Before and after screenshots at 375 px come from the packed player. GBrain: not consulted; the handoff covers the task.
+
 ---
 ## Return
