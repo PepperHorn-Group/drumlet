@@ -155,8 +155,12 @@ describe('closing the full view while no frames are drawn', () => {
     pass(200 - ready);
     press.Close();
     pass(99);
-    expect(dialog().open).toBe(true);
+    expect(frames.size).toBe(0);
     pass(1);
+    for (let drawn = 0; drawn < 3; drawn++) {
+      expect(dialog().open).toBe(true);
+      drawFrame();
+    }
     expect(dialog().open).toBe(false);
     pass(1);
     drawFrame();
@@ -167,6 +171,22 @@ describe('closing the full view while no frames are drawn', () => {
     pass(LIMIT * 2);
     expect(dialog().open).toBe(true);
     expect(closes).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['click', 0], ['pointerCancel', 0], ['pointerUp', 100]] as const)('waits for a second tap that has begun, until its %s', async (end, more) => {
+    await start();
+    press.Close();
+    drawUntilReady();
+    fireEvent.pointerDown(find('.full-view-page'));
+    for (let drawn = 0; drawn < 20; drawn++) {
+      pass(16);
+      drawFrame();
+    }
+    expect(dialog().open).toBe(true);
+    fireEvent[end](find('.full-view-page'));
+    pass(more);
+    for (let drawn = 0; drawn < 6; drawn++) drawFrame();
+    expect(dialog()?.open ?? false).toBe(false);
   });
 
   it('closes as soon as the message is ready after Escape, or when that took over 300 ms', async () => {
@@ -180,6 +200,8 @@ describe('closing the full view while no frames are drawn', () => {
     open();
     press.Close();
     pass(300);
+    drawUntilReady();
+    pass(1);
     drawUntilReady();
     expect(dialog()?.open ?? false).toBe(false);
   });

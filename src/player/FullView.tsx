@@ -96,6 +96,8 @@ export default function FullView({
   const closeRef = useRef<HTMLButtonElement>(null);
   /** When Close was first pressed. Escape can't press anything behind the view, so it doesn't count. */
   const pressed = useRef(-Infinity);
+  /** A tap that began after that keeps the view until its click, which lands on whatever is there by then. */
+  const tapUntil = useRef(-Infinity);
   // Opening, adding the controls and drawing the groove are separate tasks, so notes can be scheduled between them.
   const [opened, setOpened] = useState(false);
   const [size, setSize] = useState<Size>();
@@ -112,15 +114,21 @@ export default function FullView({
 
   useEffect(() => {
     if (!leaving) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cancel = afterFrame(() => {
-      const wait = Math.ceil(pressed.current + DOUBLE_TAP - performance.now());
-      if (wait > 0) timer = setTimeout(() => dialogRef.current?.close(), wait);
-      else dialogRef.current?.close();
-    });
+    const close = () => dialogRef.current?.close();
+    if (pressed.current < 0) return afterFrame(close);
+    let cancel = () => {};
+    // A tap made just in time can take a few frames to arrive.
+    const settle = (frames = 3) => {
+      cancel = afterFrame(() => {
+        if (frames > 1) settle(frames - 1);
+        else if (tapUntil.current > performance.now()) settle();
+        else close();
+      });
+    };
+    const timer = setTimeout(() => settle(), pressed.current + DOUBLE_TAP - performance.now());
     return () => {
-      cancel();
       clearTimeout(timer);
+      cancel();
     };
   }, [leaving]);
 
@@ -174,6 +182,11 @@ export default function FullView({
         onClose();
       }}
       onClose={event => { if (!event.currentTarget.open) onClosed(); }}
+      onPointerDown={() => { if (pressed.current > 0) tapUntil.current = Infinity; }}
+      // A drag ends without a click.
+      onPointerUp={() => { if (pressed.current > 0) tapUntil.current = performance.now() + 100; }}
+      onPointerCancel={() => { tapUntil.current = -Infinity; }}
+      onClickCapture={() => { tapUntil.current = -Infinity; }}
     >
       <div className="full-view-page min-h-[calc(100%+1px)] pb-[env(safe-area-inset-bottom)]">
         <div ref={barRef} className="full-view-bar transport-bar sticky top-0 z-20 flex min-h-12 items-center gap-1 border-b border-border pt-[env(safe-area-inset-top)] shadow-sm! pr-[calc(8px+env(safe-area-inset-right))] pl-[calc(8px+env(safe-area-inset-left))]">
