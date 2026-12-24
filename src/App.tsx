@@ -171,8 +171,14 @@ function Drumlet() {
     return () => observer.disconnect();
   }, [endless, notationView, pageJump]);
 
+  /** Closing the full view can hold the page at the height of the last drawing. */
+  const releaseSurfaceHeight = () => {
+    if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
+  };
+
   const handleViewModeChange = (mode: ViewMode) => {
     if (mode === viewMode) return;
+    releaseSurfaceHeight();
     if (mode === 'paged' && isPlaying && currentPlayPage >= 0 && currentPlayPage < state.pages.length) {
       dispatch({ type: 'SET_CURRENT_PAGE', pageIndex: currentPlayPage });
     }
@@ -232,7 +238,7 @@ function Drumlet() {
   const fullViewOpen = fullView.View !== undefined;
 
   const handleSetDisplay = (display: 'grid' | 'notation') => {
-    if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
+    releaseSurfaceHeight();
     if (display === 'notation' && !notationView) {
       setNotationStartedAt(Date.now());
       void prefetchNotation().catch(() => {});

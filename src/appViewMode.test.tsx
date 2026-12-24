@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.js';
 import { createInitialState, type SequencerState } from './state/sequencerReducer.js';
@@ -169,5 +169,79 @@ describe('App view mode', { timeout: 30_000 }, () => {
     expect(app.container.querySelector('.playhead-active')).toBeNull();
     press('Notation');
     expect(screen.getByTestId('notation').dataset.step).toBe('-1');
+  });
+});
+
+describe('Full view in the app', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement) { this.open = true; },
+      close(this: HTMLDialogElement) {
+        if (!this.open) return;
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    });
+    Element.prototype.scrollTo = () => {};
+    for (const size of ['clientWidth', 'clientHeight'] as const) {
+      vi.spyOn(HTMLElement.prototype, size, 'get').mockReturnValue(400);
+    }
+  });
+
+  async function openFullView() {
+    press('Full view');
+    await screen.findByRole('group', { name: 'Display' });
+    return within(document.querySelector('dialog')!);
+  }
+
+  const steps = () => transport.state!.pages.map(page => page.tracks.map(track => track.steps));
+
+  it('ignores shortcuts that edit or change page, and keeps the ones for playback', async () => {
+    render(<App />);
+    press('Endless');
+    fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
+    const before = steps();
+    const bpm = transport.state!.bpm;
+    await openFullView();
+    for (const [key, shiftKey] of [['z', false], ['z', true], ['y', false]] as const) {
+      fireEvent.keyDown(window, { key, ctrlKey: true, shiftKey });
+    }
+    fireEvent.keyDown(window, { key: '2' });
+    expect(steps()).toEqual(before);
+    expect(transport.state?.currentPageIndex).toBe(0);
+
+    transport.toggle.mockClear();
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(transport.toggle).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { code: 'ArrowRight', key: 'ArrowRight', shiftKey: true });
+    expect(transport.state?.bpm).toBe(bpm + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(steps()).not.toEqual(before);
+  });
+
+  it('shows and seeks in what will play: one page without chaining, the whole groove with it', async () => {
+    const saved = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+    localStorage.setItem('drumlet-state-v2', JSON.stringify({ ...saved, currentPageIndex: 1, chainMode: false }));
+    const { stepsPerPage } = saved;
+    render(<App />);
+    const bars = () => document.querySelectorAll('.full-view-row').length;
+    let view = await openFullView();
+    await waitFor(() => expect(bars()).toBe(1));
+    expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
+    fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+
+    press('Loop mode');
+    view = await openFullView();
+    await waitFor(() => expect(bars()).toBe(2));
+    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    expect(transport.seek).toHaveBeenLastCalledWith(0);
   });
 });

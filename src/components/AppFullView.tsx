@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import Freeze from '../player/Freeze.js';
 import type { useFullView } from '../player/useFullView.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
@@ -31,6 +31,17 @@ export default function AppFullView({
   full, surface, drawings, name, state, onePage, step, isPlaying, display,
   setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosed,
 }: AppFullViewProps) {
+  const { both, View } = full;
+  // The page keeps its height when a shorter drawing replaces a taller one, so that it doesn't move. Let go of the
+  // height if the page can shrink without moving.
+  useEffect(() => {
+    const element = surface.current;
+    if (both || View || !element?.style.minHeight) return;
+    const spare = element.offsetHeight - (element.firstElementChild as HTMLElement).offsetHeight;
+    const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
+    if (scrollHeight - spare - clientHeight >= scrollTop) element.style.removeProperty('min-height');
+  }, [surface, both, View]);
+
   const { currentPageIndex, stepsPerPage } = state;
   const page = state.pages[currentPageIndex];
   const pages = useMemo(() => {
@@ -64,7 +75,7 @@ export default function AppFullView({
       <div ref={surface} className="groove-surface relative">
         {(['grid', 'notation'] as const).map(kind => {
           const shown = kind === full.shown;
-          if (!shown && !full.both) return;
+          if (!shown && !both) return;
           // Underneath the view a drawing appears once. A grid does so a track at a time.
           const drawn = kind === 'notation' || full.gridTracks > (page?.tracks.length ?? 0);
           return (
@@ -84,8 +95,8 @@ export default function AppFullView({
           {full.failed && "Full view didn't load. Tap again, or reload the page."}
         </span>
       </div>
-      {full.View && (
-        <full.View
+      {View && (
+        <View
           name={name}
           state={{ ...state, pages, currentPageIndex: onePage ? 0 : currentPageIndex }}
           step={step >= 0 && viewStep >= 0 && viewStep < pages.length * stepsPerPage ? viewStep : -1}
