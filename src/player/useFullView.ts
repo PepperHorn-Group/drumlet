@@ -11,7 +11,7 @@ type FullView = typeof import('./FullView.js').default;
 let FullViewComponent: FullView | undefined;
 let again = false;
 
-/** The longest that closing may wait for slow frames, in ms. Normal closing is quicker. */
+/** The longest that closing may wait for slow frames, in ms. Only 1,024 pads on a slow device need longer. */
 const CLOSE_LIMIT = 2000;
 
 /** WebKit remembers that a module failed to load, so the next try needs another address. */

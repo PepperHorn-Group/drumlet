@@ -762,9 +762,9 @@ async function checkFullViewSlowClose(browser, origin, dir) {
       document.addEventListener('click', pressed, true);
       // The view may be out of the page by now, so listen on the dialog itself.
       document.querySelector('dialog').addEventListener('close', () => {
+        const took = performance.now() - start;
         const seen = node => node?.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true });
         const inMessage = selector => [...document.querySelectorAll(`.drumlet-player-surface ${selector}`)];
-        const took = performance.now() - start;
         window.closes.push({
           took,
           rows: grid ? inMessage('.endless-track-row').length : 0,
@@ -1099,8 +1099,8 @@ const range = values => {
  * Notes are submitted 100 ms early. Each trial times some actions in one page, as
  * `{ [action]: { control, notes, problem, skip, closing } }`: how late each note was just before the action and after it,
  * what is wrong with the result, how late one burst of notes may be, if at all, and how long the view took to close.
- * Closing must finish before its limit, except in the slowest case, which allows a burst. An action counts when every control note had 40 ms
- * to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
+ * Closing must finish before its limit, except in the slowest case, which allows a burst. An action counts when every
+ * control note had 40 ms to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
  */
 function judgeTiming(name, trials) {
   const usable = ({ control }) => control.length > 0 && Math.max(...control) < -40;
