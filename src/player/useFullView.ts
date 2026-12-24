@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { PreparedScore } from '../components/NotationView.js';
 import { afterFrame } from './afterFrame.js';
@@ -10,6 +10,9 @@ type FullView = typeof import('./FullView.js').default;
 
 let FullViewComponent: FullView | undefined;
 let again = false;
+
+/** The longest that closing may wait for slow frames, in ms. Normal closing is quicker. */
+const CLOSE_LIMIT = 2000;
 
 /** WebKit remembers that a module failed to load, so the next try needs another address. */
 function loadFullView() {
@@ -56,6 +59,7 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
   // null means the score hasn't arrived. A fast close keeps Grid playing until Stop.
   const [preview, setPreview] = useState<PreparedScore | null>();
   const [previewDrawn, setPreviewDrawn] = useState(false);
+  const closing = phase === 'closing' || phase === 'uncovered' || phase === 'leaving';
   const covered = phase === 'open' || phase === 'closing';
   if (preview !== undefined && !covered && (!active || display === 'grid')) setPreview(undefined);
   if (covered && active && openedWith === 'grid' && display === 'notation' && !both && preview === undefined) setPreview(null);
@@ -121,6 +125,13 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     });
   }, [surface, drawingGrid, ready, drawnTracks]);
 
+  const stopWaiting = useEffectEvent(finish);
+  useLayoutEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => stopWaiting(), CLOSE_LIMIT);
+    return () => clearTimeout(timer);
+  }, [closing]);
+
   function open() {
     dropLatest?.();
     const mine = Symbol();
@@ -156,9 +167,23 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
   }
 
   function close() {
+    if (closing) return finish();
     if (phase !== 'open') return;
     drawInMessage();
     setPhase('closing');
+  }
+
+  /** Skips the rest of the steps. The dialog's own close event still reports that the view has gone. */
+  function finish() {
+    const dialog = surface.current?.parentElement?.querySelector<HTMLDialogElement>('.full-view[open]');
+    if (!dialog) return;
+    restore(surface.current, latest.current);
+    flushSync(() => {
+      setDrawnTracks(Infinity);
+      setPhase('leaving');
+    });
+    dialog.close();
+    button.current?.focus({ preventScroll: true });
   }
 
   /** The browser closes the dialog at once, as after a second Escape. */
@@ -180,7 +205,7 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
   }
 
   return {
-    View: enabled && (covered || phase === 'uncovered' || phase === 'leaving') ? FullViewComponent : undefined,
+    View: enabled && (phase === 'open' || closing) ? FullViewComponent : undefined,
     loading: phase === 'loading',
     failed: phase === 'failed',
     /** Time for the dialog to go. The message is ready. */
