@@ -1,0 +1,109 @@
+import { useMemo, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import Freeze from '../player/Freeze.js';
+import type { useFullView } from '../player/useFullView.js';
+import type { SequencerState } from '../state/sequencerReducer.js';
+
+type Display = 'grid' | 'notation';
+
+interface AppFullViewProps {
+  full: ReturnType<typeof useFullView>;
+  surface: RefObject<HTMLDivElement | null>;
+  /** The app's own drawings of the groove. The view covers them, and they wait underneath. */
+  drawings: Record<Display, ReactNode>;
+  name?: string;
+  state: SequencerState;
+  /** Only the current page plays, so only that page shows. */
+  onePage: boolean;
+  /** Step in the whole groove, or -1 when nothing plays. */
+  step: number;
+  isPlaying: boolean;
+  display: Display;
+  setDisplay(display: Display): void;
+  setBpm(bpm: number): void;
+  setLoop?(loop: boolean): void;
+  onTogglePlay(): void;
+  onSeek(globalStep: number): void;
+  /** The view has gone, however it was closed. */
+  onClosed(): void;
+}
+
+export default function AppFullView({
+  full, surface, drawings, name, state, onePage, step, isPlaying, display,
+  setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosed,
+}: AppFullViewProps) {
+  const { currentPageIndex, stepsPerPage } = state;
+  const page = state.pages[currentPageIndex];
+  const pages = useMemo(() => {
+    if (!onePage || !page) return state.pages;
+    // The view counts bars from 1. Next to that, a page called "Bar 3" would read as another bar.
+    return [/^Bar \d+$/.test(page.name) ? { ...page, name: `Page ${currentPageIndex + 1}` } : page];
+  }, [onePage, page, state.pages, currentPageIndex]);
+  const firstStep = onePage ? currentPageIndex * stepsPerPage : 0;
+  const viewStep = step - firstStep;
+
+  const playButton = (
+    <button
+      type="button"
+      className="app-full-view-play-btn hw-btn hw-btn-accent relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl"
+      style={{ '--hw-accent': isPlaying ? 'var(--color-stop)' : 'var(--color-play)' } as CSSProperties}
+      onClick={onTogglePlay}
+      aria-label={isPlaying ? 'Stop' : 'Play'}
+      title={isPlaying ? 'Stop' : 'Play'}
+    >
+      <span className={`app-full-view-play-led hw-led absolute right-1.5 top-1.5${isPlaying ? ' hw-led-on text-play' : ''}`} aria-hidden="true" />
+      <svg className="app-full-view-play-icon text-text" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        {isPlaying
+          ? <rect className="app-full-view-stop-glyph" x="2" y="2" width="12" height="12" rx="1" />
+          : <path className="app-full-view-play-glyph" d="M4 2 L14 8 L4 14 Z" />}
+      </svg>
+    </button>
+  );
+
+  return (
+    <>
+      <div ref={surface} className="groove-surface relative">
+        {(['grid', 'notation'] as const).map(kind => {
+          const shown = kind === full.shown;
+          if (!shown && !full.both) return;
+          // Underneath the view a drawing appears once. A grid does so a track at a time.
+          const drawn = kind === 'notation' || full.gridTracks > (page?.tracks.length ?? 0);
+          return (
+            <div
+              key={kind}
+              className={`groove-drawing ${shown ? '' : `invisible absolute inset-x-0 top-0 h-0 overflow-hidden ${full.covered ? '' : '[content-visibility:hidden]'}`}`}
+            >
+              <Freeze when={shown ? full.covered : drawn}>{drawings[kind]}</Freeze>
+            </div>
+          );
+        })}
+        <span
+          className={`groove-full-view-status ${full.failed ? 'pointer-events-none absolute top-2 left-2 z-20 rounded-lg border border-border bg-card px-3 py-2 text-sm text-text shadow-sm' : 'sr-only'}`}
+          role="status"
+        >
+          {full.loading && 'Loading full view'}
+          {full.failed && "Full view didn't load. Tap again, or reload the page."}
+        </span>
+      </div>
+      {full.View && (
+        <full.View
+          name={name}
+          state={{ ...state, pages, currentPageIndex: onePage ? 0 : currentPageIndex }}
+          step={step >= 0 && viewStep >= 0 && viewStep < pages.length * stepsPerPage ? viewStep : -1}
+          isPlaying={isPlaying}
+          display={display}
+          playButton={playButton}
+          leaving={full.leaving}
+          dropScore={full.dropScore}
+          setDisplay={setDisplay}
+          setBpm={setBpm}
+          setLoop={setLoop}
+          onSeek={target => onSeek(firstStep + target)}
+          onDrawn={full.drawInMessage}
+          onClose={full.close}
+          onDismiss={() => { full.dismiss(); onClosed(); }}
+          onClosed={() => { full.closed(); onClosed(); }}
+        />
+      )}
+    </>
+  );
+}

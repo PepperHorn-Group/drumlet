@@ -9,6 +9,7 @@ import { maxLevel } from './audio/velocityConfig.js';
 import { isSplit, isMulti, effectiveStep } from './util/stepHelpers.js';
 import Grid from './components/Grid.js';
 import EndlessGrid from './components/EndlessGrid.js';
+import AppFullView from './components/AppFullView.js';
 import Transport, { GrooveLoopButton, MobileTempoControl } from './components/Transport.js';
 import PageTabs from './components/PageTabs.js';
 import Library from './components/Library.js';
@@ -37,6 +38,7 @@ import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
 import { PRACTICE_PLUGIN_ID } from './plugins/modePlugins.js';
 import { readViewMode, writeViewMode, type ViewMode } from './state/viewMode.js';
+import { useFullView } from './player/useFullView.js';
 
 const PAD_KEYS = ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';'];
 
@@ -114,7 +116,8 @@ function Drumlet() {
   const [embed] = useState(() => isEmbedMode());
   const [viewMode, setViewMode] = useState(() => embed ? 'paged' : readViewMode());
   const endless = viewMode === 'endless';
-  const endlessViewRef = useRef<HTMLDivElement>(null);
+  const grooveSurfaceRef = useRef<HTMLDivElement>(null);
+  const fullViewButtonRef = useRef<HTMLButtonElement>(null);
   const [pageJump, setPageJump] = useState<number | null>(null);
   const [authOpen, setAuthOpen] = useState(() => {
     try { return !!localStorage.getItem('drumlet-auth-flow'); } catch { return false; }
@@ -151,7 +154,7 @@ function Drumlet() {
   }, [dispatch, endless]);
 
   useEffect(() => {
-    const view = endlessViewRef.current;
+    const view = grooveSurfaceRef.current;
     if (!endless || pageJump === null || !view) return;
     const jump = () => scrollToEndlessPage(view, pageJump);
     if (jump()) {
@@ -212,6 +215,34 @@ function Drumlet() {
   } = library;
 
   const currentPage = state.pages[state.currentPageIndex];
+  const fullView = useFullView({
+    surface: grooveSurfaceRef,
+    button: fullViewButtonRef,
+    enabled: !embed,
+    display: notationView ? 'notation' : 'grid',
+    // The app draws its own score behind the view, so it never borrows the view's.
+    active: false,
+    trackCount: currentPage?.tracks.length ?? 0,
+  });
+  /** Behind the view, a new grid grows by a track per frame. */
+  const fullViewTracks = fullView.gridTracks;
+  const endlessPages = useMemo(() => fullViewTracks === Infinity
+    ? state.pages
+    : state.pages.map(page => ({ ...page, tracks: page.tracks.slice(0, fullViewTracks) })), [state.pages, fullViewTracks]);
+  const fullViewOpen = fullView.View !== undefined;
+
+  const handleSetDisplay = (display: 'grid' | 'notation') => {
+    if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
+    if (display === 'notation' && !notationView) {
+      setNotationStartedAt(Date.now());
+      void prefetchNotation().catch(() => {});
+    }
+    setNotationView(display === 'notation');
+  };
+
+  // A beat tapped while stopped starts playback there. Forget it on closing, or Play could start on another page.
+  const handleFullViewClosed = () => { if (!isPlaying) stop(); };
+
   const padKeyMap = useMemo(() => {
     const map: Record<string, string> = {};
     (currentPage?.tracks ?? []).forEach((track, index) => {
@@ -686,7 +717,7 @@ function Drumlet() {
       }
 
       const mod = e.metaKey || e.ctrlKey;
-      if (mod) {
+      if (mod && !fullViewOpen) {
         const key = e.key.toLowerCase();
         if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
@@ -725,7 +756,7 @@ function Drumlet() {
       if (e.code === 'ArrowRight' && e.shiftKey) {
         dispatch({ type: 'SET_BPM', bpm: state.bpm + 1 });
       }
-      if (!mod && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= state.pages.length) {
+      if (!fullViewOpen && !mod && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= state.pages.length) {
         handleSetPage(Number(e.key) - 1);
       }
     };
@@ -748,6 +779,7 @@ function Drumlet() {
   }, [
     currentPage?.tracks,
     dispatch,
+    fullViewOpen,
     handleMpcTrigger,
     playMode,
     pluginInputMode,
@@ -1270,11 +1302,10 @@ function Drumlet() {
           notationView={notationView}
           viewMode={viewMode}
           onSetViewMode={handleViewModeChange}
-          onToggleNotation={() => {
-            setNotationStartedAt(Date.now());
-            if (!notationView) void prefetchNotation().catch(() => {});
-            setNotationView(!notationView);
-          }}
+          onToggleNotation={() => handleSetDisplay(notationView ? 'grid' : 'notation')}
+          onOpenFullView={embed ? undefined : fullView.open}
+          fullViewLoading={fullView.loading}
+          fullViewButtonRef={fullViewButtonRef}
           canUndo={canUndo}
           canRedo={canRedo}
           onUndo={undo}
@@ -1322,80 +1353,97 @@ function Drumlet() {
         </div>
       )}
 
-      {notationView && currentPage && (
-        <div ref={endlessViewRef} className="notation-view-wrap mb-4">
-          <NotationBoundary
-            pages={state.pages}
-            stepsPerPage={state.stepsPerPage}
-            currentStep={isPlaying ? currentStep : -1}
-            currentPageIndex={isPlaying && currentPlayPage >= 0 ? currentPlayPage : state.currentPageIndex}
-            layout={endless ? 'endless' : 'wrapped'}
-            currentGlobalStep={playingGlobalStep}
-            noteValue={state.noteValue}
-            beatsPerBar={state.beatsPerBar}
-            stepValue={state.stepValue}
-            startedAt={notationStartedAt}
-            onClose={() => setNotationView(false)}
-          />
-        </div>
-      )}
-
-      {!notationView && endless && currentPage && (
-        <div ref={endlessViewRef} className={`grid-wrap ${playMode ? 'pb-28' : ''}`}>
-          <EndlessGrid
-            pages={state.pages}
-            stepsPerPage={state.stepsPerPage}
-            noteValue={state.noteValue}
-            stepValue={state.stepValue}
-            beatsPerBar={state.beatsPerBar}
-            currentGlobalStep={playingGlobalStep}
-            isPlaying={isPlaying}
-            editable={!playMode}
-            onToggleStep={handleEndlessToggleStep}
-            onSetSticking={playMode ? undefined : handleSetSticking}
-            onSeek={seek}
-          />
-        </div>
-      )}
-
-      {!notationView && !endless && currentPage && (
-        <div className={`grid-wrap ${playMode ? 'pb-28' : ''}`}>
-          <Grid
-            tracks={currentPage.tracks}
-            pageIndex={state.currentPageIndex}
-            currentStep={pagedGridStep}
-            stepsPerPage={state.stepsPerPage}
-            noteValue={state.noteValue}
-            stepValue={state.stepValue}
-            beatsPerBar={state.beatsPerBar}
-            selectedStep={selectedStep}
-            onSelectStep={playMode ? undefined : setSelectedStep}
-            sectionHeadings={currentPage.sectionHeadings}
-            activeCell={activeCell}
-            onAddSectionHeading={(step, label) => dispatch({ type: 'ADD_SECTION_HEADING', step, label })}
-            onUpdateSectionHeading={(id, label) => dispatch({ type: 'UPDATE_SECTION_HEADING', id, label })}
-            onMoveSectionHeading={(id, step) => dispatch({ type: 'MOVE_SECTION_HEADING', id, step })}
-            onRemoveSectionHeading={(id) => dispatch({ type: 'REMOVE_SECTION_HEADING', id })}
-            onToggleCell={playMode ? () => {} : handleToggleCell}
-            onSetSticking={playMode ? undefined : handleSetSticking}
-            onToggleSubStep={playMode ? () => {} : handleToggleSubStep}
-            onClearSubStep={playMode ? () => {} : handleClearSubStep}
-            onChangeProp={playMode ? () => {} : handleChangeProp}
-            onChangeVelMode={playMode ? () => {} : handleChangeVelMode}
-            onAddTrack={playMode ? undefined : () => dispatch({ type: 'ADD_TRACK' })}
-            onReorderTracks={playMode ? undefined : (fromIndex, toIndex) => dispatch({ type: 'REORDER_TRACK', fromIndex, toIndex })}
-            onOpenSoundPicker={playMode ? () => {} : handleOpenSoundPicker}
-            onDrop={playMode ? () => {} : handleDrop}
-            deleteMode={!playMode && deleteTrackMode}
-            onToggleDeleteMode={playMode ? undefined : () => setDeleteTrackMode((v) => !v)}
-            onPickTrackForDelete={playMode ? undefined : (i) => setPendingDeleteTrackIndex(i)}
-            canCopy={!playMode && activeCell != null}
-            canPaste={!playMode && activeCell != null && hasClipboard}
-            onCopyCell={playMode ? undefined : handleCopyCell}
-            onCutCell={playMode ? undefined : handleCutCell}
-            onPasteCell={playMode ? undefined : handlePasteCell}
-          />
-        </div>
+      {currentPage && (
+        <AppFullView
+          full={fullView}
+          surface={grooveSurfaceRef}
+          name={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : undefined}
+          state={state}
+          onePage={!endless && !state.chainMode}
+          step={playingGlobalStep}
+          isPlaying={isPlaying}
+          display={notationView ? 'notation' : 'grid'}
+          setDisplay={handleSetDisplay}
+          setBpm={(bpm) => dispatch({ type: 'SET_BPM', bpm })}
+          setLoop={endless ? (loop) => dispatch({ type: 'SET_LOOP_GROOVE', loopGroove: loop }) : undefined}
+          onTogglePlay={handlePlay}
+          onSeek={seek}
+          onClosed={handleFullViewClosed}
+          drawings={{
+            notation: (
+              <div className="notation-view-wrap mb-4">
+                <NotationBoundary
+                  pages={state.pages}
+                  stepsPerPage={state.stepsPerPage}
+                  currentStep={isPlaying ? currentStep : -1}
+                  currentPageIndex={isPlaying && currentPlayPage >= 0 ? currentPlayPage : state.currentPageIndex}
+                  layout={endless ? 'endless' : 'wrapped'}
+                  currentGlobalStep={playingGlobalStep}
+                  noteValue={state.noteValue}
+                  beatsPerBar={state.beatsPerBar}
+                  stepValue={state.stepValue}
+                  startedAt={notationStartedAt}
+                  onClose={() => handleSetDisplay('grid')}
+                />
+              </div>
+            ),
+            grid: (
+              <div className={`grid-wrap ${playMode ? 'pb-28' : ''}`}>
+                {endless ? (
+                  <EndlessGrid
+                    pages={endlessPages}
+                    stepsPerPage={state.stepsPerPage}
+                    noteValue={state.noteValue}
+                    stepValue={state.stepValue}
+                    beatsPerBar={state.beatsPerBar}
+                    currentGlobalStep={playingGlobalStep}
+                    isPlaying={isPlaying}
+                    editable={!playMode}
+                    onToggleStep={handleEndlessToggleStep}
+                    onSetSticking={playMode ? undefined : handleSetSticking}
+                    onSeek={seek}
+                  />
+                ) : (
+                  <Grid
+                    tracks={fullViewTracks === Infinity ? currentPage.tracks : currentPage.tracks.slice(0, fullViewTracks)}
+                    pageIndex={state.currentPageIndex}
+                    currentStep={pagedGridStep}
+                    stepsPerPage={state.stepsPerPage}
+                    noteValue={state.noteValue}
+                    stepValue={state.stepValue}
+                    beatsPerBar={state.beatsPerBar}
+                    selectedStep={selectedStep}
+                    onSelectStep={playMode ? undefined : setSelectedStep}
+                    sectionHeadings={currentPage.sectionHeadings}
+                    activeCell={activeCell}
+                    onAddSectionHeading={(step, label) => dispatch({ type: 'ADD_SECTION_HEADING', step, label })}
+                    onUpdateSectionHeading={(id, label) => dispatch({ type: 'UPDATE_SECTION_HEADING', id, label })}
+                    onMoveSectionHeading={(id, step) => dispatch({ type: 'MOVE_SECTION_HEADING', id, step })}
+                    onRemoveSectionHeading={(id) => dispatch({ type: 'REMOVE_SECTION_HEADING', id })}
+                    onToggleCell={playMode ? () => {} : handleToggleCell}
+                    onSetSticking={playMode ? undefined : handleSetSticking}
+                    onToggleSubStep={playMode ? () => {} : handleToggleSubStep}
+                    onClearSubStep={playMode ? () => {} : handleClearSubStep}
+                    onChangeProp={playMode ? () => {} : handleChangeProp}
+                    onChangeVelMode={playMode ? () => {} : handleChangeVelMode}
+                    onAddTrack={playMode ? undefined : () => dispatch({ type: 'ADD_TRACK' })}
+                    onReorderTracks={playMode ? undefined : (fromIndex, toIndex) => dispatch({ type: 'REORDER_TRACK', fromIndex, toIndex })}
+                    onOpenSoundPicker={playMode ? () => {} : handleOpenSoundPicker}
+                    onDrop={playMode ? () => {} : handleDrop}
+                    deleteMode={!playMode && deleteTrackMode}
+                    onToggleDeleteMode={playMode ? undefined : () => setDeleteTrackMode((v) => !v)}
+                    onPickTrackForDelete={playMode ? undefined : (i) => setPendingDeleteTrackIndex(i)}
+                    canCopy={!playMode && activeCell != null}
+                    canPaste={!playMode && activeCell != null && hasClipboard}
+                    onCopyCell={playMode ? undefined : handleCopyCell}
+                    onCutCell={playMode ? undefined : handleCutCell}
+                    onPasteCell={playMode ? undefined : handlePasteCell}
+                  />
+                )}
+              </div>
+            ),
+          }}
+        />
       )}
 
       {activePreset?.body && (

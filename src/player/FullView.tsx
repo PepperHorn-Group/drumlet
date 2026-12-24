@@ -34,7 +34,8 @@ interface FullViewProps {
   dropScore: boolean;
   setDisplay(display: 'grid' | 'notation'): void;
   setBpm(bpm: number): void;
-  setLoop(loop: boolean): void;
+  /** Leave out where looping isn't a choice. */
+  setLoop?(loop: boolean): void;
   onSeek(globalStep: number): void;
   /** The groove is on screen in the current display. */
   onDrawn(score?: PreparedScore): void;
@@ -175,7 +176,7 @@ export default function FullView({
                 alwaysShowValue
                 onChange={setBpm}
               />
-              <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />
+              {setLoop && <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />}
               <div className="full-view-display flex gap-1" role="group" aria-label="Display">
                 <Toggle name="Grid" pressed={!notation} showName={showNames} onClick={() => setDisplay('grid')} />
                 <Toggle name="Notation" pressed={notation} showName={showNames} onClick={() => setDisplay('notation')} />
