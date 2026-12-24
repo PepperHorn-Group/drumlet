@@ -306,8 +306,8 @@ async function closeView(page) {
 
 /** What the app has saved. It saves a second after the last change. */
 async function saved(page) {
-  await page.waitForTimeout(1300);
-  return page.evaluate(() => JSON.parse(localStorage.getItem('drumlet-state-v2')));
+  // The app saves a moment after a change. Wait on the page's clock, which runs late when the machine is busy.
+  return page.evaluate(() => new Promise(done => setTimeout(() => done(JSON.parse(localStorage.getItem('drumlet-state-v2'))), 1300)));
 }
 
 const tempo = page => page.evaluate(() => Number([...document.querySelectorAll('.bpm-input')].find(input => input.offsetWidth).value));
@@ -716,8 +716,8 @@ async function checkBehaviour(browser, origin) {
   ];
   const failures = [];
   const queue = checks.filter(([name]) => name.includes(option('only') ?? '')).values();
-  // A few at a time. More would starve each other's score engines.
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  // A few at a time. More would starve each other's score engines. Headless WebKit draws too slowly to share.
+  await Promise.all(Array.from({ length: engine === 'webkit' ? 1 : 4 }, async () => {
     for (const [name, check] of queue) {
       try {
         await check(browser, origin);
