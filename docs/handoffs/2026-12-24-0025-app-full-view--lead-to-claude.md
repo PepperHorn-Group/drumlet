@@ -5,7 +5,7 @@
 - **Ledger:** 0025 · **Spec:** docs/specs/0025-app-full-view.md · **Plan:** docs/plans/0025-app-full-view.md (T1)
 - **Branch:** orch/0025-app-full-view · **Worktree:** created by T3 · **Base commit:** a64e80425102148f67fa223ee1037c5147152694 or later on main
 - **Port (if running a server):** 5450
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
