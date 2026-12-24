@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0030 · **Dispatch:** [lead to claude](2026-12-24-0030-double-tap-close--lead-to-claude.md)
 - **Branch:** orch/0030-double-tap-close · **Worktree:** /home/shaun/.t3/worktrees/drumlet/t3-4ebd7685-078f2529cfbe8c3e
-- **PR:** see the ledger or `gh pr list --head orch/0030-double-tap-close`
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/71
 - **Base commit:** edde153 (player code as in b8a509d)
 - **Status:** open
 
