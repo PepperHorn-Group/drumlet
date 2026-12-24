@@ -2,7 +2,7 @@ import { checkEditor } from './editor-embed.check.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { assetBase, checkWorkerScore, hostStyles, withPackedHost } from './pack-smoke.mjs';
@@ -263,7 +263,13 @@ const expand = root => root.getByRole('button', { name: 'Full view', exact: true
 const FULL_VIEW_CHUNK = /FullView-/;
 const FULL_VIEW_LAYOUTS = [[375, 812], [812, 375], [1180, 820]];
 
+// Each page starts its own score engine. With more pages than cores, they all wait for it at once and time out.
+let freePages = availableParallelism();
+const waitingPages = [];
+
 async function withMessage(browser, origin, dir, params, check, { viewport = [375, 812], cpu = 1, route } = {}) {
+  while (!freePages) await new Promise(resolve => waitingPages.push(resolve));
+  freePages--;
   const context = await browser.newContext({
     viewport: { width: viewport[0], height: viewport[1] }, hasTouch: true,
     ...(params.reduced && { reducedMotion: 'reduce' }),
@@ -310,6 +316,8 @@ async function withMessage(browser, origin, dir, params, check, { viewport = [37
     throw new Error(`Full view ${JSON.stringify(params)} at ${viewport.join('x')} failed`, { cause });
   } finally {
     await context.close();
+    freePages++;
+    waitingPages.shift()?.();
   }
 }
 
