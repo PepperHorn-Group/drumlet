@@ -756,7 +756,7 @@ async function checkFullViewSlowClose(browser, origin, dir) {
       window.closes = [];
       let start;
       const pressed = event => {
-        if (event.type === 'keydown' ? event.key === 'Escape' : event.target.closest('.full-view-close-btn')) start ??= performance.now();
+        if (event.type === 'keydown' ? event.key === 'Escape' : event.target.closest('.full-view-close-btn')) start = performance.now();
       };
       document.addEventListener('keydown', pressed, true);
       document.addEventListener('click', pressed, true);
@@ -808,7 +808,7 @@ async function checkFullViewSlowClose(browser, origin, dir) {
   // A few pages at a time, so that the page's work doesn't count towards the limit.
   for (let from = 0; from < cases.length; from += 3) await Promise.all(cases.slice(from, from + 3).map(run));
   assert.deepEqual(problems, []);
-  return `closed in ${range(took.once)} ms, or ${range(took.twice)} ms with a second press after 100 ms`;
+  return `closed in ${range(took.once)} ms, or ${range(took.twice)} ms after a second press`;
 }
 
 /** A slow, stale or failed download shows on the button, opens at most one view, and can be tried again. */
