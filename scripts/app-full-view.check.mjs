@@ -9,15 +9,18 @@ import { build, preview } from 'vite';
  * The full view in the built app.
  *   --timing            only the note timing
  *   --behaviour         everything except the note timing
+ *   --only=closing      just the behaviour checks with this in their name
  *   --browser=webkit    another engine. Leaves out the note timing, which is judged in Chromium.
  */
 const flags = new Set(process.argv.slice(2));
-const engine = process.argv.find(arg => arg.startsWith('--browser='))?.split('=')[1] ?? 'chromium';
+const option = name => process.argv.find(arg => arg.startsWith(`--${name}=`))?.split('=')[1];
+const engine = option('browser') ?? 'chromium';
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_CORE_PATH ? resolve(process.env.PLAYWRIGHT_CORE_PATH) : 'playwright-core');
-const executablePath = engine !== 'chromium' ? undefined : process.env.CHROMIUM_PATH ?? join(
+// CHROMIUM_PATH, WEBKIT_PATH or FIREFOX_PATH. Without the last two, Playwright picks its own copy.
+const executablePath = process.env[`${engine.toUpperCase()}_PATH`] ?? (engine !== 'chromium' ? undefined : join(
   homedir(), '.cache/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-linux64/chrome-headless-shell',
-);
+));
 
 const MODES = {
   Endless: { view: 'endless', chainMode: false },
@@ -73,7 +76,8 @@ async function withApp(browser, origin, { mode = 'Endless', groove, viewport = P
     }, { groove: { ...groove, chainMode }, view, theme });
     if (init) await context.addInitScript(init);
     const page = await context.newPage();
-    page.setDefaultTimeout(20_000);
+    // Headless WebKit draws without a GPU, and closing takes a frame for each track.
+    page.setDefaultTimeout(engine === 'chromium' ? 20_000 : 90_000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${origin}/${query}`);
@@ -99,6 +103,8 @@ const playing = page => page.waitForFunction(() => document.querySelector('.play
 const USABLE_TRIALS = 3;
 /** Share of the CPU, in %. Below about this, notes are late here with no view at all. */
 const MIN_IDLE = 40;
+/** Longest wait for a calm moment, in ms. Raise it with IDLE_WAIT on a shared machine. */
+const IDLE_WAIT = Number(process.env.IDLE_WAIT ?? 60_000);
 const range = values => {
   const [low, high] = [Math.min(...values), Math.max(...values)].map(Math.round);
   return low === high ? `${low}` : `${low} to ${high}`;
@@ -162,7 +168,7 @@ async function timeAction(action) {
       const { top, bottom } = row.getBoundingClientRect();
       return top < innerHeight && bottom > 0;
     });
-    return rows.length > 0 && rows.every(row => row.querySelector('.full-view-pad'));
+    return rows.length > 0 && rows.every(row => row.querySelector('.full-view-row-drawing'));
   };
   const clean = () => !find('dialog') && document.querySelectorAll('.groove-drawing').length === 1
     && [...document.querySelectorAll('.endless-track-page, .track-row')].every(({ style }) => !style.contentVisibility);
@@ -229,9 +235,9 @@ async function timeCase(browser, origin, name, options, actions = ACTIONS) {
   });
 }
 
-/** Other work on the machine makes notes late with no view at all. Give it up to a minute to calm down. */
+/** Other work on the machine makes notes late with no view at all. Give it a while to calm down. */
 async function waitForIdleCpu() {
-  for (const end = Date.now() + 60_000; Date.now() < end;) {
+  for (const end = Date.now() + IDLE_WAIT; Date.now() < end;) {
     const start = cpuTimes();
     await new Promise(done => setTimeout(done, 1000));
     if (idleSince(start) >= MIN_IDLE + 10) return;
@@ -278,7 +284,7 @@ const rowsDrawn = page => page.waitForFunction(() => {
     const { top, bottom } = row.getBoundingClientRect();
     return top < innerHeight && bottom > 0;
   });
-  return rows.length > 0 && rows.every(row => row.querySelector('.full-view-pad'));
+  return rows.length > 0 && rows.every(row => row.querySelector('.full-view-row-drawing'));
 });
 /** Waits for the page underneath as well, which comes back a piece at a time. */
 const closed = page => page.waitForFunction(() => !document.querySelector('dialog')
@@ -341,7 +347,7 @@ async function checkButton(browser, origin) {
             covers: width === innerWidth && height === innerHeight && dialog.contains(document.elementFromPoint(5, 5)),
             sideways: dialog.scrollWidth > dialog.clientWidth,
             bar: dialog.querySelector('.full-view-bar').offsetHeight <= 56,
-            pads: dialog.querySelector('.full-view-track').children.length,
+            pads: dialog.querySelector('.full-view-row-drawing .full-view-track').children.length,
           };
         });
         assert.deepEqual(look, { covers: true, sideways: false, bar: true, pads: viewport[0] < 768 ? 16 : 32 });
@@ -425,7 +431,7 @@ async function checkReturn(browser, origin, mode) {
     undo: document.querySelector('.undo-btn').disabled,
     grid: !!document.querySelector('.groove-surface .step-cell'),
   }));
-  await withApp(browser, origin, { mode, groove: makeGroove(8, 6, { currentPageIndex: 2 }), viewport: [375, 500] }, async page => {
+  await withApp(browser, origin, { mode, groove: makeGroove(8, 6, { currentPageIndex: 2, bpm: 40 }), viewport: [375, 500] }, async page => {
     await page.evaluate(() => {
       scrollTo(0, 150);
       const strip = document.querySelector('.endless-grid');
@@ -560,7 +566,7 @@ async function checkBehaviour(browser, origin) {
     ].map(([name, check]) => [`${mode}: ${name}`, () => check(browser, origin, mode)])),
   ];
   const failures = [];
-  const queue = checks.values();
+  const queue = checks.filter(([name]) => name.includes(option('only') ?? '')).values();
   // A few at a time. More would starve each other's score engines.
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (const [name, check] of queue) {
