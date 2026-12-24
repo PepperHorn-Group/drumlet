@@ -97,6 +97,17 @@ css.walkAtRules(at => {
   }
 });
 
+// Tailwind doesn't see a class with `${` straight after it, so each one must reach the stylesheet some other way.
+const classes = new Set();
+css.walkRules(rule => selectorParser(selectors => selectors.walkClasses(node => { classes.add(node.value); }))
+  .processSync(rule.selector));
+const styles = resolve(import.meta.dirname, '../../../src/player/styles');
+for (const [, path] of readFileSync(resolve(styles, 'tailwind.css'), 'utf8').matchAll(/^@source "(.+)";/gm)) {
+  for (const [, name] of readFileSync(resolve(styles, path), 'utf8').matchAll(/([^\s'"`{}]*[\w\])%!])\$\{/g)) {
+    assert(classes.has(name), `${path}: "${name}" is missing from style.css; put a space before \${`);
+  }
+}
+
 const guard = selectorParser().astSync(SCOPE_GUARD).first.first.toString();
 css.walkRules(rule => {
   if (rule.parent.name === 'keyframes') return;

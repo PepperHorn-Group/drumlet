@@ -249,7 +249,7 @@ function PlayerSurface({
       aria-label={active ? 'Stop' : 'Play'}
       title={active ? 'Stop' : 'Play'}
     >
-      <span className={`drumlet-player-play-led hw-led absolute right-1.5 top-1.5${active ? ' hw-led-on text-play' : ''}`} aria-hidden="true" />
+      <span className={`drumlet-player-play-led hw-led absolute right-1.5 top-1.5 ${active ? 'hw-led-on text-play' : ''}`} aria-hidden="true" />
       <svg className="drumlet-player-play-icon text-text" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         {active
           ? <rect className="drumlet-player-stop-glyph" x="2" y="2" width="12" height="12" rx="1" />

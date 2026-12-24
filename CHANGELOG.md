@@ -11,6 +11,8 @@ All notable changes to Drumlet are documented here.
   playback carries on. Pass `fullView={false}` to leave the button out.
 - `@pepperhorn/drumlet-player` 0.4.0 keeps Verovio below 6.5.0, which drops the
   option that loads the Petaluma score font.
+- `@pepperhorn/drumlet-player` 0.4.0 puts the Play button's light back in its
+  top right corner.
 
 - `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
   `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
