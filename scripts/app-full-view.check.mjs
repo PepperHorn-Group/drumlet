@@ -11,6 +11,7 @@ import { build, preview } from 'vite';
  *   --behaviour         everything except the note timing
  *   --only=closing      just the behaviour checks with this in their name
  *   --browser=webkit    another engine. Leaves out the note timing, which is judged in Chromium.
+ *   --no-pad-shadows    hides the pads' shadows, which headless WebKit draws very slowly. Report both results.
  */
 const flags = new Set(process.argv.slice(2));
 const option = name => process.argv.find(arg => arg.startsWith(`--${name}=`))?.split('=')[1];
@@ -76,11 +77,11 @@ async function withApp(browser, origin, { mode = 'Endless', groove, viewport = P
     }, { groove: { ...groove, chainMode }, view, theme });
     if (init) await context.addInitScript(init);
     const page = await context.newPage();
-    // Headless WebKit draws without a GPU, and closing takes a frame for each track.
-    page.setDefaultTimeout(engine === 'chromium' ? 20_000 : 90_000);
+    page.setDefaultTimeout(20_000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${origin}/${query}`);
+    if (flags.has('--no-pad-shadows')) await page.addStyleTag({ content: '.pad{box-shadow:none!important;animation:none!important}' });
     if (start) {
       await page.getByRole('button', { name: /Tap to Start/ }).click();
       await page.locator('.loading-indicator').waitFor({ state: 'detached' });
