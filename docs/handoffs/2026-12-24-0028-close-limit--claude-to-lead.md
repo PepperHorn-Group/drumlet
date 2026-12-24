@@ -13,9 +13,34 @@
 - **Outcome:** done, with one gap: the record for 1,024 pads at 4x after Grid has 1 usable trial of the 6 asked for. It isn't a pass or fail.
 - **What changed:** `src/player/useFullView.ts` finishes closing after 2 s, or on a second Close or Escape. It shows the message, closes the dialog and focuses the Full view button. The dialog's close event then reports back as usual. When the browser closes the dialog on its own, nothing has changed.
 - **Limit:** 2 s, the lead's choice (option A). The first handback on this branch, ca68206, has the question.
-- **Tested code:** the player code is final at b75865d. Later commits change only the check script and this handoff.
+- **Tested code:** b8aef6c for fix round 1. The first round's proof is on b75865d to daa2e9e.
+
+### Fix round 1
+
+[Review r1](https://github.com/PepperHorn-Group/drumlet/pull/70#pullrequestreview-6492752246), fixed in b8aef6c. Where this section and the rest differ, this one is current.
+
+1. **A second press could move the page — fixed.** Confirmed on faa4f1a with the review's own numbers (1282 to 1139, 1491 to 1343). `restore()` skipped the hold when a height was left from an earlier view. Now it always holds it. `holdHeight` reads `offsetHeight`, which includes the old `min-height`, so it can't lower it.
+   - `dismiss()` and turning `fullView` off use the same function. Both moved the page too, on main as well, and both are fixed.
+   - **Check:** `checkFullViewHeight` (new, 10 cases) changes display in two views in a row, then closes by a second press, the limit, Escape twice, or turning the view off. Two cases change the page's width between the views (375 to 812 and back), so the drawing is taller or shorter than the height that was left. On faa4f1a 8 of the 10 fail, on main 4 (Escape twice and turning it off), and on b8aef6c none.
+2. **Double tap — ignored for 300 ms.** The hook compares when the presses were made, because on a slow device the second handler can run long after the tap. A second Escape that the browser handles itself still closes at once, as on main.
+   - **Check:** the unit test ignores a second press at 299 ms and closes at 300, for Close and Escape. Another covers a tap 60 ms after the first whose handler runs a second late. These three fail with faa4f1a's hook. The slow-frames check also taps twice in a row and expects the view to stay open.
+   - **Notes, 64 pads at 4x, 60 ms between taps, no other browser check of mine running, load 11 to 20, usable trials only:** main 25 trials, latest note 75 ms early to 83 ms late, median 5 ms early. This branch 24 trials, 93 ms early to 78 ms late, median 1.5 ms late.
+3. **Focus a frame after closing** — left as it is, as asked.
+4. **No change.**
+
+**Size:** 30,687 gzip bytes alone, and **30,705 with 0025 (06df25b)**, 11 under the limit. It was 30,710. The double tap took it to 30,748, so I trimmed the hook:
+- The limit is now a timer started by `close()`, not an effect. It acts only if the same view is still closing. After the view has closed or been removed, the timer can still run, but does nothing.
+- The 8 s timer for a failed download works the same way. In Chromium the message still goes between 7 and 8.5 s, and a view opened by a retry stays open past the old timer.
+
+**Checks on b8aef6c:**
+- `npm ci`, `typecheck`, `lint`, `build`, `build:lib`, `verify:lib`, `test` (431 passed) and `smoke:pack` pass.
+- Slow frames: closed in 2,037 to 2,247 ms, or 44 to 250 ms after a second press. On main 9 of 12 cases fail. Height, return and loading pass. The other full view checks were left to CI.
+- WebKit, same steps as below, three runs: 2.7, 2.8 and 2.7 s, at 32 to 40% idle.
+- **The note timing check fails here, on main too.** This branch failed 3 of 3 runs (up to 91, 10 and 2 ms late), and main 2 of 2 (2 and 12 ms), at load 8 to 32. Taking turns on the 1,024-pad close after Grid at 1x, main had 1 late close in 24 (5 ms) and this branch 2 in 24 (11 and 21 ms). The slowest close took 578 ms, so none reached the limit. CI has to settle it.
 
 ### Proof of done
+
+From the first round, at the commits named.
 
 "Main" is the same tree with `useFullView.ts` from origin/main, packed the same way.
 
@@ -93,6 +118,8 @@ The first run of the script reached its 5-minute limit during the 64-pad case at
 - **An early close goes through the dialog's own close event,** not `dismiss()`. Otherwise the view unmounts and 0025's `onClosed` never runs.
 - **The hook finds the dialog beside the surface** (`.full-view[open]` in the surface's parent). Both the player and 0025 draw it there. If it's somewhere else, an early close does nothing.
 - **The grid's missing tracks are drawn at once** on an early close.
+- **The lint rule `react-hooks/purity` is switched off for one line** in `close()`. It takes the clock reading for render code, but it runs only on a press.
+- **`close()` reads the press time from the click event** that `FullView.tsx` already passes to `onClose`, and 0025 passes `close` straight through. Escape passes no event, so it uses the clock.
 - **Focus moves during the early close,** not a frame later, because that frame can take seconds.
 - **The timing check now fails when a normal close reaches 2 s.** Cases that allow a burst of late notes (1,024 pads at 4x) are left out. No existing rule changed.
 
