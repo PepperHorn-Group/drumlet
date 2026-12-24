@@ -356,8 +356,6 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
         '@tailwindcss/vite': version('@tailwindcss/vite'),
         ...(installPlaywright && { 'playwright-core': '1.64.1' }),
       },
-      // Verovio 6.5.0 drops the option that loads Petaluma, so test the version this repo tests with.
-      overrides: { verovio: version('verovio') },
     };
     await Promise.all([
       writeFile(join(dir, 'package.json'), JSON.stringify(host)),

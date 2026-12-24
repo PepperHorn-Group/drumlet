@@ -29,7 +29,6 @@ try {
       '@pepperhorn/drumlet-player': `file:./${tarball}`, react: lockedVersion('react'), 'react-dom': lockedVersion('react-dom'),
       astro: '^7.0.0', '@astrojs/react': 'latest',
     },
-    overrides: { verovio: lockedVersion('verovio') },
   }));
   await writeFile(join(dir, 'astro.config.mjs'), `
 import react from '@astrojs/react';
