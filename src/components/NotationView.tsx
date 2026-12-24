@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useEffect, useState, useCallback, useMemo, memo } from 'react';
+import { useRef, useEffect, useEffectEvent, useState, useCallback, useMemo, memo } from 'react';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
 import type { Page, NoteValueKey, SectionHeading } from '../state/sequencerReducer.js';
-import { fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
+import { copyScore, fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
 import { downloadSVG, downloadPNG } from '../notation/notationExport.js';
 import { effectiveStep } from '../util/stepHelpers.js';
 import { v4 as uuid } from 'uuid';
@@ -17,6 +17,8 @@ const SIZE_CYCLE: SizeKey[] = ['sm', 'md', 'lg', 'xl', '2xl'];
 const SIZE_LABELS: Record<SizeKey, string> = { sm: 'S', md: 'M', lg: 'L', xl: 'XL', '2xl': '2X' };
 const SIZE_FONT: Record<SizeKey, number> = { sm: 9, md: 11, lg: 14, xl: 18, '2xl': 24 };
 const SCORE_SCALE: Record<SizeKey, number> = { sm: 36, md: 41, lg: 45, xl: 52, '2xl': 62 };
+
+const LINE_HEADROOM = 0.55; // Space kept above a line when following, as a share of its height.
 
 const BARS_PER_LINE_OPTIONS = [null, 2, 3, 4, 0]; // null = Auto, 0 = single scrolling line.
 
@@ -43,6 +45,27 @@ function interpolateX(positions: StepPosition[], stepFloat: number): number {
   if (lo === hi) return positions[lo]?.x ?? 0;
   const frac = stepFloat - lo;
   return (positions[lo]?.x ?? 0) * (1 - frac) + (positions[hi]?.x ?? 0) * frac;
+}
+
+/** Fills the width of a full view, which never scrolls sideways, however small the score gets. */
+function fitStacked(width: number, stepsPerBar: number) {
+  const bars = Math.min(2, fitStaffToWidth(width, stepsPerBar, SCORE_SCALE.lg).bars);
+  let scale = SCORE_SCALE['2xl'];
+  while (scale > 1) {
+    const fit = fitStaffToWidth(width, stepsPerBar, scale);
+    if (fit.scale >= scale && fit.bars >= bars) break;
+    scale--;
+  }
+  return { bars, scale };
+}
+
+/** Takes out the engraver's own title. Returns the height that it leaves empty above the score. */
+function removeTitle(score: HTMLElement) {
+  const title = score.querySelector('.pgHead');
+  if (!title) return 0;
+  const { bottom } = title.getBoundingClientRect();
+  title.remove();
+  return Math.max(0, bottom - score.getBoundingClientRect().top);
 }
 
 interface MergedResult {
@@ -91,6 +114,11 @@ function makePart(name: string, trackIds: string[]): Part {
   return { id: uuid(), name, trackIds: new Set(trackIds) };
 }
 
+export interface PreparedScore {
+  svg: SVGSVGElement;
+  layout: RenderDrumStaffResult;
+}
+
 interface NotationViewProps {
   pages: Page[];
   stepsPerPage: number;
@@ -103,6 +131,11 @@ interface NotationViewProps {
   stepValue: NoteValueKey;
   startedAt?: number;
   onClose?: () => void;
+  /** Full view: at most two bars per line, no toolbar, and `scroller` follows the lines. Keep it stable. */
+  stacked?: { scroller: HTMLElement; top: number; isPlaying: boolean };
+  onDrawn?(score: PreparedScore): void;
+  /** Shows a copy of this score instead of drawing one. */
+  preview?: PreparedScore;
 }
 
 interface CountLabel {
@@ -195,17 +228,19 @@ const NotationCounts = memo(function NotationCounts({
 
 function NotationView({
   pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
-  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose,
+  noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn, preview,
 }: NotationViewProps) {
-  const endless = viewLayout === 'endless';
+  const endless = !!preview || viewLayout === 'endless';
   const [endlessScroll, setEndlessScroll] = useState<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [rendered, setRendered] = useState<{
     options: RenderDrumStaffOptions;
     attempt: number;
     result?: RenderDrumStaffResult;
+    titleHeight?: number;
     error?: string;
   }>();
+  const [copied, setCopied] = useState<PreparedScore>();
   const [attempt, setAttempt] = useState(0);
   const retry = () => {
     restartPendingPetaluma();
@@ -218,6 +253,8 @@ function NotationView({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scoreRef = useRef<HTMLDivElement | null>(null);
   const [scoreWidth, setScoreWidth] = useState(0);
+  // The full view hides the score under Grid. It mustn't take Grid's scrolling for the person's.
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     const score = scoreRef.current;
@@ -226,6 +263,8 @@ function NotationView({
     let first = true;
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.floor(entry!.contentRect.width);
+      setHidden(!width);
+      if (!width) return; // Hidden. Keep the score for when it shows again.
       window.clearTimeout(timer);
       if (first) setScoreWidth(width);
       else timer = window.setTimeout(() => setScoreWidth(width), 120);
@@ -293,7 +332,9 @@ function NotationView({
   const stepsPerBar = beatsPerBar * stepsPerBeat;
   const totalBars = Math.ceil(totalSteps / stepsPerBar);
   const totalBeats = Math.ceil(totalSteps / stepsPerBeat);
-  const fit = fitStaffToWidth(scoreWidth, stepsPerBar, SCORE_SCALE[countSize]);
+  const fit = stacked
+    ? fitStacked(scoreWidth, stepsPerBar)
+    : fitStaffToWidth(scoreWidth, stepsPerBar, SCORE_SCALE[countSize]);
   const effectiveBarsPerLine = endless ? 0 : barsPerLine === 0 ? totalBars : barsPerLine ?? fit.bars;
   const scale = !endless && barsPerLine === null ? fit.scale : SCORE_SCALE[countSize];
 
@@ -308,10 +349,19 @@ function NotationView({
   }), [viewLayout, mergedTracks, totalSteps, stepValue, noteValue, stepsPerBeat, beatsPerBar, effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings]);
 
   const hasScore = mergedTracks.length > 0 && totalSteps > 0;
+  const dropTitle = !!stacked;
   const canRender = hasScore && (endless || barsPerLine !== null || scoreWidth > 0);
   useEffect(() => {
+    if (!preview || !containerRef.current) return;
+    const controller = new AbortController();
+    copyScore(containerRef.current, preview.svg, controller.signal).then(() => setCopied(preview), () => {});
+    return () => controller.abort();
+  }, [preview]);
+
+  const copying = !!preview;
+  useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!el || copying) return;
     if (!canRender) {
       el.replaceChildren();
       return;
@@ -320,7 +370,7 @@ function NotationView({
     const controller = new AbortController();
     renderDrumStaff(el, options, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setRendered({ options, attempt, result });
+        if (!controller.signal.aborted) setRendered({ options, attempt, result, titleHeight: dropTitle ? removeTitle(el) : 0 });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -332,10 +382,19 @@ function NotationView({
       });
 
     return () => controller.abort();
-  }, [options, attempt, canRender]);
+  }, [options, attempt, canRender, dropTitle, copying]);
 
-  const current = rendered?.options === options && rendered.attempt === attempt ? rendered : undefined;
-  const layout = hasScore ? current?.result : undefined;
+  // While a change is drawn, the last score stays. Here its container has been emptied or replaced.
+  if (rendered && (!hasScore || copying || rendered.options.layout !== viewLayout)) setRendered(undefined);
+  const upToDate = rendered?.options === options && rendered.attempt === attempt;
+  const current = upToDate || rendered?.result ? rendered : undefined;
+  const layout = preview ? (copied === preview ? preview.layout : undefined) : hasScore ? current?.result : undefined;
+  const reportDrawn = useEffectEvent((result: RenderDrumStaffResult) => {
+    if (!onDrawn) return;
+    const svg = containerRef.current?.querySelector('svg');
+    if (svg) onDrawn({ svg, layout: result });
+  });
+  useEffect(() => { if (layout && !hidden) reportDrawn(layout); }, [layout, hidden]);
 
   const pageStep = currentStep < 0 ? -1 : currentPageIndex * stepsPerPage + currentStep;
   const globalStep = endless ? currentGlobalStep ?? pageStep : pageStep;
@@ -344,7 +403,21 @@ function NotationView({
     const pos = layout?.stepPositions[globalStep];
     return pos ? { x: pos.x } : null;
   }, [layout, globalStep]);
-  const { resume, isTap } = useMeasuredAutoFollow(endlessScroll, endless && globalStep >= 0, getFollowTarget);
+  const lineY = playhead?.y;
+  const getLineTarget = useCallback(() => {
+    if (!layout || !stacked || lineY === undefined || !containerRef.current) return null;
+    const { scroller, top } = stacked;
+    const offset = containerRef.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    return { y: scroller.scrollTop + offset + lineY - layout.lineHeight * LINE_HEADROOM - top };
+  }, [layout, stacked, lineY]);
+  const { resume, isTap } = useMeasuredAutoFollow(
+    stacked ? (hidden ? null : stacked.scroller) : endlessScroll,
+    stacked ? stacked.isPlaying : endless && globalStep >= 0,
+    stacked ? getLineTarget : getFollowTarget,
+    stacked ? 'y' : 'x',
+  );
+
+  useEffect(() => { if (!hidden) resume(); }, [hidden, resume]);
 
   useEffect(() => {
     if (endless || barsPerLine !== 0 || !playhead || !scrollRef.current) return;
@@ -385,13 +458,24 @@ function NotationView({
     zIndex: 10,
   } : undefined;
 
+  // Keep the playing line of the full score in the message until playback stops.
+  const lineTop = preview ? (playhead?.y ?? preview.layout.topPadding) - lineHeight * LINE_HEADROOM : 0;
   const score = (
-    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12 }}>
+    <div ref={scoreRef} className="notation-score-wrap" style={{ position: 'relative', display: 'block', minHeight: 160, paddingTop: 8, paddingBottom: 12, marginTop: -(current?.titleHeight ?? 0), top: -lineTop }}>
       <div ref={containerRef} className="verovio-container text-text" />
       {hasScore && !layout && (current?.error
         ? <NotationLoading phase="error" message={current.error} onRetry={retry} />
         : <NotationPending key={attempt} phase="render" startedAt={attempt === 0 && !rendered ? startedAt : undefined} onRetry={retry} />)}
       {!hasScore && <p className="notation-empty text-sm text-text py-4">Select a track to show notation.</p>}
+      {stacked && playheadStyle && (
+        <button
+          type="button"
+          className="notation-line-resume absolute inset-x-0 cursor-pointer"
+          style={{ top: playheadStyle.top, height: lineHeight }}
+          aria-label="Resume notation auto-follow"
+          onClick={event => { if (isTap(event.detail)) resume(); }}
+        />
+      )}
       {playhead && (endless ? (
         <button
           type="button"
@@ -549,13 +633,15 @@ function NotationView({
   ]);
 
   return (
-    <div ref={scrollRef} className="notation-view bg-card rounded-2xl shadow-sm border border-border px-6 py-4 lg:px-8 lg:py-5 overflow-x-auto grid-scroll">
-      {controls}
+    <div ref={scrollRef} className={`notation-view ${stacked ? 'px-2 shadow-none! [background:none]!' : 'bg-card rounded-2xl shadow-sm border border-border px-6 py-4 lg:px-8 lg:py-5 overflow-x-auto grid-scroll'}`}>
+      {!stacked && !preview && controls}
 
       {/* Keep React from reusing the wrapped SVG host as an endless wrapper. */}
       {endless ? (
         <div key="endless" ref={setEndlessScroll} className="notation-endless-scroll grid-scroll overflow-x-auto" tabIndex={0} aria-label="Endless drum notation">
-          {score}
+          {preview ? (
+            <div className="notation-preview" style={{ height: preview.layout.lineHeight * 2, width: preview.layout.svgWidth, overflow: 'clip' }}>{score}</div>
+          ) : score}
         </div>
       ) : score}
     </div>

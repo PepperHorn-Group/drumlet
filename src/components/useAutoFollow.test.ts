@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { useAutoFollow } from './useAutoFollow.js';
+import { useCallback } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { useAutoFollow, useMeasuredAutoFollow } from './useAutoFollow.js';
 
 function setup(targetX = 50, isPlaying = true) {
   const { container } = render(null);
@@ -98,5 +99,99 @@ describe('useAutoFollow', () => {
     expect(scrollEl.scrollLeft).toBe(0);
     rerender({ isPlaying: true });
     expect(scrollEl.scrollLeft).toBe(5);
+  });
+});
+
+describe('useMeasuredAutoFollow by row', () => {
+  function setupRows(scrollHeight = 2000) {
+    const { container } = render(null);
+    Object.defineProperties(container, {
+      clientHeight: { configurable: true, value: 500 },
+      scrollHeight: { value: scrollHeight },
+      scrollTo: { value: vi.fn() },
+    });
+    const scrollTo = vi.mocked(container.scrollTo as (options: ScrollToOptions) => void);
+    const hook = renderHook(
+      ({ y, isPlaying }) => {
+        const getTarget = useCallback(() => ({ y }), [y]);
+        return useMeasuredAutoFollow(container, isPlaying, getTarget, 'y');
+      },
+      { initialProps: { y: 300, isPlaying: true } },
+    );
+    const scroll = (top: number) => {
+      container.scrollTop = top;
+      fireEvent.scroll(container);
+    };
+    return { container, scrollTo, scroll, ...hook };
+  }
+
+  it('jumps to the first row, then scrolls smoothly to rows up to a screen away', () => {
+    const { scrollTo, scroll, rerender } = setupRows();
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 300, behavior: 'instant' });
+    scroll(300);
+    rerender({ y: 500, isPlaying: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'smooth' });
+    scroll(500);
+    rerender({ y: 1400, isPlaying: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1400, behavior: 'instant' });
+    scroll(1400);
+    rerender({ y: 1900, isPlaying: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1500, behavior: 'smooth' });
+  });
+
+  it('jumps when the player asks for less motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { scrollTo, scroll, rerender } = setupRows();
+    scroll(300);
+    rerender({ y: 500, isPlaying: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps following through its own smooth scroll, and pauses when someone scrolls away', () => {
+    const { scrollTo, scroll, result, rerender } = setupRows();
+    for (const top of [100, 250, 300]) scroll(top);
+    expect(result.current.following).toBe(true);
+
+    scroll(260);
+    expect(result.current.following).toBe(false);
+    rerender({ y: 500, isPlaying: true });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.resume());
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
+  });
+
+  it('keeps following when the screen turns and leaves less to scroll', () => {
+    const { container, scroll, result } = setupRows();
+    scroll(300);
+    Object.defineProperty(container, 'clientHeight', { value: 1900 });
+    scroll(100);
+    expect(result.current.following).toBe(true);
+    scroll(40);
+    expect(result.current.following).toBe(false);
+  });
+
+  it('pauses on a vertical wheel only', () => {
+    const { container, result } = setupRows();
+    fireEvent.wheel(container, { deltaX: 20 });
+    fireEvent.wheel(container, { deltaY: 20, shiftKey: true });
+    expect(result.current.following).toBe(true);
+    fireEvent.wheel(container, { deltaY: 20 });
+    expect(result.current.following).toBe(false);
+  });
+
+  it('keeps following while someone uses the transport', () => {
+    const { container, scroll, result } = setupRows();
+    scroll(300);
+    container.insertAdjacentHTML('beforeend', '<div class="transport-bar"><button>Loop</button></div>');
+    const button = container.querySelector('button')!;
+    fireEvent.wheel(button, { deltaY: 20 });
+    fireEvent.pointerDown(button, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(button, { pointerId: 1, clientX: 10, clientY: 40 });
+    fireEvent.pointerUp(button, { pointerId: 1, clientX: 10, clientY: 40 });
+    expect(result.current.following).toBe(true);
+    scroll(200);
+    expect(result.current.following).toBe(false);
   });
 });

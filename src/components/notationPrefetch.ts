@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 let notationModule: ReturnType<typeof importNotation> | undefined;
-let petaluma: { promise: Promise<string>; controller?: AbortController } | undefined;
+let petaluma: { promise: Promise<ArrayBuffer>; controller?: AbortController } | undefined;
 
 function importNotation() {
   return import('./NotationView.js');
@@ -19,13 +19,9 @@ export function loadPetaluma() {
   const promise = fetch('/fonts/Petaluma.zip', { signal: controller.signal })
     .then(async (response) => {
       if (!response.ok) throw new Error(`Failed to load Petaluma.zip (${response.status})`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      }
+      const bytes = await response.arrayBuffer();
       if (petaluma?.promise === promise) petaluma.controller = undefined;
-      return btoa(binary);
+      return bytes;
     })
     .catch((error) => {
       if (petaluma?.promise === promise) petaluma = undefined;
@@ -43,7 +39,9 @@ export function restartPendingPetaluma() {
 }
 
 export async function prefetchNotation(): Promise<void> {
-  await Promise.all([loadNotation(), loadPetaluma()]);
+  await Promise.all([
+    loadNotation(), loadPetaluma(), import('../notation/engineClient.js').then(engine => engine.warmEngine()),
+  ]);
 }
 
 export function shouldPrefetchOnIdle(conn?: { saveData?: boolean; effectiveType?: string }): boolean {

@@ -8,6 +8,7 @@ import { kitBaseUrl } from './scripts/copy-kits.mjs';
 const src = normalizePath(resolve(import.meta.dirname, '../../src'));
 const font = normalizePath(resolve(import.meta.dirname, '../../public/fonts/Petaluma.zip'));
 const spdx = '// SPDX-License-Identifier: MIT';
+const workerUrl = '__DRUMLET_NOTATION_WORKER_URL__';
 const tailwind = resolve(src, 'player/styles/tailwind.css');
 
 // The shared app sources keep their own asset URLs. Substitute only in the library build.
@@ -18,6 +19,8 @@ function playerAssets(): Plugin {
       "fetch('/fonts/Petaluma.zip',",
       'fetch(petalumaUrl,',
     ]],
+    // Vite would bundle Verovio into the worker here. Leave that to the host, which looks for this pattern.
+    [`${src}/notation/engineClient.ts`, ["new URL('./notationWorker.ts', import.meta.url)", workerUrl]],
   ]);
   return {
     name: 'drumlet-player-assets',
@@ -33,6 +36,9 @@ function playerAssets(): Plugin {
       return fontImport + code.replace(from, to);
     },
     generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === 'chunk') chunk.code = chunk.code.replace(workerUrl, 'new URL("./notationWorker.js",import.meta.url)');
+      }
       const graph = Object.fromEntries(Object.values(bundle).flatMap(chunk => chunk.type === 'chunk' ? [
         [chunk.fileName, {
           imports: chunk.imports,
@@ -78,6 +84,7 @@ export default defineConfig({
         index: resolve(src, 'player/index.ts'),
         editor: resolve(src, 'editor/index.ts'),
         codec: resolve(src, 'codec/index.ts'),
+        notationWorker: resolve(src, 'notation/notationWorker.ts'),
       },
       formats: ['es'],
     },

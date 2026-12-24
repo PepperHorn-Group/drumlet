@@ -5,6 +5,9 @@
 @import "../../styles/hardware.css";
 
 @source "../DrumletPlayer.tsx";
+@source "../Freeze.tsx";
+@source "../FullView.tsx";
+@source "../StackedGrid.tsx";
 @source "../../components/Cell.tsx";
 @source "../../components/EndlessGrid.tsx";
 @source "../../components/Knob.tsx";

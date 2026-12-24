@@ -8,8 +8,10 @@ import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import { sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
 import type { AudioHost } from '../audio/sharedAudioContext.js';
+import Freeze from './Freeze.js';
 import { resolveChrome, type PlayerChrome } from './chrome.js';
-import { resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
+import { grooveName, resolveGrooveAsync, type GrooveError, type GrooveInput } from './resolveGroove.js';
+import { useFullView } from './useFullView.js';
 import { usePlayerPlayback } from './usePlayerPlayback.js';
 
 type PlayerView = 'endless' | 'paged';
@@ -24,6 +26,7 @@ export interface DrumletPlayerProps {
   bpm?: number;
   assetBaseUrl?: string;
   audioHost?: AudioHost;
+  fullView?: boolean;
   className?: string;
   onReady?(): void;
   onPlay?(): void;
@@ -39,7 +42,7 @@ export interface DrumletPlayerHandle {
 }
 
 type Playback = ReturnType<typeof usePlayerPlayback>;
-type ResolvedGroove = { state: SequencerState } | { error: Error };
+type ResolvedGroove = { state: SequencerState; name?: string } | { error: Error };
 type GrooveKey = string | object;
 
 function grooveKey(input: GrooveInput): GrooveKey {
@@ -67,6 +70,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   const reportError = useEffectEvent((error: Error) => onError?.(error));
   const reportReady = useEffectEvent(() => onReady?.());
   const resolveCurrentGroove = useEffectEvent(() => resolveGrooveAsync(groove));
+  const nameCurrentGroove = useEffectEvent(() => grooveName(groove));
   const grooveChanged = !Object.is(resolution.key, key);
   if (grooveChanged) setResolution({ key });
 
@@ -79,7 +83,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   useEffect(() => {
     let active = true;
     void resolveCurrentGroove().then(
-      state => { if (active) setResolution({ key, result: { state } }); },
+      state => { if (active) setResolution({ key, result: { state, name: nameCurrentGroove() } }); },
       cause => {
         if (!active) return;
         const error = cause instanceof Error ? cause : new Error(String(cause));
@@ -98,7 +102,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   return (
     <div className={`drumlet-player grid min-w-0 gap-2 text-text${className ? ` ${className}` : ''}`} data-theme={theme}>
       {current && 'state' in current ? (
-        <ResolvedPlayer {...options} chrome={chrome} initialState={current.state} playbackRef={playbackRef} onError={onError} />
+        <ResolvedPlayer {...options} chrome={chrome} name={current.name} initialState={current.state} playbackRef={playbackRef} onError={onError} />
       ) : current ? (
         <p className="drumlet-player-empty rounded-2xl border border-border bg-card p-4 text-sm" role="alert">
           {current.error.message}
@@ -113,13 +117,14 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
 });
 
 type ResolvedPlayerProps = Omit<DrumletPlayerProps, 'groove' | 'theme' | 'className' | 'onReady'> & {
+  name?: string;
   initialState: SequencerState;
   playbackRef: Ref<DrumletPlayerHandle>;
 };
 
 function ResolvedPlayer({
-  initialState, view: initialView = 'endless', display: initialDisplay = 'grid', chrome = 'full',
-  bpm, playbackRef, ...playbackOptions
+  name, initialState, view: initialView = 'endless', display: initialDisplay = 'grid', chrome = 'full',
+  fullView = true, bpm, playbackRef, ...playbackOptions
 }: ResolvedPlayerProps) {
   const [state, dispatch] = useReducer(sequencerReducer, initialState);
   const [viewSetting, setView] = useState({ prop: initialView, value: initialView });
@@ -139,8 +144,10 @@ function ResolvedPlayer({
   };
   const controls = resolveChrome(chrome);
   const surface: PlayerSurfaceProps = {
+    name,
     state: playerState,
     controls,
+    fullView: fullView && controls.audio,
     display: chrome === 'none' ? initialDisplay : display,
     view,
     setDisplay,
@@ -178,6 +185,7 @@ function AudiblePlayer({ options, playbackRef, ...surface }: PlayerSurfaceProps 
 interface PlayerSurfaceProps {
   state: SequencerState;
   controls: ReturnType<typeof resolveChrome>;
+  fullView: boolean;
   display: PlayerDisplay;
   view: PlayerView;
   setDisplay(display: PlayerDisplay): void;
@@ -186,10 +194,12 @@ interface PlayerSurfaceProps {
   setLoop(loop: boolean): void;
   setPage(pageIndex: number): void;
   playback?: Playback;
+  /** The groove's name, when its source has one. */
+  name?: string;
 }
 
 function PlayerSurface({
-  state, controls, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
+  name, state, controls, fullView, display, view, setDisplay, setView, setBpm, setLoop, setPage, playback,
 }: PlayerSurfaceProps) {
   const { pages, stepsPerPage, beatsPerBar, noteValue, stepValue } = state;
   const endless = view === 'endless';
@@ -201,6 +211,29 @@ function PlayerSurface({
   const gridStep = endless ? step : pageStep;
   const loop = state.loopGroove ?? true;
   const active = !!(playback?.isPlaying || playback?.isStarting);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const expandRef = useRef<HTMLButtonElement>(null);
+  const full = useFullView({
+    surface: surfaceRef, button: expandRef, enabled: fullView, display, active, trackCount: page.tracks.length,
+  });
+  const { gridTracks } = full;
+  const gridPages = useMemo(() => gridTracks === Infinity
+    ? visiblePages
+    : visiblePages.map(entry => ({ ...entry, tracks: entry.tracks.slice(0, gridTracks) })), [visiblePages, gridTracks]);
+
+  function releaseHeight() {
+    if (surfaceRef.current) surfaceRef.current.style.minHeight = '';
+  }
+
+  function chooseDisplay(next: PlayerDisplay) {
+    releaseHeight();
+    setDisplay(next);
+  }
+
+  function chooseView(next: PlayerView) {
+    releaseHeight();
+    setView(next);
+  }
 
   function changePage(index: number) {
     if (playback) playback.seek(index * stepsPerPage);
@@ -227,69 +260,141 @@ function PlayerSurface({
 
   return (
     <>
-      {controls.transport ? (
-        <div className="drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3" role="group" aria-label="Playback controls">
-          {playButton}
-          {controls.bpm && (
-            <Knob
-              className="drumlet-player-tempo [&_.knob-label]:text-text!"
-              label="Tempo (BPM)"
-              value={state.bpm}
-              min={20}
-              max={300}
-              unit=" BPM"
-              size={40}
-              alwaysShowValue
-              onChange={setBpm}
-            />
-          )}
-          <Keycap className="drumlet-player-loop-btn" pressed={loop} onClick={() => setLoop(!loop)}>Loop</Keycap>
-          {controls.displayToggle && (
-            <div className="drumlet-player-display-toggle flex gap-1" role="group" aria-label="Display">
-              <Keycap className="drumlet-player-grid-btn" pressed={display === 'grid'} onClick={() => setDisplay('grid')}>Grid</Keycap>
-              <Keycap className="drumlet-player-notation-btn" pressed={display === 'notation'} onClick={() => setDisplay('notation')}>Notation</Keycap>
+      <div ref={surfaceRef} className="drumlet-player-surface relative grid min-w-0 content-start gap-2">
+        <Freeze when={full.covered}>
+          {controls.transport ? (
+            <div className={`drumlet-player-transport transport-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border bg-card p-3 ${fullView ? 'min-[440px]:pr-[58px] min-[440px]:gap-x-2 min-[600px]:gap-x-3 min-[440px]:[&_button:not(.drumlet-player-play-btn)]:px-[7px] min-[600px]:[&_button:not(.drumlet-player-play-btn)]:px-2.5' : ''}`} role="group" aria-label="Playback controls">
+              <div className="drumlet-player-main-controls flex items-center gap-[inherit]">
+                {playButton}
+                {controls.bpm && (
+                  <Knob
+                    className="drumlet-player-tempo [&_.knob-label]:text-text!"
+                    label="Tempo (BPM)"
+                    value={state.bpm}
+                    min={20}
+                    max={300}
+                    unit=" BPM"
+                    size={40}
+                    alwaysShowValue
+                    onChange={setBpm}
+                  />
+                )}
+                <Keycap className="drumlet-player-loop-btn" pressed={loop} onClick={() => setLoop(!loop)}>Loop</Keycap>
+              </div>
+              <div className="drumlet-player-view-controls flex flex-wrap items-center gap-[inherit]">
+                {controls.displayToggle && (
+                  <div className="drumlet-player-display-toggle flex gap-1" role="group" aria-label="Display">
+                    <Keycap className="drumlet-player-grid-btn" pressed={display === 'grid'} onClick={() => chooseDisplay('grid')}>Grid</Keycap>
+                    <Keycap className="drumlet-player-notation-btn" pressed={display === 'notation'} onClick={() => chooseDisplay('notation')}>Notation</Keycap>
+                  </div>
+                )}
+                {controls.viewToggle && (
+                  <div className="drumlet-player-view-toggle flex gap-1" role="group" aria-label="View">
+                    <Keycap className="drumlet-player-endless-btn" pressed={endless} onClick={() => chooseView('endless')}>Endless</Keycap>
+                    <Keycap className="drumlet-player-paged-btn" pressed={!endless} onClick={() => chooseView('paged')}>Paged</Keycap>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : playButton}
+          {!endless && pages.length > 1 && (
+            <div className="drumlet-player-pages flex flex-wrap gap-1" role="group" aria-label="Groove pages">
+              {pages.map((entry, index) => (
+                <Keycap key={entry.id} className="drumlet-player-page-btn" pressed={index === pageIndex} onClick={() => changePage(index)}>
+                  {entry.name || `Page ${index + 1}`}
+                </Keycap>
+              ))}
             </div>
           )}
-          {controls.viewToggle && (
-            <div className="drumlet-player-view-toggle flex gap-1" role="group" aria-label="View">
-              <Keycap className="drumlet-player-endless-btn" pressed={endless} onClick={() => setView('endless')}>Endless</Keycap>
-              <Keycap className="drumlet-player-paged-btn" pressed={!endless} onClick={() => setView('paged')}>Paged</Keycap>
+        </Freeze>
+        {(['grid', 'notation'] as const).map(kind => {
+          const shown = kind === full.shown;
+          if (!shown && !full.both) return;
+          const drawn = kind === 'notation' || gridTracks > page.tracks.length;
+          return (
+            <div
+              key={kind}
+              className={`drumlet-player-drawing min-w-0 ${shown ? '' : `invisible absolute inset-x-0 top-0 h-0 overflow-hidden ${full.covered ? '' : '[content-visibility:hidden]'}`}`}
+            >
+              <Freeze when={shown ? full.covered : drawn}>
+                {kind === 'notation' ? (
+                  <NotationBoundary
+                    pages={full.preview ? pages : visiblePages}
+                    stepsPerPage={stepsPerPage}
+                    beatsPerBar={beatsPerBar}
+                    noteValue={noteValue}
+                    stepValue={stepValue}
+                    currentStep={shown ? pageStep : -1}
+                    currentPageIndex={0}
+                    preview={full.preview}
+                    onDrawn={full.previewDrawn}
+                    currentGlobalStep={shown ? (full.preview ? step : gridStep) : -1}
+                    layout={endless ? 'endless' : 'wrapped'}
+                  />
+                ) : (
+                  <EndlessGrid
+                    pages={gridPages}
+                    stepsPerPage={stepsPerPage}
+                    beatsPerBar={beatsPerBar}
+                    noteValue={noteValue}
+                    stepValue={stepValue}
+                    currentGlobalStep={shown ? gridStep : -1}
+                    isPlaying={shown && (playback?.isPlaying ?? false)}
+                    editable={false}
+                    onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
+                  />
+                )}
+              </Freeze>
             </div>
-          )}
-        </div>
-      ) : playButton}
-      {!endless && pages.length > 1 && (
-        <div className="drumlet-player-pages flex flex-wrap gap-1" role="group" aria-label="Groove pages">
-          {pages.map((entry, index) => (
-            <Keycap key={entry.id} className="drumlet-player-page-btn" pressed={index === pageIndex} onClick={() => changePage(index)}>
-              {entry.name || `Page ${index + 1}`}
-            </Keycap>
-          ))}
-        </div>
-      )}
-      {display === 'notation' ? (
-        <NotationBoundary
-          pages={visiblePages}
-          stepsPerPage={stepsPerPage}
-          beatsPerBar={beatsPerBar}
-          noteValue={noteValue}
-          stepValue={stepValue}
-          currentStep={pageStep}
-          currentPageIndex={0}
-          currentGlobalStep={gridStep}
-          layout={endless ? 'endless' : 'wrapped'}
-        />
-      ) : (
-        <EndlessGrid
-          pages={visiblePages}
-          stepsPerPage={stepsPerPage}
-          beatsPerBar={beatsPerBar}
-          noteValue={noteValue}
-          stepValue={stepValue}
-          currentGlobalStep={gridStep}
-          isPlaying={playback?.isPlaying ?? false}
-          editable={false}
-          onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
+          );
+        })}
+        {fullView && (
+          <>
+            <button
+              ref={expandRef}
+              type="button"
+              className={`drumlet-player-full-view-btn hw-btn absolute flex cursor-pointer items-center justify-center rounded-lg text-text ${controls.transport ? 'top-[22px] right-[13px] size-10' : 'top-0 right-0 size-11'}`}
+              aria-label="Full view"
+              aria-busy={full.loading}
+              title="Full view"
+              onClick={full.open}
+            >
+              {full.loading ? (
+                <span className="drumlet-player-full-view-spinner size-4 rounded-full border-2 border-text/30 border-t-text motion-safe:animate-spin" aria-hidden="true" />
+              ) : (
+                <svg className="drumlet-player-full-view-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path className="drumlet-player-full-view-glyph" d="M10 2h4v4M14 2 9.5 6.5M6 14H2v-4M2 14l4.5-4.5" />
+                </svg>
+              )}
+            </button>
+            <span
+              className={`drumlet-player-full-view-status ${full.failed ? `pointer-events-none absolute right-2 z-20 rounded-lg border border-border bg-card px-3 py-2 text-sm text-text shadow-sm ${controls.transport ? 'top-[66px]' : 'top-12'}` : 'sr-only'}`}
+              role="status"
+            >
+              {full.loading && 'Loading full view'}
+              {full.failed && "Full view didn't load. Tap again, or reload the page."}
+            </span>
+          </>
+        )}
+      </div>
+      {full.View && playback && (
+        <full.View
+          name={name}
+          state={state}
+          step={step}
+          isPlaying={playback.isPlaying}
+          display={display}
+          playButton={playButton}
+          leaving={full.leaving}
+          dropScore={full.dropScore}
+          setDisplay={setDisplay}
+          setBpm={setBpm}
+          setLoop={setLoop}
+          onSeek={playback.seek}
+          onDrawn={full.drawInMessage}
+          onClose={full.close}
+          onDismiss={full.dismiss}
+          onClosed={full.closed}
         />
       )}
     </>

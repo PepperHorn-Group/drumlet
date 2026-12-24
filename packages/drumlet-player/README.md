@@ -30,6 +30,7 @@ export function Lesson() {
 | `display` | `'grid' \| 'notation'` | `'grid'` | Initial display with full or minimal chrome. With no chrome, the prop controls the display. |
 | `theme` | `'light' \| 'dark'` | `'light'` | Sets `data-theme` on the player root only. |
 | `bpm` | `number` | Groove tempo | A finite override is clamped to 20–300 BPM. Full chrome can adjust the tempo locally. |
+| `fullView` | `boolean` | `true` | Shows a Full view button in full and minimal chrome. Pass `false` to leave it out. |
 | `audioHost` | `AudioHost` | Unset | Supplies the host's audio context and playback coordination. |
 | `assetBaseUrl` | `string` | Versioned jsDelivr asset base | Base URL for kit assets. The player appends `/kits/`. |
 | `className` | `string` | Unset | Extra class on the player root. |
@@ -50,6 +51,33 @@ methods do nothing before the groove is ready or with `chrome="none"`.
 - `minimal` shows a single play/stop keycap. Set `view` and `display` in props.
 - `none` shows the groove without transport controls and does not load audio.
   Set `display="notation"` to show notation without playback.
+
+## Full view
+
+The button at the top right opens the groove over the whole page, in rows from
+top to bottom. Each row holds as many whole bars as fit, and nothing scrolls
+sideways. The rows follow the playhead, and tapping a pad moves playback there.
+
+Opening, closing and changing to Notation don't interrupt playback. On a slow
+phone, a very long groove can still be late once. Tempo, Loop and Grid or
+Notation carry over to the player in the page.
+
+If you switch from Grid to Notation while playing, the player in the page
+shows the current line from Full view. This avoids drawing the score twice.
+If you close before the score loads, the grid keeps playing instead. Stop
+playback to see the usual score, toolbar and chosen Paged or Endless layout.
+
+Above the score is the groove's name, if it's a stock rhythm or a named project.
+
+The view is a modal `<dialog>` inside the player, so it shows above sticky
+headers and the page behind it can't be used. Close it with its button, Escape
+or Back on Android. It adds nothing to the browser history. The browser's own
+Back button leaves the page as usual.
+
+The view loads in its own chunk after the player mounts. A tap before it's ready
+shows a spinner on the button. If it can't load, a short message says so, the
+player keeps working and another tap tries again. Changing the groove, passing
+`fullView={false}` or removing the player closes the view.
 
 ## Host audio
 
@@ -193,10 +221,18 @@ asset base. For example, `assetBaseUrl="/drumlet"` looks for the manifest at
 `/drumlet/kits/acoustic1/kit.json`. Grooves that use smplr drum machines may
 still fetch sounds from smplr's CDN.
 
-The grid does not load Verovio or Petaluma. Notation loads Verovio on demand
-and fetches the packaged Petaluma archive through a module-relative URL. Use
-a bundler that preserves or rewrites that URL. `assetBaseUrl` does not change
-where notation assets load from.
+The grid does not load Verovio or Petaluma. Notation loads Verovio on demand in
+a web worker, so notes keep going while a score is drawn. All players on a page
+share the worker. Vite and Astro bundle it with no setup, in builds and in dev
+mode. Other bundlers need to support `new Worker(new URL(file, import.meta.url))`
+and rewrite the module-relative URL of the packaged Petaluma archive.
+`assetBaseUrl` does not change where notation assets load from.
+
+The worker comes from the same origin as your scripts. If you set a content
+security policy, allow it with `worker-src 'self'`. If the worker can't start,
+fails or doesn't answer in time, the player loads Verovio in the page instead.
+The score is the same, but notes can be late while it is drawn. Your build holds
+Verovio twice for this, and a page downloads the second copy only if it needs it.
 
 ## SSR and Astro
 

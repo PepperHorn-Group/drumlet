@@ -5,95 +5,27 @@
  * The rest of the app consumes the small RenderDrumStaffResult contract below:
  * SVG in the supplied container plus per-step x/y positions for overlays.
  */
-import createVerovioModule from 'verovio/wasm';
-import { VerovioToolkit } from 'verovio/esm';
-
 import { getNotation, toMeiPitch } from './drumMap.js';
 import { getVelocityOpacity } from '../audio/velocityConfig.js';
-import { loadPetaluma } from '../components/notationPrefetch.js';
-import { beatToEvents } from './beatToEvents.js';
-import type { Track, Step, NoteValueKey } from '../state/sequencerReducer.js';
+import { engrave } from './engineClient.js';
+import {
+  FIRST_SYSTEM_LEFT_MARGIN, MAX_PAGE_WIDTH, MIN_PAGE_WIDTH, PAGE_MARGIN_WIDTH, PAGE_TOP_MARGIN, STEP_WIDTH, getStepValues,
+  type BarRange, type EngravedRange, type MergedTrack, type RenderDrumStaffOptions, type SectionHeadingForRender,
+} from './engine.js';
 
-const FIRST_SYSTEM_LEFT_MARGIN = 125;
-const PAGE_TOP_MARGIN = 30;
-const STEP_WIDTH = 28;
-const PAGE_MARGIN_WIDTH = FIRST_SYSTEM_LEFT_MARGIN + 130;
-const MIN_PAGE_WIDTH = 900;
-const MAX_PAGE_WIDTH = 100000; // Verovio's pageWidth option limit.
+export type { MergedTrack, RenderDrumStaffOptions };
+
 const MAX_ENDLESS_CHUNK_BARS = 64;
+const TASK_LENGTH = 6; // ms. A slow phone takes a few times longer to finish the step that goes past this.
 const HEADING_BAND_HEIGHT = 23;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DRUM_KEY_STAVE_GAP = 20; // Verovio units; about 2 rendered px at the current scale.
-
-const DURATION_MAP: Record<string, string> = {
-  '1/32': '32',
-  '1/16': '16',
-  '1/8': '8',
-  '1/4': '4',
-  'd1/4': '4',
-  '1/2': '2',
-};
-
-const BEAT_VALUE_MAP: Record<string, number> = {
-  '32': 32,
-  '16': 16,
-  '8': 8,
-  '4': 4,
-  '2': 2,
-};
-
-const DURATION_DENOMINATOR: Record<string, number> = {
-  '32': 32,
-  '16': 16,
-  '8': 8,
-  '4': 4,
-  '2': 2,
-};
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
 
 function hexToRGBA(hex: string, opacity: number): string {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
   return `rgba(${r},${g},${b},${opacity.toFixed(2)})`;
-}
-
-/**
- * MergedTrack is a Track with `steps` flattened across all pages and
- * (where needed) effective-form arrays substituted in for split cells.
- */
-export interface MergedTrack extends Omit<Track, 'steps'> {
-  steps: (number | number[] | Step)[];
-}
-
-export interface RenderDrumStaffOptions {
-  layout?: 'wrapped' | 'endless';
-  mergedTracks: MergedTrack[];
-  totalSteps: number;
-  sectionHeadings?: SectionHeadingForRender[];
-  noteValueKey: NoteValueKey;
-  beatNoteValue: string;
-  stepsPerBeat: number;
-  beatsPerBar?: number;
-  barsPerLine?: number;
-  useColor?: boolean;
-  numStaffLines?: number;
-  scale?: number;
-}
-
-interface SectionHeadingForRender {
-  id: string;
-  step: number;
-  label: string;
-  pageStart?: boolean;
 }
 
 export interface StepPosition {
@@ -111,188 +43,6 @@ export interface RenderDrumStaffResult {
   lineHeight: number;
   lineGap: number;
   topPadding: number;
-}
-
-let toolkitPromise: Promise<VerovioToolkit> | null = null;
-
-function getToolkit(): Promise<VerovioToolkit> {
-  return toolkitPromise ??= createVerovioModule()
-    .then((module: unknown) => new VerovioToolkit(module))
-    .catch((error) => {
-      toolkitPromise = null;
-      throw error;
-    });
-}
-
-function getStepValues(raw: number | number[] | Step | undefined): number[] {
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw === 'number') return [raw];
-  return [0];
-}
-
-function getSplitCountAtStep(mergedTracks: MergedTrack[], step: number): number {
-  return Math.max(1, ...mergedTracks.map((track) => {
-    const raw = track.steps[step];
-    return Array.isArray(raw) ? raw.length : 1;
-  }));
-}
-
-function splitDuration(duration: string, splitCount: number): string {
-  const denominator = DURATION_DENOMINATOR[duration] ?? 4;
-  if (splitCount === 3) return String(denominator * 2);
-  return String(denominator * splitCount);
-}
-
-function buildStepEvent(mergedTracks: MergedTrack[], step: number, duration: string, dotted: boolean, useColor: boolean, subIndex = 0, splitCount = 1): string {
-  const active: { track: MergedTrack; trackIdx: number; vel: number }[] = [];
-  for (let trackIdx = 0; trackIdx < mergedTracks.length; trackIdx++) {
-    const mt = mergedTracks[trackIdx]!;
-    const values = getStepValues(mt.steps[step]);
-    const vel = values.length > 1 ? (values[subIndex] ?? 0) : (subIndex === 0 ? (values[0] ?? 0) : 0);
-    if (vel > 0) active.push({ track: mt, trackIdx, vel });
-  }
-
-  const eventDuration = splitCount > 1 ? splitDuration(duration, splitCount) : duration;
-  const dotAttr = dotted && splitCount === 1 ? ' dots="1"' : '';
-  const eventId = subIndex === 0 ? `step-${step}` : `step-${step}-sub-${subIndex}`;
-  if (active.length === 0) {
-    return `<rest xml:id="${eventId}" dur="${eventDuration}"${dotAttr}/>`;
-  }
-
-  const entries = active.map(({ track, trackIdx, vel }) => ({ track, trackIdx, vel, notation: getNotation(track) }));
-  entries.sort((a, b) => a.notation.pos - b.notation.pos);
-
-  const notes = entries.map((entry) => {
-    const pitch = toMeiPitch(entry.notation);
-    const color = useColor ? ` color="${escapeXml(entry.track.color)}"` : '';
-    const head = entry.notation.head === 'filled' ? '' : ` head.shape="${entry.notation.head}"`;
-    return `<note xml:id="${eventId}-note-${entry.trackIdx}" pname="${pitch.pname}" oct="${pitch.oct}"${head}${color}/>`;
-  }).join('');
-
-  if (entries.length === 1) {
-    const entry = entries[0]!;
-    const pitch = toMeiPitch(entry.notation);
-    const color = useColor ? ` color="${escapeXml(entry.track.color)}"` : '';
-    const head = entry.notation.head === 'filled' ? '' : ` head.shape="${entry.notation.head}"`;
-    return `<note xml:id="${eventId}" dur="${eventDuration}" pname="${pitch.pname}" oct="${pitch.oct}" stem.dir="up"${head}${color}${dotAttr}/>`;
-  }
-
-  return `<chord xml:id="${eventId}" dur="${eventDuration}" stem.dir="up"${dotAttr}>${notes}</chord>`;
-}
-
-function restEvent(step: number, duration: string, dotted = false): string {
-  const dotAttr = dotted ? ' dots="1"' : '';
-  return `<rest xml:id="step-${step}" dur="${duration}"${dotAttr}/>`;
-}
-
-function hasOnset(tracks: MergedTrack[], step: number): boolean {
-  return tracks.some((track) => getStepValues(track.steps[step]).some((value) => value > 0));
-}
-
-function buildMeasure(
-  tracks: MergedTrack[], measureNo: number, startStep: number, stepsThisMeasure: number,
-  stepsPerNotationBeat: number, stepValue: NoteValueKey, useColor: boolean,
-): string {
-  const markup: string[] = [];
-  for (let offset = 0; offset < stepsThisMeasure; offset += stepsPerNotationBeat) {
-    const start = startStep + offset;
-    const count = Math.min(stepsPerNotationBeat, stepsThisMeasure - offset);
-    const onsets = Array.from({ length: count }, (_, i) => hasOnset(tracks, start + i));
-    let beam: string[] = [];
-
-    function flushBeam() {
-      markup.push(beam.length > 1 ? `<beam>${beam.join('')}</beam>` : beam.join(''));
-      beam = [];
-    }
-
-    // An active split uses its existing subdivision for that cell. Resume
-    // beat-relative duration calculation after the split, without tying over it.
-    let segmentStart = 0;
-    for (let i = 0; i <= count; i++) {
-      const step = start + i;
-      const split = i < count && onsets[i] ? getSplitCountAtStep(tracks, step) : 1;
-      if (i < count && split === 1) continue;
-
-      const events = beatToEvents(onsets.slice(segmentStart, i), i - segmentStart, stepValue);
-      for (const event of events) {
-        const eventStep = start + segmentStart + event.startStep;
-        const dotted = event.dots === 1;
-        if (event.kind === 'note' && Number(event.dur) >= 8) {
-          beam.push(buildStepEvent(tracks, eventStep, event.dur, dotted, useColor));
-        } else {
-          flushBeam();
-          markup.push(event.kind === 'rest'
-            ? restEvent(eventStep, event.dur, dotted)
-            : buildStepEvent(tracks, eventStep, event.dur, dotted, useColor));
-        }
-      }
-      flushBeam();
-
-      if (split > 1) {
-        const duration = DURATION_MAP[stepValue] ?? '4';
-        const body = Array.from({ length: split }, (_, sub) => (
-          buildStepEvent(tracks, step, duration, false, useColor, sub, split)
-        )).join('');
-        const splitBeam = `<beam>${body}</beam>`;
-        markup.push(split === 3 ? `<tuplet num="3" numbase="2">${splitBeam}</tuplet>` : splitBeam);
-      }
-      segmentStart = i + 1;
-    }
-  }
-  return `<measure xml:id="bar-${measureNo}" n="${measureNo}"><staff n="1"><layer n="1">${markup.join('')}</layer></staff></measure>`;
-}
-
-function buildMei({
-  mergedTracks,
-  totalSteps,
-  noteValueKey,
-  beatNoteValue,
-  stepsPerBeat,
-  beatsPerBar = 4,
-  barsPerLine = 4,
-  layout,
-  useColor = true,
-  numStaffLines = 5,
-}: RenderDrumStaffOptions, firstBar: number, endBar: number): string {
-  const beatDuration = DURATION_MAP[beatNoteValue] ?? DURATION_MAP[noteValueKey] ?? '4';
-  const timeSigDenom = BEAT_VALUE_MAP[beatDuration] ?? 4;
-  const stepsPerBar = beatsPerBar * stepsPerBeat;
-  const compound = beatNoteValue === '1/8' && (beatsPerBar === 6 || beatsPerBar === 12);
-  const stepsPerNotationBeat = stepsPerBeat * (compound ? 3 : 1);
-  const measures: string[] = [];
-
-  for (let bar = firstBar; bar < endBar; bar++) {
-    if (layout !== 'endless' && bar > firstBar && barsPerLine > 0 && (bar - firstBar) % barsPerLine === 0) {
-      measures.push('<sb/>');
-    }
-    const startStep = bar * stepsPerBar;
-    const stepsThisMeasure = Math.min(stepsPerBar, totalSteps - startStep);
-    measures.push(buildMeasure(mergedTracks, bar + 1, startStep, stepsThisMeasure, stepsPerNotationBeat, noteValueKey, useColor));
-  }
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">
-  <meiHead>
-    <fileDesc>
-      <titleStmt><title>Drumlet notation</title></titleStmt>
-      <pubStmt/>
-    </fileDesc>
-  </meiHead>
-  <music>
-    <body>
-      <mdiv>
-        <score>
-          <scoreDef meter.count="${beatsPerBar}" meter.unit="${timeSigDenom}">
-            <staffGrp>
-              <staffDef n="1" lines="${numStaffLines}" clef.shape="perc" clef.line="${numStaffLines <= 2 ? 1 : 3}"/>
-            </staffGrp>
-          </scoreDef>
-          <section>${measures.join('')}</section>
-        </score>
-      </mdiv>
-    </body>
-  </music>
-</mei>`;
 }
 
 function numberFromSvgLength(value: string | null, fallback: number): number {
@@ -313,7 +63,7 @@ function getPrimaryStepColor(mergedTracks: MergedTrack[], step: number, sub: num
   return hexToRGBA(top.track.color, getVelocityOpacity(top.vel, top.track.velMode || 3));
 }
 
-function applyScoreTitleFont(svg: SVGSVGElement): void {
+function applyScoreTitleFont(svg: SVGElement): void {
   svg.querySelectorAll<SVGTitleElement>('title.labelAttr').forEach((label) => {
     if (label.textContent !== 'title') return;
     const titleText = label.parentElement;
@@ -345,7 +95,7 @@ function labelForTrack(track: MergedTrack): string {
   return track.name;
 }
 
-function applyFirstSystemDrumKey(svg: SVGSVGElement, mergedTracks: MergedTrack[], useColor: boolean): void {
+function applyFirstSystemDrumKey(svg: SVGElement, mergedTracks: MergedTrack[], useColor: boolean): void {
   const firstSystem = svg.querySelector<SVGGElement>('g.system');
   const staff = firstSystem?.querySelector<SVGGElement>('g.staff');
   if (!firstSystem || !staff) return;
@@ -398,7 +148,7 @@ function applyFirstSystemDrumKey(svg: SVGSVGElement, mergedTracks: MergedTrack[]
     });
 }
 
-function getSystemStaffTopByLine(svg: SVGSVGElement): number[] {
+function getSystemStaffTopByLine(svg: SVGElement): number[] {
   return Array.from(svg.querySelectorAll<SVGGElement>('g.system')).map((system) => {
     const staff = system.querySelector<SVGGElement>('g.staff');
     const staffLineYs = staff ? Array.from(staff.querySelectorAll<SVGPathElement>(':scope > path'))
@@ -410,13 +160,14 @@ function getSystemStaffTopByLine(svg: SVGSVGElement): number[] {
   });
 }
 
-function getStepPositions(svg: SVGSVGElement, startStep: number, endStep: number, stepsPerBar: number): StepPosition[] {
+async function getStepPositions(svg: SVGElement, startStep: number, endStep: number, stepsPerBar: number, breathe: Breathe): Promise<StepPosition[]> {
   const positions: StepPosition[] = [];
   const systems = Array.from(svg.querySelectorAll<SVGGElement>('g.system'));
   const staffTops = getSystemStaffTopByLine(svg);
-  const measures = svg.querySelectorAll<SVGGElement>('g.measure[id^="bar-"]');
+  const measures = Array.from(svg.querySelectorAll<SVGGElement>('g.measure[id^="bar-"]'));
 
-  measures.forEach((measure, index) => {
+  for (const [index, measure] of measures.entries()) {
+    await breathe();
     const start = (Number(measure.id.slice(4)) - 1) * stepsPerBar;
     const end = Math.min(start + stepsPerBar, endStep);
     const system = measure.closest<SVGGElement>('g.system');
@@ -443,12 +194,12 @@ function getStepPositions(svg: SVGSVGElement, startStep: number, endStep: number
       lastStep = step;
       lastX = x;
     }
-  });
+  }
 
   return positions;
 }
 
-function applySectionHeadings(svg: SVGSVGElement, sectionHeadings: SectionHeadingForRender[], stepPositions: StepPosition[]): void {
+function applySectionHeadings(svg: SVGElement, sectionHeadings: SectionHeadingForRender[], stepPositions: StepPosition[]): void {
   if (sectionHeadings.length === 0) return;
   const staffTops = getSystemStaffTopByLine(svg);
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -470,14 +221,7 @@ function applySectionHeadings(svg: SVGSVGElement, sectionHeadings: SectionHeadin
   }
 }
 
-function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startStep: number, endStep: number, stepsPerBar: number, useColor: boolean, sectionHeadings: SectionHeadingForRender[]): StepPosition[] {
-  applyScoreTitleFont(svg);
-  applyFirstSystemDrumKey(svg, mergedTracks, useColor);
-  const stepPositions = getStepPositions(svg, startStep, endStep, stepsPerBar);
-  applySectionHeadings(svg, sectionHeadings, stepPositions);
-
-  if (!useColor) return stepPositions;
-
+function colourBar(bar: SVGGElement, mergedTracks: MergedTrack[], startStep: number, endStep: number): void {
   for (let step = startStep; step < endStep; step++) {
     for (let trackIdx = 0; trackIdx < mergedTracks.length; trackIdx++) {
       const track = mergedTracks[trackIdx]!;
@@ -487,10 +231,10 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
       const opacity = getVelocityOpacity(vel, track.velMode || 3);
       const color = hexToRGBA(track.color, opacity);
       const noteNodes = [
-        ...Array.from(svg.querySelectorAll<SVGElement>(`#step-${step}-note-${trackIdx}`)),
-        ...Array.from(svg.querySelectorAll<SVGElement>(`[id^="step-${step}-sub-"][id$="-note-${trackIdx}"]`)),
+        ...Array.from(bar.querySelectorAll<SVGElement>(`#step-${step}-note-${trackIdx}`)),
+        ...Array.from(bar.querySelectorAll<SVGElement>(`[id^="step-${step}-sub-"][id$="-note-${trackIdx}"]`)),
       ];
-      const nodes = noteNodes.length > 0 ? noteNodes : Array.from(svg.querySelectorAll<SVGElement>(`#step-${step}`));
+      const nodes = noteNodes.length > 0 ? noteNodes : Array.from(bar.querySelectorAll<SVGElement>(`#step-${step}`));
       nodes.forEach((node) => {
         node.querySelectorAll<SVGElement>('path, use, line, polygon, polyline').forEach((child) => {
           child.setAttribute('fill', color);
@@ -500,7 +244,7 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
     }
   }
 
-  svg.querySelectorAll<SVGGElement>('g.beam').forEach((beam) => {
+  bar.querySelectorAll<SVGGElement>('g.beam').forEach((beam) => {
     const counts = new Map<string, number>();
     beam.querySelectorAll<SVGGElement>('g.note, g.chord').forEach((event) => {
       const match = /^step-(\d+)(?:-sub-(\d+))?$/.exec(event.id);
@@ -515,8 +259,6 @@ function patchSvgForApp(svg: SVGSVGElement, mergedTracks: MergedTrack[], startSt
       child.setAttribute('stroke', dominant);
     });
   });
-
-  return stepPositions;
 }
 
 export function pickBarsPerLine(containerWidth: number, barWidthPx: number, leftMarginPx: number): { bars: 1 | 2 | 3 | 4; scale: number } {
@@ -536,58 +278,103 @@ export function fitStaffToWidth(containerWidth: number, stepsPerBar: number, sca
   };
 }
 
-function engrave(
-  toolkit: VerovioToolkit, petalumaFont: string, host: HTMLElement | SVGSVGElement,
-  options: RenderDrumStaffOptions, stepsPerBar: number, firstBar: number, endBar: number,
-  barsPerLine: number,
+type Breathe = () => Promise<void>;
+
+/** Splits the work into short tasks, with a gap for the note scheduler's timer between them. */
+function shortTasks(signal?: AbortSignal): Breathe {
+  let start = performance.now();
+  return async () => {
+    if (performance.now() - start < TASK_LENGTH) return;
+    // The delay makes an overdue timer go first. A browser may run a zero delay ahead of it.
+    await new Promise(resolve => setTimeout(resolve, 4));
+    signal?.throwIfAborted();
+    start = performance.now();
+  };
+}
+
+function parseSvg(markup: string): SVGElement {
+  const box = document.createElementNS(SVG_NS, 'svg');
+  box.innerHTML = markup;
+  return box.firstElementChild as SVGElement;
+}
+
+/** Out of sight, but laid out so that it can be measured. A fixed position adds nothing to scroll to. */
+function hide(svg: SVGElement) {
+  Object.assign(svg.style, { display: 'block', position: 'fixed', top: '0', left: '0', visibility: 'hidden', opacity: '0' });
+}
+
+/** Restyles the score while it's still transparent, because that and painting it together hold up the notes. */
+async function prepareToShow(svg: SVGElement, breathe: Breathe) {
+  await breathe();
+  svg.style.removeProperty('visibility');
+  svg.getBoundingClientRect();
+  await breathe();
+}
+
+function show(svg: SVGElement) {
+  // None of these is inherited, so the notes keep their style.
+  for (const name of ['position', 'top', 'left', 'opacity']) svg.style.removeProperty(name);
+}
+
+/** Lays the bar out at once. Left to the end, one call would lay out the whole score. */
+function addBar(gap: Element, bar: SVGGElement) {
+  gap.replaceWith(bar);
+  bar.getBBox();
+}
+
+/** Puts a copy of a finished score in the container. */
+export async function copyScore(container: HTMLElement, score: SVGSVGElement, signal: AbortSignal): Promise<void> {
+  const breathe = shortTasks(signal);
+  const svg = document.importNode(score, true);
+  const bars = Array.from(svg.querySelectorAll<SVGGElement>('g.measure'), bar => {
+    const gap = document.createElementNS(SVG_NS, 'g');
+    bar.replaceWith(gap);
+    return { gap, bar };
+  });
+  hide(svg);
+  container.replaceChildren(svg);
+  try {
+    for (const { gap, bar } of bars) {
+      await breathe();
+      addBar(gap, bar);
+    }
+    await prepareToShow(svg, breathe);
+    show(svg);
+  } catch (error) {
+    svg.remove();
+    throw error;
+  }
+}
+
+async function place(
+  svg: SVGElement, { bars, pageWidth, pageHeight }: EngravedRange,
+  options: RenderDrumStaffOptions, stepsPerBar: number, { firstBar, endBar }: BarRange, breathe: Breathe,
 ) {
   const startStep = firstBar * stepsPerBar;
   const endStep = Math.min(endBar * stepsPerBar, options.totalSteps);
-  const maxStepsPerLine = Math.min(barsPerLine * stepsPerBar, endStep - startStep);
-  const width = PAGE_MARGIN_WIDTH + maxStepsPerLine * STEP_WIDTH;
-  const pageWidth = options.layout === 'endless' ? Math.min(MAX_PAGE_WIDTH, width) : Math.max(MIN_PAGE_WIDTH, width);
-  const estimatedLines = Math.ceil((endBar - firstBar) / barsPerLine);
-  const singleLine = options.layout === 'endless' || estimatedLines === 1;
-  const pageHeight = Math.min(60000, 280 + estimatedLines * 190);
-  const mei = buildMei(options, firstBar, endBar);
+  const { mergedTracks, useColor = true } = options;
 
-  toolkit.setOptions({
-    inputFrom: 'mei',
-    breaks: singleLine ? 'none' : 'encoded',
-    adjustPageHeight: true,
-    adjustPageWidth: singleLine,
-    pageWidth,
-    pageHeight,
-    pageMarginTop: PAGE_TOP_MARGIN,
-    pageMarginBottom: 30,
-    pageMarginLeft: FIRST_SYSTEM_LEFT_MARGIN,
-    pageMarginRight: 30,
-    scale: options.scale ?? 45,
-    font: 'Petaluma',
-    fontAddCustom: [petalumaFont],
-    fontFallback: 'Bravura',
-    smuflTextFont: 'embedded',
-  });
-
-  const loaded = toolkit.loadData(mei);
-  if (!loaded) {
-    throw new Error(`Verovio failed to load MEI data: ${toolkit.getLog()}`);
-  }
-
-  const svgMarkup = toolkit.renderToSVG(1, false);
-  host.insertAdjacentHTML('beforeend', svgMarkup);
-  const svg = host.lastElementChild;
-  if (!(svg instanceof SVGSVGElement)) throw new Error('Verovio did not produce an SVG');
-
-  svg.style.display = 'block';
   svg.setAttribute('fill', 'currentColor');
   const scaledScore = svg.querySelector('svg.definition-scale');
   // Verovio's inner SVG pins the colour to black, including currentColor strokes.
   scaledScore?.removeAttribute('color');
+  applyScoreTitleFont(svg);
+
+  for (const [index, markup] of bars.entries()) {
+    await breathe();
+    const bar = parseSvg(markup) as SVGGElement;
+    const barStart = startStep + index * stepsPerBar;
+    if (useColor) colourBar(bar, mergedTracks, barStart, Math.min(barStart + stepsPerBar, endStep));
+    await breathe();
+    addBar(svg.querySelector(`#${bar.id}`)!, bar);
+  }
+  await breathe();
+  applyFirstSystemDrumKey(svg, mergedTracks, useColor);
+
+  const rawPositions = await getStepPositions(svg, startStep, endStep, stepsPerBar, breathe);
+  if (options.layout !== 'endless') applySectionHeadings(svg, options.sectionHeadings ?? [], rawPositions);
   const svgWidth = numberFromSvgLength(svg.getAttribute('width'), pageWidth);
   const svgHeight = numberFromSvgLength(svg.getAttribute('height'), pageHeight);
-  const headings = options.layout === 'endless' ? [] : options.sectionHeadings ?? [];
-  const rawPositions = patchSvgForApp(svg, options.mergedTracks, startStep, endStep, stepsPerBar, options.useColor ?? true, headings);
   // Verovio puts the staff inside a nested viewBox. App overlays use CSS pixels.
   const viewBox = scaledScore?.getAttribute('viewBox')?.split(/\s+/);
   const unit = svgWidth / Number(viewBox?.[2] ?? pageWidth * 10);
@@ -610,7 +397,7 @@ function engrave(
 }
 
 function addEndlessHeadings(
-  strip: SVGSVGElement, headings: SectionHeadingForRender[], positions: StepPosition[],
+  strip: SVGElement, headings: SectionHeadingForRender[], positions: StepPosition[],
   barStarts: Map<number, number>, svgWidth: number, staffHeight: number,
 ) {
   const labels = headings.flatMap((heading) => {
@@ -659,31 +446,49 @@ function addEndlessHeadings(
 export async function renderDrumStaff(container: HTMLElement, options: RenderDrumStaffOptions, signal?: AbortSignal): Promise<RenderDrumStaffResult> {
   const stepsPerBar = (options.beatsPerBar ?? 4) * options.stepsPerBeat;
   const totalBars = Math.ceil(options.totalSteps / stepsPerBar);
-  const [toolkit, petalumaFont] = await Promise.all([getToolkit(), loadPetaluma()]);
-
-  signal?.throwIfAborted();
-  container.replaceChildren();
-
-  if (options.layout !== 'endless') {
-    const barsPerLine = (options.barsPerLine ?? 4) || totalBars;
-    return engrave(toolkit, petalumaFont, container, options, stepsPerBar, 0, totalBars, barsPerLine).result;
-  }
-
-  const strip = document.createElementNS(SVG_NS, 'svg');
-  strip.setAttribute('class', 'drumlet-notation-strip');
-  strip.style.display = 'block';
-  container.append(strip);
-
+  const endless = options.layout === 'endless';
   const maxSteps = Math.floor((MAX_PAGE_WIDTH - PAGE_MARGIN_WIDTH) / STEP_WIDTH);
-  const chunkBars = options.totalSteps <= maxSteps
+  const chunkBars = !endless || options.totalSteps <= maxSteps
     ? totalBars
     : Math.max(1, Math.min(MAX_ENDLESS_CHUNK_BARS, Math.floor(maxSteps / stepsPerBar)));
-  const chunks = Array.from({ length: Math.ceil(totalBars / chunkBars) }, (_, index) => {
-    const start = index * chunkBars;
-    const end = Math.min(totalBars, start + chunkBars);
-    return engrave(toolkit, petalumaFont, strip, options, stepsPerBar, start, end, end - start);
+  const ranges = Array.from({ length: Math.ceil(totalBars / chunkBars) }, (_, index): BarRange => {
+    const firstBar = index * chunkBars;
+    const endBar = Math.min(totalBars, firstBar + chunkBars);
+    return { firstBar, endBar, barsPerLine: endless ? endBar - firstBar : (options.barsPerLine ?? 4) || totalBars };
   });
+  const scores = await engrave(options, ranges, signal);
 
+  signal?.throwIfAborted();
+  const svgs = scores.map(({ frame }) => parseSvg(frame));
+  const root = endless ? document.createElementNS(SVG_NS, 'svg') : svgs[0]!;
+  if (endless) root.setAttribute('class', 'drumlet-notation-strip');
+  hide(root);
+  container.append(root);
+  try {
+    const breathe = shortTasks(signal);
+    const chunks = [];
+    for (const [index, svg] of svgs.entries()) {
+      if (endless) {
+        svg.style.display = 'block';
+        root.append(svg);
+      }
+      chunks.push(await place(svg, scores[index]!, options, stepsPerBar, ranges[index]!, breathe));
+    }
+    const result = endless ? joinChunks(root, chunks, options, stepsPerBar) : chunks[0]!.result;
+    await prepareToShow(root, breathe);
+    for (const child of [...container.children]) if (child !== root) child.remove();
+    show(root);
+    return result;
+  } catch (error) {
+    root.remove();
+    throw error;
+  }
+}
+
+/** Puts the parts of an endless score side by side. */
+function joinChunks(
+  strip: SVGElement, chunks: Awaited<ReturnType<typeof place>>[], options: RenderDrumStaffOptions, stepsPerBar: number,
+): RenderDrumStaffResult {
   const headings = options.sectionHeadings ?? [];
   const barStarts = new Map<number, number>();
   const topPadding = Math.max(...chunks.map(({ result }) => result.topPadding)) + (headings.length ? HEADING_BAND_HEIGHT : 0);
