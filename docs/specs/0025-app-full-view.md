@@ -28,7 +28,7 @@ The first version is for playing and reading only. Editing there is a separate i
 - **AC5:** The app's keyboard shortcuts for playback still work in the view. Shortcuts that edit the groove do nothing there.
 - **AC6:** Light and dark themes, upright and sideways. It follows DESIGN.md.
 - **AC7:** With the view closed, the app looks and behaves as before apart from the button. The `?embed=1` page is unchanged.
-- **AC8:** The groove player package doesn't change in size or behaviour.
+- **AC8:** The groove player package doesn't change in behaviour, and its static entry stays under the size limit. One exception, accepted by the lead on 2026-12-24: its full view now dims muted tracks too, because both share `StackedGrid.tsx`.
 
 ## Out of scope
 
