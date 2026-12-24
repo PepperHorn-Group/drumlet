@@ -1,6 +1,6 @@
 # Spec 0025: Full view in the Drumlet app
 
-- **Status:** specced. The owner asked on 2026-12-24: "Can you incorporate full screen mode into the stock drumlet app too". Whether pads can be edited there is still the owner's choice (see below).
+- **Status:** approved. The owner asked on 2026-12-24: "Can you incorporate full screen mode into the stock drumlet app too", and answered "yes to both" to playing and reading only at first.
 - **Ledger:** 0025 · **Builds on:** 0023 (full view), 0024 (notation in a worker)
 
 ## Problem
@@ -15,9 +15,9 @@ On drumlet.app, someone playing a groove on a phone sees part of a bar or one pa
 - Tapping a beat moves playback there. **Pads can't be edited in the full view** (first version). It's for playing along and reading ahead, and a tap while scrolling would change the groove by accident.
 - Closing returns to the same page, scroll position and display as before, with playback still running.
 
-## Decision for the owner
+## Decision (owner, 2026-12-24)
 
-**Editing in the full view.** Recommended: play and read only at first, the same as in messages. Editing there would need larger pads and a clear edit mode, and is better as its own item.
+The first version is for playing and reading only. Editing there is a separate item if it's wanted later.
 
 ## Acceptance criteria
 
