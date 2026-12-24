@@ -51,11 +51,12 @@ function makeGroove(trackCount, pageCount, changes = {}) {
 }
 
 /** Opens the app with a groove and sound on. Only the app's own files load, so nothing reaches Directus. */
-async function withApp(browser, origin, { mode = 'Endless', groove, viewport = PHONE, theme = 'light', cpu = 1, init, query = '' }, check) {
+async function withApp(browser, origin, { mode = 'Endless', groove, viewport = PHONE, theme = 'light', init, abort, query = '', start = true }, check) {
   const { view, chainMode } = MODES[mode];
   const context = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: true });
   try {
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    if (abort) await context.route(abort, route => route.abort());
     await context.addInitScript(({ groove, view, theme }) => {
       if (!sessionStorage.getItem('seeded')) {
         sessionStorage.setItem('seeded', '1');
@@ -76,9 +77,10 @@ async function withApp(browser, origin, { mode = 'Endless', groove, viewport = P
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${origin}/${query}`);
-    await page.getByRole('button', { name: /Tap to Start/ }).click();
-    await page.locator('.loading-indicator').waitFor({ state: 'detached' });
-    if (cpu > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    if (start) {
+      await page.getByRole('button', { name: /Tap to Start/ }).click();
+      await page.locator('.loading-indicator').waitFor({ state: 'detached' });
+    }
     const result = await check(page);
     assert.deepEqual(errors, [], 'uncaught browser errors');
     return result;
@@ -95,6 +97,8 @@ const playing = page => page.waitForFunction(() => document.querySelector('.play
 /* ---- note timing ---- */
 
 const USABLE_TRIALS = 3;
+/** Share of the CPU, in %. Below about this, notes are late here with no view at all. */
+const MIN_IDLE = 40;
 const range = values => {
   const [low, high] = [Math.min(...values), Math.max(...values)].map(Math.round);
   return low === high ? `${low}` : `${low} to ${high}`;
@@ -102,8 +106,9 @@ const range = values => {
 
 /**
  * The app submits notes 100 ms early. Each trial holds how late the notes were just before an action (`control`) and
- * after it (`notes`). It counts if the control had 40 ms to spare, so a busy machine can't fail the check. Too few
- * that count proves nothing, so that fails as well.
+ * after it (`notes`), and how much of the machine's CPU was `idle` meanwhile. It counts if the control had 40 ms to
+ * spare and enough CPU was idle, so other work can't fail the check. Too few that count proves nothing, so that fails
+ * as well.
  */
 function judgeTiming(name, trials) {
   const results = [];
@@ -111,7 +116,7 @@ function judgeTiming(name, trials) {
   for (const action of Object.keys(trials[0])) {
     const samples = trials.map(trial => trial[action]);
     for (const { problem } of samples) assert.ok(!problem, `${name}, ${action}: ${problem}`);
-    const counted = samples.filter(({ control }) => control.length > 0 && Math.max(...control) < -40);
+    const counted = samples.filter(({ control, idle }) => idle >= MIN_IDLE && control.length > 0 && Math.max(...control) < -40);
     for (const { notes } of counted) {
       assert.ok(notes.length > 0, `${name}, ${action}: no notes submitted`);
       const late = notes.filter(ms => ms > 0);
@@ -125,7 +130,7 @@ function judgeTiming(name, trials) {
 }
 
 function checkJudge() {
-  const good = { control: [-80, -70], notes: [-60, -5], problem: '' };
+  const good = { control: [-80, -70], notes: [-60, -5], problem: '', idle: 70 };
   const trials = (...samples) => samples.map(sample => ({ open: { ...good, ...sample } }));
   assert.equal(judgeTiming('good', trials({}, {}, {})), 'open 5');
   for (const [samples, message] of [
@@ -133,12 +138,15 @@ function checkJudge() {
     [trials({ notes: [] }, {}, {}), /no notes submitted/],
     [trials({}, {}), /inconclusive.*2 of 2/],
     [trials({}, {}, {}, { control: [-10], notes: [90] }).slice(1), /inconclusive.*2 of 3/],
+    [trials({}, {}, {}, { idle: 10, notes: [90] }).slice(1), /inconclusive.*2 of 3/],
     [trials({}, {}, { problem: 'pads missing' }), /pads missing/],
   ]) assert.throws(() => judgeTiming('synthetic', samples), message);
 }
 
-/** Opens, changes and closes the view once each way while the groove plays. Runs in the page. */
-async function timeActions(actions) {
+const ACTIONS = ['open', 'close', 'open again', 'change to Notation', 'close on Notation', 'open on Notation', 'change to Grid', 'close on Grid'];
+
+/** Does one action while the groove plays. Runs in the page. */
+async function timeAction(action) {
   const wait = ms => new Promise(done => setTimeout(done, ms));
   const find = selector => document.querySelector(selector);
   const visible = element => {
@@ -160,60 +168,74 @@ async function timeActions(actions) {
     && [...document.querySelectorAll('.endless-track-page, .track-row')].every(({ style }) => !style.contentVisibility);
   const gridBack = () => clean() && [...document.querySelectorAll('.step-cell.playhead-active')].some(visible);
   const scoreBack = () => clean() && !find('.step-cell') && visible(find('.groove-surface .verovio-container svg'));
-  const all = {
-    open: ['.full-view-open-btn', rowsDrawn, 'the grid was not drawn'],
+  const drawn = 'the grid was not drawn';
+  const inDialog = () => visible(find('dialog .verovio-container svg'));
+  const [target, check, problem] = {
+    open: ['.full-view-open-btn', rowsDrawn, drawn],
     close: ['.full-view-close-btn', gridBack, 'the pads were not restored'],
-    'open again': ['.full-view-open-btn', rowsDrawn, 'the grid was not drawn'],
-    'change to Notation': ['.full-view-notation-btn', () => visible(find('dialog .verovio-container svg')) && find('.groove-surface .verovio-container svg'), 'the scores were not drawn'],
+    'open again': ['.full-view-open-btn', rowsDrawn, drawn],
+    'change to Notation': ['.full-view-notation-btn', () => inDialog() && find('.groove-surface .verovio-container svg'), 'the scores were not drawn'],
     'close on Notation': ['.full-view-close-btn', scoreBack, 'the score is not in the page'],
-    'open on Notation': ['.full-view-open-btn', () => visible(find('dialog .verovio-container svg')), 'the score was not drawn'],
-    'change to Grid': ['.full-view-grid-btn', rowsDrawn, 'the grid was not drawn'],
+    'open on Notation': ['.full-view-open-btn', inDialog, 'the score was not drawn'],
+    'change to Grid': ['.full-view-grid-btn', rowsDrawn, drawn],
     'close on Grid': ['.full-view-close-btn', gridBack, 'the pads were not restored'],
-  };
-  const trial = {};
-  for (const action of actions ?? Object.keys(all)) {
-    const [target, check, problem] = all[action];
-    await wait(100);
-    const before = window.notes.length;
-    await wait(400);
-    const control = window.notes.slice(before);
-    const from = window.notes.length;
-    find(target).click();
-    await wait(500);
-    const done = await until(check, 8000);
-    // A slow finish can hold up the notes after it, so wait for the next ones too.
-    const finished = window.notes.length;
-    const more = await until(() => window.notes.length > finished + 1, 1500);
-    trial[action] = { control, notes: window.notes.slice(from), problem: !done ? problem : more ? '' : 'no notes after it finished' };
-  }
-  return trial;
+  }[action];
+  await wait(100);
+  const before = window.notes.length;
+  await wait(400);
+  const from = window.notes.length;
+  const control = window.notes.slice(before);
+  find(target).click();
+  await wait(500);
+  const done = await until(check, 8000);
+  // A slow finish can hold up the notes after it, so wait for the next ones too.
+  const finished = window.notes.length;
+  const more = await until(() => window.notes.length > finished + 1, 1500);
+  return { control, notes: window.notes.slice(from), problem: !done ? problem : more ? '' : 'no notes after it finished' };
+}
+
+function cpuTimes() {
+  return cpus().reduce(([idle, all], { times }) => [idle + times.idle, all + Object.values(times).reduce((sum, ms) => sum + ms)], [0, 0]);
+}
+
+function idleSince([idle, all]) {
+  const [idleNow, allNow] = cpuTimes();
+  return Math.round((idleNow - idle) / (allNow - all) * 100);
 }
 
 /** Runs trials in one page until enough of them count. */
-async function timeCase(browser, origin, name, options, actions) {
+async function timeCase(browser, origin, name, options, actions = ACTIONS) {
+  await waitForIdleCpu();
   return withApp(browser, origin, options, async page => {
     await press(page, 'Play');
     await playing(page);
     await page.waitForTimeout(600);
     const trials = [];
     for (;;) {
-      trials.push(await page.evaluate(timeActions, actions));
+      const trial = {};
+      for (const action of actions) {
+        const start = cpuTimes();
+        trial[action] = await page.evaluate(timeAction, action);
+        trial[action].idle = idleSince(start);
+      }
+      trials.push(trial);
       try {
         return judgeTiming(name, trials);
       } catch (error) {
         if (trials.length === 8 || !error.message.includes('inconclusive')) throw error;
+        await waitForIdleCpu();
       }
     }
   });
 }
 
-function idleCpu() {
-  const total = () => cpus().reduce(([idle, all], { times }) => [idle + times.idle, all + Object.values(times).reduce((sum, ms) => sum + ms)], [0, 0]);
-  const [idle, all] = total();
-  return new Promise(done => setTimeout(() => {
-    const [idleAfter, allAfter] = total();
-    done(Math.round((idleAfter - idle) / (allAfter - all) * 100));
-  }, 1000));
+/** Other work on the machine makes notes late with no view at all. Give it up to a minute to calm down. */
+async function waitForIdleCpu() {
+  for (const end = Date.now() + 60_000; Date.now() < end;) {
+    const start = cpuTimes();
+    await new Promise(done => setTimeout(done, 1000));
+    if (idleSince(start) >= MIN_IDLE + 10) return;
+  }
 }
 
 async function checkTiming(browser, origin) {
@@ -231,21 +253,326 @@ async function checkTiming(browser, origin) {
     timeCase(browser, origin, 'stalled', { groove: makeGroove(4, 1), init: stall }, ['open', 'close']),
     error => {
       console.log(`PASS a 200 ms stall is caught: ${error.message}`);
-      return /open: \d+ notes submitted late/.test(error.message);
+      return error.message.includes('notes submitted late');
     },
   );
   for (const mode of Object.keys(MODES)) {
     for (const [tracks, pages] of [[8, 8], [4, 1]]) {
       const name = `${mode}, ${tracks * pages * 16} pads`;
-      const idle = await idleCpu();
       try {
-        console.log(`PASS ${name}, ms to spare (${idle}% CPU idle): ${await timeCase(browser, origin, name, { mode, groove: makeGroove(tracks, pages) })}`);
+        console.log(`PASS ${name}, ms to spare: ${await timeCase(browser, origin, name, { mode, groove: makeGroove(tracks, pages) })}`);
       } catch (error) {
-        console.log(`FAIL (${idle}% CPU idle) ${error.message}`);
+        console.log(`FAIL ${error.message}`);
         failures.push(error.message);
       }
     }
   }
+  assert.deepEqual(failures, []);
+}
+
+/* ---- behaviour ---- */
+
+const view = page => page.locator('dialog');
+const rowsDrawn = page => page.waitForFunction(() => {
+  const rows = [...document.querySelectorAll('.full-view-row')].filter(row => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return top < innerHeight && bottom > 0;
+  });
+  return rows.length > 0 && rows.every(row => row.querySelector('.full-view-pad'));
+});
+/** Waits for the page underneath as well, which comes back a piece at a time. */
+const closed = page => page.waitForFunction(() => !document.querySelector('dialog')
+  && document.querySelectorAll('.groove-drawing').length === 1
+  && [...document.querySelectorAll('.endless-track-page, .track-row')].every(({ style }) => !style.contentVisibility && !style.width));
+const scoreIn = (page, scope) => page.locator(`${scope} .verovio-container > svg`).waitFor();
+
+async function openView(page) {
+  // Playwright would scroll the page to reach the button.
+  await page.locator('.full-view-open-btn').evaluate(button => button.click());
+  await view(page).locator('.full-view-pad, .verovio-container > svg').first().waitFor();
+}
+
+async function closeView(page) {
+  await press(view(page), 'Close full view');
+  await closed(page);
+}
+
+/** What the app has saved. It saves a second after the last change. */
+async function saved(page) {
+  await page.waitForTimeout(1300);
+  return page.evaluate(() => JSON.parse(localStorage.getItem('drumlet-state-v2')));
+}
+
+const tempo = page => page.evaluate(() => Number([...document.querySelectorAll('.bpm-input')].find(input => input.offsetWidth).value));
+const isPlaying = page => page.locator('.mobile-play-btn').getAttribute('aria-label').then(label => label === 'Stop');
+const notesFlow = async page => {
+  const from = await page.evaluate(() => window.notes.length);
+  await page.waitForFunction(count => window.notes.length > count + 2, from);
+};
+
+/** AC1 and AC6: in reach on a phone, and the view fits the screen either way up. */
+async function checkButton(browser, origin) {
+  for (const viewport of [[320, 640], [360, 740], PHONE, [768, 1024], [812, 375], [1280, 800]]) {
+    await withApp(browser, origin, { mode: viewport[0] < 768 ? 'Paged' : 'Endless', groove: makeGroove(4, 4), viewport }, async page => {
+      const box = await page.locator('.full-view-open-btn').evaluate(button => {
+        const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+        const tabs = button.closest('.page-tabs');
+        const others = [...tabs.querySelectorAll('button, select, input')].filter(other => other !== button && other.offsetWidth);
+        return {
+          inSight: left >= 0 && right <= innerWidth && tabs.scrollLeft === 0,
+          target: Math.min(width, height),
+          covers: others.some(other => {
+            const next = other.getBoundingClientRect();
+            return next.left < right && next.right > left && next.top < bottom && next.bottom > top;
+          }),
+        };
+      });
+      assert.deepEqual({ ...box, target: box.target >= (viewport[0] < 768 ? 40 : 32) }, { inSight: true, target: true, covers: false });
+      for (const playFirst of [false, true]) {
+        if (playFirst) {
+          await page.locator('.mobile-play-btn, .transport-play-btn, [title="Play"]').locator('visible=true').first().click();
+          await playing(page);
+        }
+        await page.locator('.full-view-open-btn').tap();
+        await rowsDrawn(page);
+        const look = await view(page).evaluate(dialog => {
+          const { width, height } = dialog.getBoundingClientRect();
+          return {
+            covers: width === innerWidth && height === innerHeight && dialog.contains(document.elementFromPoint(5, 5)),
+            sideways: dialog.scrollWidth > dialog.clientWidth,
+            bar: dialog.querySelector('.full-view-bar').offsetHeight <= 56,
+            pads: dialog.querySelector('.full-view-track').children.length,
+          };
+        });
+        assert.deepEqual(look, { covers: true, sideways: false, bar: true, pads: viewport[0] < 768 ? 16 : 32 });
+        await closeView(page);
+      }
+    });
+  }
+}
+
+/** AC2: turning the phone keeps the music going and the playing row in sight. */
+async function checkTurning(browser, origin, mode) {
+  await withApp(browser, origin, { mode, groove: makeGroove(4, 8) }, async page => {
+    await press(page, 'Play');
+    await playing(page);
+    await openView(page);
+    for (const [width, height] of [[812, 375], PHONE]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const row = document.querySelector('.full-view-row[data-current]')?.getBoundingClientRect();
+        return row && row.top >= 40 && row.bottom <= innerHeight + 1 && document.querySelector('[data-current] .full-view-pad');
+      });
+      await notesFlow(page);
+    }
+    await closeView(page);
+    await notesFlow(page);
+  });
+}
+
+/** AC3: the view shows the app's groove, edits included, and its tempo and loop are the app's. */
+async function checkMatches(browser, origin, mode) {
+  const whole = mode !== 'Paged';
+  await withApp(browser, origin, { mode, groove: makeGroove(4, 3, { currentPageIndex: 1, bpm: 100 }) }, async page => {
+    // An edit that isn't saved to the library yet.
+    await page.locator('.step-cell').first().click();
+    const before = await saved(page);
+    await openView(page);
+    // Grid draws the rows near the screen, which is all of them here.
+    await page.waitForFunction(count => document.querySelectorAll('.full-view-row .full-view-row-drawing').length === count, whole ? 3 : 1);
+    const shown = await page.evaluate(() => [...document.querySelectorAll('.full-view-row')].map(row =>
+      [...row.querySelectorAll('.full-view-row-track')].map(track => [...track.querySelectorAll('.full-view-pad')].map(pad => {
+        const split = [...pad.querySelectorAll('.full-view-split')];
+        return split.length ? split.map(part => part.classList.contains('split-segment-on')) : [pad.classList.contains('pad-on')];
+      }))));
+    const pages = whole ? before.pages : [before.pages[before.currentPageIndex]];
+    const parts = step => typeof step === 'number' ? [step] : step.active ? step.s[step.active] : [step.v];
+    assert.deepEqual(shown, pages.map(({ tracks }) => tracks.map(({ steps }) => steps.map(step => parts(step).map(level => level > 0)))));
+    const headings = await page.locator('.full-view-row-headings').allTextContents();
+    assert.deepEqual(headings, whole ? ['Bar 1 · Page 1', 'Bar 2 · Chorus', 'Bar 3 · Page 3'] : ['Bar 1 · Chorus']);
+    const hands = pages.flatMap(({ tracks }) => [...(tracks[1].sticking ?? '')].filter(hand => 'RLB'.includes(hand)));
+    const letters = await page.locator('.full-view-row-track:nth-child(3) .full-view-pad-letter').allTextContents();
+    assert.deepEqual(letters, hands, 'sticking');
+
+    await view(page).getByRole('slider', { name: 'Tempo (BPM)' }).press('ArrowUp');
+    const loop = view(page).getByRole('button', { name: 'Loop', exact: true });
+    assert.equal(await loop.count(), mode === 'Endless' ? 1 : 0, 'Loop shows where the app has it');
+    if (mode === 'Endless') await loop.click();
+    await closeView(page);
+    assert.equal(await tempo(page), 101);
+    const after = await saved(page);
+    assert.deepEqual({ ...after, bpm: 100, loopGroove: true }, { ...before, loopGroove: true });
+    assert.equal(after.loopGroove, mode !== 'Endless');
+  });
+
+  // Mutes hold when playback starts in the view.
+  const quiet = makeGroove(4, 2);
+  for (const { tracks } of quiet.pages) for (const track of tracks) track.mute = true;
+  await withApp(browser, origin, { mode, groove: quiet }, async page => {
+    await openView(page);
+    await press(view(page), 'Play');
+    await page.waitForFunction(() => document.querySelector('.full-view-playhead')?.dataset.step > 3);
+    assert.equal(await page.evaluate(() => window.notes.length), 0, 'muted tracks stay quiet');
+  });
+}
+
+/** AC4: the page is as it was, and the display is the one chosen in the view. */
+async function checkReturn(browser, origin, mode) {
+  const place = page => page.evaluate(() => ({
+    scroll: scrollY, history: history.length, url: location.href,
+    strip: document.querySelector('.endless-grid')?.scrollLeft,
+    tab: document.querySelector('.page-tab[aria-pressed=true]')?.textContent,
+    undo: document.querySelector('.undo-btn').disabled,
+    grid: !!document.querySelector('.groove-surface .step-cell'),
+  }));
+  await withApp(browser, origin, { mode, groove: makeGroove(8, 6, { currentPageIndex: 2 }), viewport: [375, 500] }, async page => {
+    await page.evaluate(() => {
+      scrollTo(0, 150);
+      const strip = document.querySelector('.endless-grid');
+      if (strip) strip.scrollLeft = 700;
+    });
+    await page.waitForTimeout(100);
+    const before = await place(page);
+    assert.equal(before.scroll, 150);
+    for (const way of ['Close', 'Escape', 'Escape twice']) {
+      await openView(page);
+      if (way === 'Close') await press(view(page), 'Close full view');
+      else {
+        await page.keyboard.press('Escape');
+        if (way === 'Escape twice') await page.keyboard.press('Escape');
+      }
+      await closed(page);
+      await page.waitForFunction(() => document.activeElement?.classList.contains('full-view-open-btn'));
+      assert.deepEqual(await place(page), before, way);
+    }
+
+    // A beat tapped while stopped plays from there in the view. It's forgotten on closing.
+    await openView(page);
+    await view(page).locator('.full-view-beat').last().click();
+    await closeView(page);
+    await page.locator('.page-tab').first().evaluate(tab => tab.click());
+    await page.locator('.mobile-play-btn').evaluate(button => button.click());
+    const first = await page.waitForFunction(() => document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label'));
+    assert.match(await first.jsonValue(), /bar 1\b/i, 'Play starts on the page in sight');
+    await page.locator('.mobile-play-btn').evaluate(button => button.click());
+
+    // Changing the display in the view changes it in the app. The page stays put, as far as it's still tall enough.
+    for (const display of ['Notation', 'Grid']) {
+      await openView(page);
+      await press(view(page), display);
+      await view(page).locator(display === 'Grid' ? '.full-view-pad' : '.verovio-container > svg').first().waitFor();
+      await closeView(page);
+      if (display === 'Notation') {
+        await scoreIn(page, '.groove-surface');
+        await page.locator('.notation-toolbar').waitFor();
+      }
+      const { scroll, grid } = await place(page);
+      assert.deepEqual({ scroll, grid }, { scroll: before.scroll, grid: display === 'Grid' }, `after changing to ${display}`);
+    }
+  });
+}
+
+/** Everything that edits the groove from the keyboard, and gestures over the pads, change nothing in the view. */
+async function checkEditing(browser, origin, mode) {
+  await withApp(browser, origin, { mode, groove: makeGroove(4, 3, { bpm: 60 }) }, async page => {
+    const pad = index => page.locator('.step-cell').nth(index);
+    const edits = ['Control+z', 'Control+Shift+z', 'Control+y', 'Control+c', 'Control+x', 'Control+v', 'Meta+z', 'Meta+x', 'Meta+v', '2', '3', 'r', 'l', 'b', 'Delete', 'Backspace'];
+    // Undo, redo, cut and paste must all have something to do.
+    await pad(1).click();
+    await page.keyboard.press('Control+c');
+    await pad(2).click();
+    await pad(5).click();
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.undo-btn').isEnabled() && await page.locator('.redo-btn').isEnabled(), true);
+    const before = await saved(page);
+
+    await openView(page);
+    await press(view(page), 'Play');
+    await page.locator('.full-view-playhead').first().waitFor();
+    for (const key of edits) {
+      await page.keyboard.press(key);
+      await view(page).locator('.full-view-beat').first().press(key);
+    }
+    const pads = await page.locator('.full-view-row').first().locator('.full-view-pad').evaluateAll(nodes => nodes.slice(0, 40).map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x + width / 2, y + height / 2];
+    }));
+    for (const [x, y] of pads.filter((_, index) => index % 5 === 0)) {
+      await page.touchscreen.tap(x, y);
+      await page.mouse.click(x, y, { button: 'right' });
+    }
+    const [[x, y]] = pads;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 200, y + 40, { steps: 8 });
+    await page.mouse.up();
+    // A tap does move playback.
+    await view(page).getByRole('button', { name: 'Bar 1, beat 3', exact: true }).press('Enter');
+    await page.waitForFunction(() => Number(document.querySelector('.full-view-playhead')?.dataset.step) >= 8);
+
+    // Playback shortcuts.
+    await page.keyboard.press('Space');
+    await page.locator('.full-view-playhead').waitFor({ state: 'detached' });
+    assert.equal(await view(page).count(), 1, 'Space plays and stops. It never presses the button in focus');
+    await page.keyboard.press('Space');
+    await page.locator('.full-view-playhead').first().waitFor();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await press(view(page), 'Close full view');
+    await closed(page);
+    assert.equal(await isPlaying(page), false);
+
+    const after = await saved(page);
+    assert.deepEqual(after.pages, before.pages, 'the groove is unchanged');
+    assert.equal(after.bpm, 61);
+    // The tempo is the one new step in the history. The same shortcut edits again now.
+    await page.keyboard.press('Control+z');
+    assert.equal(await tempo(page), 60);
+    await page.keyboard.press('Control+z');
+    assert.notDeepEqual((await saved(page)).pages, before.pages, 'undo works again after closing');
+  });
+}
+
+/** A failed download says so and leaves the app working. The scoring page has no button. */
+async function checkLoading(browser, origin) {
+  await withApp(browser, origin, { groove: makeGroove(4, 2), abort: /\/FullView-/ }, async page => {
+    await page.locator('.full-view-open-btn').click();
+    await page.getByText("Full view didn't load").waitFor();
+    await press(page, 'Play');
+    await notesFlow(page);
+  });
+  const payload = { v: 3, b: 120, sp: 16, t: [{ n: 'Kick', st: 'k', ki: 'acoustic1', ks: 'kick', s: '3000300030003000' }], pm: { modeId: 'rhythm-challenge', loops: 2 } };
+  const code = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  await withApp(browser, origin, { groove: makeGroove(4, 2), query: `?embed=1#s=${code}`, start: false }, async page => {
+    await page.locator('.plugin-start-btn').waitFor();
+    assert.equal(await page.locator('.full-view-open-btn').count(), 0);
+  });
+}
+
+async function checkBehaviour(browser, origin) {
+  const checks = [
+    ['the button and the screen', checkButton],
+    ['loading, and the scoring page', checkLoading],
+    ...Object.keys(MODES).flatMap(mode => [
+      ['the groove, tempo and loop', checkMatches], ['closing', checkReturn], ['editing and shortcuts', checkEditing], ['turning the phone', checkTurning],
+    ].map(([name, check]) => [`${mode}: ${name}`, () => check(browser, origin, mode)])),
+  ];
+  const failures = [];
+  const queue = checks.values();
+  // A few at a time. More would starve each other's score engines.
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (const [name, check] of queue) {
+      try {
+        await check(browser, origin);
+        console.log(`PASS ${name}`);
+      } catch (error) {
+        console.log(`FAIL ${name}: ${error.message}`);
+        failures.push(name);
+      }
+    }
+  }));
   assert.deepEqual(failures, []);
 }
 
@@ -258,6 +585,7 @@ try {
   server = await preview({ logLevel: 'warn', build: buildOptions, preview: { host: '127.0.0.1', port: 0 } });
   browser = await playwright[engine].launch({ executablePath });
   const { origin } = new URL(server.resolvedUrls.local[0]);
+  if (!flags.has('--timing')) await checkBehaviour(browser, origin);
   if (engine === 'chromium' && !flags.has('--behaviour')) await checkTiming(browser, origin);
 } finally {
   await browser?.close();
