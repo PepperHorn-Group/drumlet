@@ -482,23 +482,38 @@ async function checkReturn(browser, origin, mode) {
 async function checkEditing(browser, origin, mode) {
   await withApp(browser, origin, { mode, groove: makeGroove(4, 3, { bpm: 60 }) }, async page => {
     const pad = index => page.locator('.step-cell').nth(index);
-    const edits = ['Control+z', 'Control+Shift+z', 'Control+y', 'Control+c', 'Control+x', 'Control+v', 'Meta+z', 'Meta+x', 'Meta+v', '2', '3', 'r', 'l', 'b', 'Delete', 'Backspace'];
-    // Undo, redo, cut and paste must all have something to do.
+    const tryKeys = async (keys, before) => {
+      for (const key of keys) {
+        await page.keyboard.press(key);
+        await view(page).locator('.full-view-beat').first().press(key);
+        // One at a time: undo and redo, or cut and paste, would cancel each other out.
+        assert.deepEqual((await saved(page)).pages, before.pages, `${key} leaves the groove alone`);
+      }
+    };
+
+    // Undo and redo both have something to do.
     await pad(1).click();
     await page.keyboard.press('Control+c');
     await pad(2).click();
     await pad(5).click();
     await page.keyboard.press('Control+z');
     assert.equal(await page.locator('.undo-btn').isEnabled() && await page.locator('.redo-btn').isEnabled(), true);
-    const before = await saved(page);
+    const undone = await saved(page);
+    await openView(page);
+    await tryKeys(['Control+z', 'Control+Shift+z', 'Control+y', 'Meta+z'], undone);
+    await press(view(page), 'Close full view');
+    await closed(page);
 
+    // So do cut and paste: the pad in use differs from the one copied. Choosing it clears redo.
+    await pad(5).click();
+    await pad(5).click();
+    const before = await saved(page);
+    const step = index => before.pages[0].tracks[0].steps[index];
+    assert.notDeepEqual(step(5), step(1));
     await openView(page);
     await press(view(page), 'Play');
     await page.locator('.full-view-playhead').first().waitFor();
-    for (const key of edits) {
-      await page.keyboard.press(key);
-      await view(page).locator('.full-view-beat').first().press(key);
-    }
+    await tryKeys(['Control+c', 'Control+x', 'Control+v', 'Meta+x', 'Meta+v', '2', '3', 'r', 'l', 'b', 'Delete', 'Backspace'], before);
     const pads = await page.locator('.full-view-row').first().locator('.full-view-pad').evaluateAll(nodes => nodes.slice(0, 40).map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
       return [x + width / 2, y + height / 2];
