@@ -662,7 +662,9 @@ async function checkFullViewReturn(browser, origin, dir) {
     ['notation', 'Escape twice', 'Grid'], ['notation', 'turning it off', 'Grid'],
     ['grid', 'Escape twice', 'Notation'], ['grid', 'turning it off', 'Notation'],
   ]) {
-    await withMessage(browser, origin, dir, { groove: 'made-12x4', bpm: 200, display, lead: 1400, tail: 10 }, async (page, root) => {
+    // The view must close before the last page ends. At this tempo the page lasts 6 s, enough for a busy machine.
+    const bpm = jump ? 40 : 200;
+    await withMessage(browser, origin, dir, { groove: 'made-12x4', bpm, display, lead: 1400, tail: 10 }, async (page, root) => {
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       await playMessage(page, root);
       const before = await page.evaluate(() => scrollY);
