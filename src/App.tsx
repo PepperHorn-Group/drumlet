@@ -250,7 +250,7 @@ function Drumlet() {
   };
 
   const placeBeforeView = useRef<{ pageId: string | undefined; step: number }>(null);
-  /** A beat tapped in the view, or playing there, can move the page and where Play starts. Stopped, the app takes back its own. */
+  /** Tapping a beat or playing in the view can move the page and the start position. When stopped, put both back. */
   const restorePlace = () => {
     const place = placeBeforeView.current;
     const pageIndex = state.pages.findIndex(page => page.id === place?.pageId);
@@ -267,7 +267,7 @@ function Drumlet() {
     if (open) placeBeforeView.current = { pageId: currentPage?.id, step: isPlaying ? -1 : currentGlobalStep };
     else restorePlace();
   });
-  // Before the browser draws, and however the view went.
+  // Runs before the browser draws, however the view went.
   useLayoutEffect(() => handleFullViewChange(fullViewOpen), [fullViewOpen]);
 
   const padKeyMap = useMemo(() => {
