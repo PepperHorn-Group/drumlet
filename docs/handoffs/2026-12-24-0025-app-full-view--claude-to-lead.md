@@ -52,7 +52,7 @@ The whole-item commands pass on `6e734a1`: `npm ci`, typecheck, lint (0 errors, 
 
 ### Must not break
 
-**Note timing.** `--timing`, 200 BPM, 52% to 92% of the CPU idle. "To spare" is how early the latest note was. Each action needs three trials with a healthy control.
+**Note timing.** `--timing`, 200 BPM, 52% to 88% of the CPU idle. "To spare" is how early the latest note was. Each action needs three trials with a healthy control.
 
 | Case | Result |
 |---|---|
@@ -120,6 +120,7 @@ None of these needs an ADR. `DESIGN.md` has a row for the view.
 
 - The two issues above fit the quick lane.
 - S63 now affects the app as well as the player.
+- CI does not run `scripts/app-full-view.check.mjs`, because `package.json` and `.github` are not mine. `--behaviour` would suit it. `--timing` needs a quiet machine.
 
 ### For GBrain (lead to promote)
 
