@@ -1,7 +1,7 @@
 # Plan 0025: Full view in the Drumlet app
 
 - **Spec:** ../specs/0025-app-full-view.md
-- **Base:** `main`, after #65 merges. Fill in the commit at dispatch.
+- **Base:** `main` @ a64e80425102148f67fa223ee1037c5147152694
 - **Verification (whole item):** `npm ci && npm run typecheck && npm run lint && npm run build && npm test && npm run build:lib && npm run verify:lib && npm run smoke:pack && npm run check:embed && npm run check:embed-route`
 
 ## Approach
