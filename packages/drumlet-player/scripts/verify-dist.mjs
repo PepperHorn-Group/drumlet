@@ -56,10 +56,21 @@ for (const name of ['.', './codec', './editor']) {
 }
 assert(walk('editor.js').some(file => graph[file].sources.includes('editor/DrumletEditor.tsx')));
 
-const chunks = readdirSync(dist).filter(name => name.endsWith('.js'));
-const notation = chunks.filter(name => read(name).includes('"verovio/wasm"'));
-assert.equal(notation.length, 1, 'Expected one notation chunk importing Verovio');
-assert(walk('index.js').some(file => graph[file].dynamicImports.includes(notation[0])), 'Notation chunk must be a dynamic import');
+// Verovio is LGPL, so the package imports it by name and never holds a copy, in any folder.
+const scripts = readdirSync(dist, { recursive: true }).filter(name => /\.[cm]?js$/.test(name));
+for (const name of scripts) assert(!/vrvToolkit|asm\.js|WebAssembly/.test(read(name)), `dist/${name} holds a copy of Verovio`);
+const engines = scripts.filter(name => read(name).includes('"verovio/wasm"'));
+assert.equal(engines.length, 1, 'Expected one chunk importing Verovio');
+const importsEngine = (file, kind) => graph[file][kind].includes(engines[0]);
+assert(scripts.includes('notationWorker.js') && importsEngine('notationWorker.js', 'imports'), 'The worker file must exist and import the engine');
+const notation = Object.keys(graph).filter(file => graph[file].sources.includes('components/NotationView.tsx'));
+assert.equal(notation.length, 1, 'Expected one notation chunk');
+// Walking static imports also rejects Verovio among them.
+const eager = walk(notation[0]);
+assert(eager.some(file => importsEngine(file, 'dynamicImports')), 'Notation must import the fallback engine on demand');
+assert.match(eager.map(read).join('\n'), /new Worker\(new URL\("\.\/notationWorker\.js",import\.meta\.url\),\{type:[`"']module[`"']\}\)/,
+  'Hosts look for this pattern to bundle the worker');
+assert(walk('index.js', true).includes(notation[0]) && !walk('index.js').includes(notation[0]), 'Notation chunk must be a dynamic import');
 assert(readdirSync(dist).some(name => /^Petaluma.*\.zip$/.test(name) && statSync(resolve(dist, name)).size > 0));
 read('licenses/Petaluma-OFL.txt');
 read('licenses/bundled.md');

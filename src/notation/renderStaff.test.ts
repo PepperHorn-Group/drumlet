@@ -159,3 +159,37 @@ it.each([
     Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
   }
 }, 30_000);
+
+it('keeps the last score until the next is ready, and leaves nothing behind when it is aborted', async () => {
+  stubVerovioGeometry();
+  const score = document.createElement('div');
+  const draw = (bars: number, signal?: AbortSignal) => renderDrumStaff(score, {
+    layout: 'endless', totalSteps: bars * 16, noteValueKey: '1/16', beatNoteValue: '1/4', stepsPerBeat: 4, numStaffLines: 1,
+    mergedTracks: [{
+      id: 'kick', name: 'Kick', group: 'kick', color: '#A8E06C', steps: Array.from({ length: bars * 16 }, () => 3),
+    } as MergedTrack],
+  }, signal);
+  try {
+    await draw(1);
+    const first = score.firstElementChild!;
+    const controller = new AbortController();
+    let hidden = false;
+    const observer = new MutationObserver(() => {
+      hidden ||= (score.lastElementChild as SVGElement).style.visibility === 'hidden' && score.firstElementChild === first;
+      controller.abort();
+    });
+    observer.observe(score, { childList: true });
+    await expect(draw(64, controller.signal)).rejects.toHaveProperty('name', 'AbortError');
+    observer.disconnect();
+    expect(hidden).toBe(true);
+    expect([...score.children]).toEqual([first]);
+
+    await draw(2);
+    expect(score.children).toHaveLength(1);
+    expect(score.firstElementChild).not.toBe(first);
+    expect(score.firstElementChild!.getAttribute('style')).toBe('display: block;');
+    expect(score.querySelectorAll('g.measure')).toHaveLength(2);
+  } finally {
+    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
+  }
+}, 30_000);

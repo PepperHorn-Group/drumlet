@@ -27,6 +27,8 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- Notation is engraved in a web worker, so notes keep going while a score is
+  drawn. If the worker can't run, the score is engraved in the page as before.
 - Standard iframe embeds use the React player. Plugin and challenge embeds
   still open the app.
 

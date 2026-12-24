@@ -1,4 +1,5 @@
 import { editorHtml, editorEntry } from './editor-embed.check.mjs';
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -257,7 +258,7 @@ async function assertFreshLibrary() {
   }
 }
 
-function npm(args, cwd, { capture = false, timeout } = {}) {
+export function npm(args, cwd, { capture = false, timeout } = {}) {
   try {
     return execFileSync('npm', args, { cwd, timeout, encoding: 'utf8', stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'] });
   } catch (error) {
@@ -266,19 +267,86 @@ function npm(args, cwd, { capture = false, timeout } = {}) {
   }
 }
 
-export async function withPackedHost(check, { installPlaywright = false } = {}) {
+/** Packs the built library into `dir` and returns the tarball's name. */
+export async function packLibrary(dir) {
   await assertFreshLibrary();
+  const [pack] = JSON.parse(npm(['pack', packageDir, '--json', '--ignore-scripts'], dir, { capture: true }));
+  if (pack.files.some(file => file.path === 'dist/modules.json')) throw new Error('Packed the build module list');
+  return pack.filename;
+}
+
+const lock = JSON.parse(await readFile(join(repo, 'package-lock.json'), 'utf8'));
+export const lockedVersion = name => lock.packages[`node_modules/${name}`].version;
+
+/** The host's bundler must put Verovio in a worker file of its own, and in the fallback that a page rarely needs. */
+export async function checkHostWorker(assets) {
+  const scripts = (await readdir(assets)).filter(name => name.endsWith('.js'));
+  const holding = async text => {
+    const found = await Promise.all(scripts.map(async name => (await readFile(join(assets, name), 'utf8')).includes(text) && name));
+    return found.filter(Boolean);
+  };
+  const engines = await holding('vrvToolkit_renderToSVG');
+  const file = engines.find(name => name.startsWith('notationWorker'));
+  if (!file || engines.length !== 2) throw new Error(`Expected Verovio in a worker and a fallback, not in ${engines.join(', ')}`);
+  if (!(await holding(file)).length) throw new Error(`Nothing starts ${file}`);
+  return file;
+}
+
+/** The start of the percussion clef in Petaluma. Verovio falls back to another font without an error. */
+const PETALUMA_CLEF = 'M334 -250c-35 0 -85 21 -96 46';
+
+/**
+ * Shows the player's score and checks that it came from the worker, in the right font, with nothing loaded early.
+ * A dev server doesn't bundle the worker, and Chromium lists what the worker imports as if the page had loaded it.
+ */
+export async function checkWorkerScore(browser, url, { dev = false } = {}) {
+  const page = await browser.newPage();
+  try {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.workerScores = 0;
+      window.Worker = class extends window.Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', ({ data }) => { if (data.scores) window.workerScores++; });
+        }
+      };
+    });
+    const engineFiles = () => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name)
+      .filter(name => /notationWorker|toolkit|verovio|petaluma/i.test(name)));
+    await page.goto(url);
+    await page.locator('.step-cell').first().waitFor({ timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(await engineFiles(), [], 'nothing for notation loads with the grid');
+    await page.locator('.drumlet-player-notation-btn').first().click();
+    await page.locator('.verovio-container > svg').first().waitFor({ timeout: 60_000 });
+    const files = await engineFiles();
+    const [worker, ...others] = files.filter(name => !/petaluma/i.test(name));
+    assert.match(worker, /\/notationWorker[^/]*$/, 'the worker loads');
+    if (!dev) assert.deepEqual(others, [], 'the fallback engine never loads');
+    assert.equal(await page.evaluate(() => window.workerScores), 1, 'the worker draws the score');
+    assert.deepEqual(page.workers().map(running => running.url()), [worker], 'one worker runs');
+    assert.equal(new URL(worker).origin, new URL(url).origin, 'the worker comes from the same origin');
+    const score = page.locator('.verovio-container').first();
+    assert.ok((await score.innerHTML()).includes(PETALUMA_CLEF), 'the score uses Petaluma');
+    assert.deepEqual(errors, []);
+    return { worker: new URL(worker).pathname, bars: await score.locator('g.measure').count() };
+  } finally {
+    await page.close();
+  }
+}
+
+export async function withPackedHost(check, { installPlaywright = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'drumlet-pack-'));
   try {
-    const lock = JSON.parse(await readFile(join(repo, 'package-lock.json'), 'utf8'));
-    const version = name => lock.packages[`node_modules/${name}`].version;
-    const [pack] = JSON.parse(npm(['pack', packageDir, '--json', '--ignore-scripts'], dir, { capture: true }));
-    if (pack.files.some(file => file.path === 'dist/modules.json')) throw new Error('Packed the build module list');
+    const tarball = await packLibrary(dir);
+    const version = lockedVersion;
     const host = {
       private: true,
       type: 'module',
       scripts: { build: 'vite build' },
-      dependencies: { [playerPackage]: `file:./${pack.filename}`, react: version('react'), 'react-dom': version('react-dom') },
+      dependencies: { [playerPackage]: `file:./${tarball}`, react: version('react'), 'react-dom': version('react-dom') },
       devDependencies: {
         pepperscore: '0.4.1',
         'axe-core': '4.10.3',
@@ -288,6 +356,8 @@ export async function withPackedHost(check, { installPlaywright = false } = {}) 
         '@tailwindcss/vite': version('@tailwindcss/vite'),
         ...(installPlaywright && { 'playwright-core': '1.64.1' }),
       },
+      // Verovio 6.5.0 drops the option that loads Petaluma, so test the version this repo tests with.
+      overrides: { verovio: version('verovio') },
     };
     await Promise.all([
       writeFile(join(dir, 'package.json'), JSON.stringify(host)),
@@ -306,7 +376,7 @@ import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 export default {
   plugins: [react(), tailwind()],
-  build: { manifest: true, rolldownOptions: { input: ['index.html', 'tailwind.html', 'message.html', 'editor.html'] } },
+  build: { manifest: true, rolldownOptions: { input: ['index', 'tailwind', 'message', 'editor'].map(name => import.meta.dirname + '/' + name + '.html') } },
 };
 `),
     ]);
@@ -318,11 +388,13 @@ export default {
     await cp(join(repo, 'public/samples/acoustic1/acoustic-Kick.ogg'), join(dir, 'public/score/c.ogg'));
     await writeFile(join(dir, 'public/score/notes.json'), JSON.stringify({ name: 'Piano', notes: { 60: 'c.ogg' } }));
     npm(['run', 'build'], dir);
+    const worker = await checkHostWorker(join(dir, 'dist/assets'));
     await check(dir, [
-      { check: 'npm pack', result: pack.filename },
+      { check: 'npm pack', result: tarball },
       { check: 'fresh host install', result: 'tarball + React peers' },
       { check: 'Packed codec', result: `Node ${codecNode}, no browser globals` },
       { check: 'Vite production build', result: 'standard and Tailwind hosts' },
+      { check: 'Score engine in the build', result: `${worker} and a fallback` },
     ]);
   } finally {
     await rm(dir, { recursive: true, force: true });

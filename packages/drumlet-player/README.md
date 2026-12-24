@@ -58,11 +58,9 @@ The button at the top right opens the groove over the whole page, in rows from
 top to bottom. Each row holds as many whole bars as fit, and nothing scrolls
 sideways. The rows follow the playhead, and tapping a pad moves playback there.
 
-Opening in Grid and closing don't interrupt playback. Drawing a score holds up
-the page for a moment, so notes can be late when the view opens in or changes
-to Notation. On a slow device, `view="paged"` can also be late when it closes in
-Notation, as it is at each page turn. Tempo, Loop and Grid or Notation carry over
-to the player in the page.
+Opening, closing and changing to Notation don't interrupt playback. On a slow
+phone, a very long groove can still be late once. Tempo, Loop and Grid or
+Notation carry over to the player in the page.
 
 If you switch from Grid to Notation while playing, the player in the page
 shows the current line from Full view. This avoids drawing the score twice.
@@ -223,10 +221,18 @@ asset base. For example, `assetBaseUrl="/drumlet"` looks for the manifest at
 `/drumlet/kits/acoustic1/kit.json`. Grooves that use smplr drum machines may
 still fetch sounds from smplr's CDN.
 
-The grid does not load Verovio or Petaluma. Notation loads Verovio on demand
-and fetches the packaged Petaluma archive through a module-relative URL. Use
-a bundler that preserves or rewrites that URL. `assetBaseUrl` does not change
-where notation assets load from.
+The grid does not load Verovio or Petaluma. Notation loads Verovio on demand in
+a web worker, so notes keep going while a score is drawn. All players on a page
+share the worker. Vite and Astro bundle it with no setup, in builds and in dev
+mode. Other bundlers need to support `new Worker(new URL(file, import.meta.url))`
+and rewrite the module-relative URL of the packaged Petaluma archive.
+`assetBaseUrl` does not change where notation assets load from.
+
+The worker comes from the same origin as your scripts. If you set a content
+security policy, allow it with `worker-src 'self'`. If the worker can't start,
+fails or doesn't answer in time, the player loads Verovio in the page instead.
+The score is the same, but notes can be late while it is drawn. Your build holds
+Verovio twice for this, and a page downloads the second copy only if it needs it.
 
 ## SSR and Astro
 

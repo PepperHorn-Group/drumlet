@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { preview } from 'vite';
-import { assetBase, hostStyles, withPackedHost } from './pack-smoke.mjs';
+import { createServer, preview } from 'vite';
+import { assetBase, checkWorkerScore, hostStyles, withPackedHost } from './pack-smoke.mjs';
 
 const executablePath = process.env.CHROMIUM_PATH || join(homedir(),
   '.cache/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -14,6 +14,7 @@ const player = (page, index) => page.locator(`[data-player-index="${index}"] .dr
 const playButton = root => root.getByRole('button', { name: 'Play', exact: true });
 const stopButton = root => root.getByRole('button', { name: 'Stop', exact: true });
 const kitRequest = url => new URL(url).pathname.includes('/kits/');
+const [timingOnly, stress] = ['--timing', '--stress'].map(flag => process.argv.includes(flag));
 const label = (message, operation) => operation.catch(cause => { throw new Error(message, { cause }); });
 const snapshot = page => page.locator('[data-probe]').evaluateAll(nodes => nodes.map(node => {
   const css = getComputedStyle(node);
@@ -168,10 +169,17 @@ async function checkRequestsAndPlayback(browser, origin, notationFiles, report) 
   await withPage(browser, origin, { mode: 'grid' }, async (page, requests) => {
     await label('grid: requests did not settle before notation switch', page.waitForLoadState('networkidle'));
     assert.deepEqual(requests.filter(notationRequest), [], 'grid requests before notation switch');
+    assert.equal(page.workers().length, 0, 'no worker before notation switch');
     await label('grid: Notation control could not be clicked', player(page, 0).getByRole('button', { name: 'Notation', exact: true }).click());
     await label('notation: Verovio did not render a score SVG', player(page, 0).locator('.verovio-container svg').first().waitFor());
     assert.ok(requests.some(url => notationFiles.has(new URL(url).pathname)), 'switching to notation requests its JS chunk');
     assert.ok(requests.some(url => /petaluma[^/]*\.zip$/i.test(new URL(url).pathname)), 'notation loads the packed Petaluma font');
+    const workers = requests.filter(url => /notationWorker/.test(url));
+    assert.equal(workers.length, 1, 'notation loads one worker file');
+    // Not a blob: or data: URL, so a host can allow workers with worker-src 'self'.
+    assert.ok(workers[0].startsWith(`${origin}/`), 'the worker comes from the same origin');
+    assert.deepEqual(page.workers().map(worker => worker.url()), workers);
+    assert.deepEqual(requests.filter(url => ENGINE_CHUNK.test(url)), [], 'the fallback engine stays unloaded');
   });
   report.push({ check: 'Grid / notation', result: '0 engine requests in grid, switch fetches chunk and renders SVG' });
 
@@ -261,6 +269,7 @@ async function withMessage(browser, origin, dir, params, check, { viewport = [37
     ...(params.reduced && { reducedMotion: 'reduce' }),
   });
   try {
+    await context.addInitScript(timingTools);
     await context.addInitScript(() => {
       window.notes = [];
       window.contexts = 0;
@@ -894,6 +903,90 @@ async function checkScoreRecovery(browser, origin, dir) {
   }
 }
 
+const ENGINE_CHUNK = /\/toolkit-/;
+const WORKER_FILE = /\/notationWorker-/;
+
+/** Notation still works in both players, and playback carries on, however the worker fails. */
+async function checkWorkerFailures(browser, origin, dir, report) {
+  // Stands in for the worker file. A real failure inside Verovio can't be produced on demand.
+  const script = body => route => route.fulfill({ contentType: 'text/javascript', body: `postMessage('loaded');${body}` });
+  const failures = {
+    'refused by the browser': { init: () => { window.Worker = class { constructor() { throw new Error('refused'); } }; } },
+    'file blocked': { route: route => route.abort() },
+    'crash during a job': { route: script("addEventListener('message', ({ data }) => { if (data.id) throw new Error('crash'); });") },
+    'no answer': { route: script('') },
+  };
+  await Promise.all(Object.entries(failures).map(([name, { init, route }]) =>
+    withMessage(browser, origin, dir, { groove: 'made-4x2', n: 2, tail: 20 }, async (page, roots) => {
+      if (init) await page.evaluate(init);
+      if (route) await page.route(WORKER_FILE, route);
+      const fallback = page.waitForRequest(ENGINE_CHUNK, { timeout: 30_000 });
+      await playMessage(page, roots.first());
+      for (const root of await roots.all()) await root.locator('.drumlet-player-notation-btn').click();
+      await label(`${name}: the page never loaded the fallback`, fallback);
+      for (const root of await roots.all()) {
+        await label(`${name}: no score`, root.locator('.verovio-container > svg').waitFor({ timeout: 30_000 }));
+        assert.equal(await root.locator('.verovio-container g.measure').count(), 2);
+      }
+      const steps = () => page.evaluate(() => window.playbackEvents.filter(([index, event]) => index === 0 && event === 'step').length);
+      const before = await steps();
+      await page.waitForTimeout(500);
+      assert.ok(await steps() > before, `${name}: playback stopped`);
+      assert.deepEqual(await page.evaluate(() => window.playbackEvents.filter(([, event]) => event === 'stop')), []);
+    })));
+  report.push({ check: 'Score worker failures', result: `${Object.keys(failures).join(', ')}: two scores each, playback carries on` });
+}
+
+/** Removing the player while its score is engraved or drawn leaves nothing behind, and the next player still gets a score. */
+async function checkRemovedDuringScore(browser, origin, dir, report) {
+  for (const moment of ['engraved', 'drawn']) {
+    await withMessage(browser, origin, dir, { groove: 'made-8x8' }, async (page, root) => {
+      const answered = page.evaluate(() => new Promise(resolve => {
+        const post = window.Worker.prototype.postMessage;
+        window.Worker.prototype.postMessage = function (message) {
+          if (message.id) {
+            this.addEventListener('message', ({ data }) => { if (data.id === message.id) resolve(); });
+            window.asked = true;
+          }
+          return post.call(this, message);
+        };
+      }));
+      await page.evaluate(moment => {
+        window.removed = new Promise(resolve => {
+          const look = () => {
+            const drawing = document.querySelector('.verovio-container > svg')?.style.visibility === 'hidden';
+            if (moment === 'drawn' ? !drawing : !window.asked) return setTimeout(look);
+            window.setGroove(null);
+            resolve();
+          };
+          look();
+        });
+      }, moment);
+      await root.locator('.drumlet-player-notation-btn').click();
+      await page.evaluate(() => window.removed);
+      await answered;
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator('.drumlet-player, .verovio-container, .drumlet-notation-strip').count(), 0, `${moment}: nothing is left`);
+      await page.evaluate(() => window.setGroove('rock-basic-8ths'));
+      await root.locator('.drumlet-player-notation-btn').click();
+      await root.locator('.verovio-container > svg').waitFor();
+    });
+  }
+  report.push({ check: 'Player removed during its score', result: 'nothing left, no errors, the next score is drawn' });
+}
+
+/** Vite prepares dependencies in dev mode, which could lose the worker's file. */
+async function checkDevServer(browser, dir, report) {
+  const server = await createServer({ root: dir, server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+  try {
+    await server.listen();
+    const { bars } = await checkWorkerScore(browser, server.resolvedUrls.local[0], { dev: true });
+    report.push({ check: 'Vite dev server', result: `${bars} bars in Petaluma from the worker` });
+  } finally {
+    await server.close();
+  }
+}
+
 const USABLE_TRIALS = 3;
 
 /** A timely submission separates two bursts of late notes. */
@@ -907,7 +1000,7 @@ const range = values => {
 /**
  * Notes are submitted 100 ms early. Each trial times some actions in one page, as
  * `{ [action]: { control, notes, problem, skip } }`: how late each note was just before the action and after it, what
- * is wrong with the result, and whether the notes may stop once. An action counts when every control note had 40 ms
+ * is wrong with the result, and how late one burst of notes may be, if at all. An action counts when every control note had 40 ms
  * to spare, so a busy machine can't fail it. Too few that count proves nothing, so that fails too.
  */
 function judgeTiming(name, trials) {
@@ -921,7 +1014,10 @@ function judgeTiming(name, trials) {
     for (const { notes, skip } of counted) {
       assert.ok(notes.length > 0, `${name}, ${action}: no notes submitted`);
       const late = notes.filter(ms => ms > 0);
-      if (skip) assert.ok(skips(notes) <= 1, `${name}, ${action}: ${skips(notes)} bursts of late notes`);
+      if (skip) {
+        assert.ok(skips(notes) <= 1, `${name}, ${action}: ${skips(notes)} bursts of late notes`);
+        assert.ok(Math.max(...notes) <= skip, `${name}, ${action}: notes ${Math.ceil(Math.max(...notes))} ms late`);
+      }
       else assert.equal(late.length, 0, `${name}, ${action}: ${late.length} notes submitted late, by up to ${Math.ceil(Math.max(...late))} ms`);
     }
     if (counted.length < USABLE_TRIALS) missing.push(`${action} (${counted.length} of ${samples.length} trials usable)`);
@@ -938,7 +1034,7 @@ function checkJudgeTiming() {
   const trials = (...samples) => samples.map(sample => ({ close: { ...good, ...sample } }));
   assert.equal(judgeTiming('good', trials({}, {}, {})), 'close 5 ms to spare');
   assert.equal(judgeTiming('busy once', trials({ control: [-10], notes: [300] }, {}, {}, { notes: [-30] })), 'close 5 to 30 ms to spare');
-  const skip = { skip: true, notes: [-60, 150, 75, 2, -70] };
+  const skip = { skip: 150, notes: [-60, 150, 75, 2, -70] };
   assert.equal(judgeTiming('one skip', trials(skip, skip, { ...skip, notes: [-60] })), 'close at most one burst, 0 to 150 ms late');
   for (const [result, message] of [
     [trials({ notes: [480] }), /1 notes submitted late, by up to 480 ms/],
@@ -949,15 +1045,13 @@ function checkJudgeTiming() {
     [trials(...Array(6).fill({ control: [], notes: [] })), /inconclusive.*0 of 6/],
     [trials({}, {}, { problem: 'pads missing' }), /pads missing/],
     [trials(skip, { ...skip, notes: [150, 75, -10, 100] }, skip), /2 bursts of late notes/],
+    [trials(skip, { ...skip, notes: [-60, 151] }, skip), /notes 151 ms late/],
   ]) assert.throws(() => judgeTiming('synthetic', result), message);
 }
 
-/**
- * Opens, changes and closes the view in both displays. Changing to Notation may stop the notes once: the owner accepted
- * that. The first change also starts the score engine, so it isn't timed.
- */
-function timeFullView(page, closeOnly = false) {
-  return page.evaluate(async stopAfterClose => {
+/** What the timing checks use inside the page. Playwright adds it to every page. */
+function timingTools() {
+  window.timing = () => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const find = selector => document.querySelector(selector);
     const until = async (check, limit) => {
@@ -966,7 +1060,7 @@ function timeFullView(page, closeOnly = false) {
     };
     const visible = element => {
       const box = element?.getBoundingClientRect();
-      return !!box?.width && !!box.height && element.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true });
+      return !!box?.width && !!box.height && element.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true, opacityProperty: true });
     };
     const notesIn = async ms => {
       const from = window.notes.length;
@@ -974,17 +1068,14 @@ function timeFullView(page, closeOnly = false) {
       return window.notes.slice(from);
     };
     const trial = {};
-    let longest = 0;
-    const observer = new PerformanceObserver(list => {
-      longest = Math.max(longest, ...list.getEntries().map(entry => entry.duration));
-    });
     // A delayed close can stall after the initial 900 ms. Include the next submission after restoration.
-    const act = async (action, selector, check, problem, skip = false) => {
+    const act = async (action, target, check, problem, { skip, limit = 5000 } = {}) => {
       const control = await notesIn(800);
       const from = window.notes.length;
-      find(selector).click();
+      if (typeof target === 'function') target();
+      else find(target).click();
       await wait(900);
-      const done = await until(check, 5000);
+      const done = await until(check, limit);
       const finished = window.notes.length;
       const more = await until(() => window.notes.length > finished, 1000);
       const notes = window.notes.slice(from);
@@ -1000,7 +1091,18 @@ function timeFullView(page, closeOnly = false) {
       && [...document.querySelectorAll('.endless-track-page')].every(node => !node.style.contentVisibility)
       && visible(find('.step-cell.playhead-active'));
     const scoreBack = () => !find('dialog') && !find('.step-cell') && visible(find('.drumlet-player-surface .verovio-container svg'));
+    return { trial, act, find, until, visible, wait, rowsDrawn, gridBack, scoreBack, pads };
+  };
+}
 
+/** Opens, changes and closes the view in both displays. `timeNotation` times the first change, which starts the engine. */
+function timeFullView(page, closeOnly = false) {
+  return page.evaluate(async stopAfterClose => {
+    const { trial, act, find, until, visible, wait, rowsDrawn, gridBack, scoreBack, pads } = window.timing();
+    let longest = 0;
+    const observer = new PerformanceObserver(list => {
+      longest = Math.max(longest, ...list.getEntries().map(entry => entry.duration));
+    });
     let partial = false;
     const changes = new MutationObserver(() => {
       const count = document.querySelectorAll('.full-view-pad').length;
@@ -1029,13 +1131,64 @@ function timeFullView(page, closeOnly = false) {
     await act('change to Grid', '.full-view-grid-btn', rowsDrawn, 'the grid was not drawn');
     await act('close after changing to Grid', '.full-view-close-btn', gridBack, 'the pads were not restored');
 
-    // The engine is warm. A second engraving after recovery would produce a second burst.
     const scores = () => visible(find('dialog .verovio-container svg')) && find('.drumlet-player-surface .verovio-container svg');
     find('.drumlet-player-full-view-btn').click();
     await until(rowsDrawn, 5000);
-    await act('change to Notation', '.full-view-notation-btn', scores, 'the scores were not drawn', true);
+    await act('change to Notation', '.full-view-notation-btn', scores, 'the scores were not drawn');
     return { trial, longest };
   }, closeOnly);
+}
+
+/**
+ * Changes to Notation twice, on a page whose score engine hasn't started. `message` stays in the message, `full` changes
+ * in the full view, and `opened` opens the view while the message is still waiting for its score.
+ */
+function timeNotation(page, kind, skip) {
+  return page.evaluate(async ({ kind, skip }) => {
+    const { trial, act, find, until, visible, wait, rowsDrawn, gridBack, scoreBack } = window.timing();
+    const limits = { skip, limit: 20_000 };
+    const missing = 'the score was not drawn';
+    const click = selector => find(selector).click();
+    const inView = () => visible(find('dialog .verovio-container > svg'));
+    const inBoth = () => inView() && find('.notation-preview .verovio-container > svg')?.style.opacity === '';
+    const openGrid = async () => {
+      click('.drumlet-player-full-view-btn');
+      await until(rowsDrawn, 5000);
+      await wait(500);
+    };
+    for (const pass of ['first', 'later']) {
+      if (kind === 'message') await act(`${pass} change`, '.drumlet-player-notation-btn', scoreBack, missing, limits);
+      if (kind === 'full') {
+        await openGrid();
+        await act(`${pass} change`, '.full-view-notation-btn', inBoth, missing, limits);
+      }
+      if (kind === 'opened') {
+        await act(`${pass} change`, () => {
+          click('.drumlet-player-notation-btn');
+          setTimeout(click, 200, '.drumlet-player-full-view-btn');
+        }, inView, missing, limits);
+      }
+      if (kind !== 'message') await act(`close after ${pass} change`, '.full-view-close-btn', scoreBack, missing, limits);
+      click('.drumlet-player-grid-btn');
+      if (!await until(gridBack, 5000)) throw new Error('No grid');
+      await wait(500);
+    }
+    // The slowest case is left out: there, closing makes notes late from Grid too.
+    if (kind === 'full' && !skip) {
+      await openGrid();
+      let closed = false;
+      await act('close while the score is drawn', () => {
+        new MutationObserver((_records, observer) => {
+          if (find('dialog .verovio-container > svg')?.style.visibility !== 'hidden') return;
+          observer.disconnect();
+          closed = true;
+          click('.full-view-close-btn');
+        }).observe(document.body, { childList: true, subtree: true });
+        click('.full-view-notation-btn');
+      }, () => closed && gridBack(), 'the grid did not come back', limits);
+    }
+    return trial;
+  }, { kind, skip });
 }
 
 /** A trial in which closing finishes a second late and then stops the page. The check must see the late notes. */
@@ -1065,29 +1218,65 @@ async function checkLateClose(browser, origin, dir) {
   }
 }
 
+/** Repeats a trial until enough of them count. */
+async function timeTrials(name, run) {
+  const trials = [];
+  for (;;) {
+    trials.push(await run());
+    try {
+      return judgeTiming(name, trials);
+    } catch (error) {
+      if (trials.length === 6 || !error.message.includes('inconclusive')) throw error;
+    }
+  }
+}
+
+/** Notes keep going while notation is drawn, first time or later. `--stress` adds the slowest cases. */
+async function checkNotationTiming(browser, origin, dir, report) {
+  const kinds = ['message', 'full', 'opened'];
+  const cases = [
+    ...kinds.map(kind => ({ kind, groove: 'made-8x8', cpu: 1 })),
+    ...kinds.map(kind => ({ kind, groove: 'made-4x1', cpu: 4 })),
+    { kind: 'full', groove: 'made-4x4', cpu: 4, view: 'paged' },
+    ...stress ? [
+      ...kinds.map(kind => ({ kind, groove: 'made-4x1', cpu: 1 })),
+      ...kinds.map(kind => ({ kind, groove: 'made-8x8', cpu: 4, skip: 100 })),
+      { kind: 'full', groove: 'made-8x8', cpu: 1, view: 'paged' },
+    ] : [],
+  ];
+  const failures = [];
+  for (const { kind, groove, cpu, view = 'endless', skip } of cases) {
+    const name = `${kind}, ${groove} ${view} at ${cpu}x`;
+    try {
+      const result = await timeTrials(name, () => withMessage(browser, origin, dir, { groove, view, bpm: 200 }, async (page, root) => {
+        await playMessage(page, root);
+        await page.waitForTimeout(800);
+        return timeNotation(page, kind, skip);
+      }, { cpu }));
+      report.push({ check: `Notation timing: ${name}`, result });
+    } catch (error) {
+      failures.push(error.message);
+    }
+  }
+  assert.deepEqual(failures, []);
+}
+
 async function checkFullViewTiming(browser, origin, dir) {
   checkJudgeTiming();
   const delay = await checkLateClose(browser, origin, dir);
   const results = [`rejected delayed close (${delay} ms late)`];
   for (const [groove, cpu] of [['made-8x8', 1], ['made-4x1', 4]]) {
     const name = `${groove} at ${cpu}x`;
-    const trials = [];
     const longest = [];
-    let spare;
-    for (let attempt = 1; !spare; attempt++) {
+    const spare = await timeTrials(name, async () => {
       const result = await withMessage(browser, origin, dir, { groove, bpm: 200 }, async (page, root) => {
         await playMessage(page, root);
         await page.waitForTimeout(800);
         return timeFullView(page);
       }, { cpu });
-      trials.push(result.trial);
       if (result.trial.open.control.length && Math.max(...result.trial.open.control) < -40) longest.push(result.longest);
-      try {
-        spare = judgeTiming(name, trials);
-      } catch (error) {
-        if (attempt === 6 || !error.message.includes('inconclusive')) throw error;
-      }
-    }
+      return result.trial;
+    });
     // Keep the long-task limit even when all notes happened to arrive on time.
     if (cpu === 1) assert.ok(Math.max(...longest) < 130, `${groove}: opening blocks the page for ${range(longest)} ms`);
     results.push(`${name}: ${spare}; longest task while opening ${range(longest)} ms`);
@@ -1113,7 +1302,7 @@ await withPackedHost(async (dir, report) => {
   const { chromium } = require(playwrightPath || 'playwright-core');
   const manifest = JSON.parse(await readFile(join(dir, 'dist/.vite/manifest.json'), 'utf8'));
   const notationFiles = new Set(Object.entries(manifest)
-    .filter(([id, entry]) => /notationview|verovio/i.test(id + entry.file) && entry.file.endsWith('.js'))
+    .filter(([id, entry]) => /notationview|verovio|toolkit/i.test(id + entry.file) && entry.file.endsWith('.js'))
     .map(([, entry]) => '/' + entry.file));
   assert.ok(notationFiles.size > 0, 'Vite manifest identifies at least one notation JS chunk');
 
@@ -1122,11 +1311,21 @@ await withPackedHost(async (dir, report) => {
     const browser = await chromium.launch({ executablePath });
     try {
       const origin = new URL(server.resolvedUrls.local[0]).origin;
+      if (timingOnly) {
+        checkJudgeTiming();
+        await checkNotationTiming(browser, origin, dir, report);
+        console.table(report);
+        return;
+      }
       await checkStyles(browser, origin, report);
       await checkRequestsAndPlayback(browser, origin, notationFiles, report);
       await checkHostAudio(browser, origin, report);
       await checkEditor(browser, origin, dir, report);
       await checkFullView(browser, origin, dir, report);
+      await checkNotationTiming(browser, origin, dir, report);
+      await checkWorkerFailures(browser, origin, dir, report);
+      await checkRemovedDuringScore(browser, origin, dir, report);
+      await checkDevServer(browser, dir, report);
       console.table(report);
     } finally {
       await browser.close();

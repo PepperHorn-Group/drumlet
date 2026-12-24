@@ -327,6 +327,7 @@ function PlayerSurface({
                     currentStep={shown ? pageStep : -1}
                     currentPageIndex={0}
                     preview={full.preview}
+                    onDrawn={full.previewDrawn}
                     currentGlobalStep={shown ? (full.preview ? step : gridStep) : -1}
                     layout={endless ? 'endless' : 'wrapped'}
                   />
@@ -385,6 +386,7 @@ function PlayerSurface({
           display={display}
           playButton={playButton}
           leaving={full.leaving}
+          dropScore={full.dropScore}
           setDisplay={setDisplay}
           setBpm={setBpm}
           setLoop={setLoop}
