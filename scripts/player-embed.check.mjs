@@ -726,8 +726,71 @@ async function checkFullViewReturn(browser, origin, dir) {
 /** `CLOSE_LIMIT` in src/player/useFullView.ts. */
 const CLOSE_LIMIT = 2000;
 const SLOW_FRAME = 1000;
+/** Longer than `DOUBLE_TAP` there. */
+const SECOND_PRESS = 350;
 
-/** With a frame a second, the view closes at the limit or on a second press, and leaves the message ready. */
+/** Holds the page's frames back to one a second, until `drawNormally()`. */
+const slowFrames = page => page.evaluate(delay => {
+  const frames = [window.requestAnimationFrame, window.cancelAnimationFrame];
+  window.requestAnimationFrame = task => setTimeout(() => task(performance.now()), delay);
+  window.cancelAnimationFrame = clearTimeout;
+  window.drawNormally = () => { [window.requestAnimationFrame, window.cancelAnimationFrame] = frames; };
+}, SLOW_FRAME);
+
+/** The message has a height left from the last view. However the next one closes, the page stays where it was. */
+async function checkFullViewHeight(browser, origin, dir) {
+  const press = page => page.evaluate(() => document.querySelector('.full-view-close-btn').click());
+  const ways = {
+    'Close twice': async page => {
+      await press(page);
+      await page.waitForTimeout(SECOND_PRESS);
+      await press(page);
+    },
+    'the limit': press,
+    'Escape twice': async page => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Escape');
+    },
+    'turning it off': page => page.evaluate(() => window.setFullView(false)),
+  };
+  const problems = [];
+  const change = async (page, root, to) => {
+    await expand(root).evaluate(node => node.click());
+    await page.locator('dialog').getByRole('button', { name: to, exact: true }).click();
+    if (to === 'Grid') await rowsDrawn(page);
+    else await page.locator('.drumlet-player-surface .verovio-container > svg').waitFor({ state: 'attached' });
+    await page.waitForTimeout(500);
+  };
+  const run = ([groove, display, way, start = 375, width = start]) => withMessage(browser, origin, dir, { groove, display, lead: 1400, tail: 10 }, async (page, root) => {
+    const [first, second] = display === 'grid' ? ['Notation', 'Grid'] : ['Grid', 'Notation'];
+    await change(page, root, first);
+    await closeView(page);
+    // At another width, the drawing is taller or shorter than the height that was left.
+    await page.setViewportSize({ width, height: 812 });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const before = await page.evaluate(() => scrollY);
+    await change(page, root, second);
+    await slowFrames(page);
+    await ways[way](page);
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    const closed = await page.evaluate(() => scrollY);
+    await page.evaluate(() => window.drawNormally());
+    await page.waitForTimeout(SLOW_FRAME + 500);
+    const settled = await page.evaluate(() => scrollY);
+    if (closed !== before || settled !== before) problems.push(`${way}, ${groove} from ${display}, ${start} to ${width} px wide: the page moved from ${before} to ${closed}, then ${settled}`);
+  }, { viewport: [start, 812] });
+  const cases = [
+    ...Object.keys(ways).flatMap(way => [['made-4x4', 'grid', way], ['made-12x4', 'notation', way]]),
+    ['made-4x4', 'grid', 'Close twice', 375, 812],
+    ['made-4x4', 'grid', 'Close twice', 812, 375],
+  ];
+  for (let from = 0; from < cases.length; from += 3) await Promise.all(cases.slice(from, from + 3).map(run));
+  assert.deepEqual(problems, []);
+}
+
+/** With a frame a second, the view closes at the limit or on a second press, but not on a double tap, and leaves the message ready. */
 async function checkFullViewSlowClose(browser, origin, dir) {
   const ways = {
     Close: page => page.evaluate(() => document.querySelector('.full-view-close-btn').click()),
@@ -748,11 +811,8 @@ async function checkFullViewSlowClose(browser, origin, dir) {
     if (to === 'Grid') await rowsDrawn(page);
     else await page.waitForFunction(() => window.timing().visible(document.querySelector('dialog .verovio-container > svg'))
       && document.querySelector('.notation-preview .verovio-container > svg')?.style.opacity === '');
-    await page.evaluate(({ grid, slowFrame }) => {
-      const frames = [window.requestAnimationFrame, window.cancelAnimationFrame];
-      window.requestAnimationFrame = task => setTimeout(() => task(performance.now()), slowFrame);
-      window.cancelAnimationFrame = clearTimeout;
-      window.drawNormally = () => { [window.requestAnimationFrame, window.cancelAnimationFrame] = frames; };
+    await slowFrames(page);
+    await page.evaluate(grid => {
       window.closes = [];
       let start;
       const pressed = event => {
@@ -775,10 +835,16 @@ async function checkFullViewSlowClose(browser, origin, dir) {
           scroll: scrollY,
         });
       });
-    }, { grid: to === 'Grid', slowFrame: SLOW_FRAME });
-    await ways[way](page);
+    }, to === 'Grid');
+    if (twice && way === 'Close') assert.ok(await page.evaluate(() => {
+      const button = document.querySelector('.full-view-close-btn');
+      button.click();
+      button.click();
+      return document.querySelector('dialog').open;
+    }), `${name}: a double tap closed the view at once`);
+    else await ways[way](page);
     if (twice) {
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(SECOND_PRESS);
       await ways[way](page);
     }
     await label(`${name}: the view is still open`, page.waitForFunction(() => window.closes.length));
@@ -1403,7 +1469,7 @@ async function checkFullView(browser, origin, dir, report) {
   }
   await Promise.all([
     checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess,
-    checkFullViewFollow, checkFullViewReturn, checkFullViewLoading, checkFullViewHeading,
+    checkFullViewFollow, checkFullViewReturn, checkFullViewHeight, checkFullViewLoading, checkFullViewHeading,
   ].map(check => check(browser, origin, dir)));
   await checkFullViewReturnToNotation(browser, origin, dir);
   await checkScoreRecovery(browser, origin, dir);

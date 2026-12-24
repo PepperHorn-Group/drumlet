@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNewPatternState } from '../state/sequencerReducer.js';
@@ -52,7 +52,11 @@ describe('closing the full view while no frames are drawn', () => {
     pass(4);
   };
   const press = {
-    Close: () => fireEvent.click(find('.full-view-close-btn')),
+    Close: () => {
+      const click = createEvent.click(find('.full-view-close-btn'));
+      Object.defineProperty(click, 'timeStamp', { value: performance.now() });
+      fireEvent(find('.full-view-close-btn'), click);
+    },
     Escape: () => fireEvent(dialog(), new Event('cancel', { cancelable: true })),
   };
   const open = () => {
@@ -73,7 +77,7 @@ describe('closing the full view while no frames are drawn', () => {
     });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     await import('./FullView.js');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let id = 0;
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frames.set(++id, frame); return id; });
     vi.stubGlobal('cancelAnimationFrame', (frame: number) => { frames.delete(frame); });
@@ -111,10 +115,13 @@ describe('closing the full view while no frames are drawn', () => {
     expect(onGone.mock.calls).toEqual([['close']]);
   });
 
-  it.each(['Close', 'Escape'] as const)('closes at once on a second %s, and leaves the next view open', async way => {
+  it.each(['Close', 'Escape'] as const)('ignores a second %s for 300 ms, then closes at once and leaves the next view open', async way => {
     await start();
     press[way]();
-    pass(100);
+    pass(299);
+    press[way]();
+    expect(dialog().open).toBe(true);
+    pass(1);
     press[way]();
     expect(dialog().open).toBe(false);
     pass(0);
@@ -126,6 +133,16 @@ describe('closing the full view while no frames are drawn', () => {
     pass(LIMIT * 2);
     expect(dialog().open).toBe(true);
     expect(closes).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes by when Close was tapped, not when the page got round to it', async () => {
+    await start();
+    press.Close();
+    const late = createEvent.click(find('.full-view-close-btn'));
+    Object.defineProperty(late, 'timeStamp', { value: performance.now() + 60 });
+    pass(1000);
+    fireEvent(find('.full-view-close-btn'), late);
+    expect(dialog().open).toBe(true);
   });
 
   it('leaves the next view open after the browser closes this one', async () => {
@@ -146,16 +163,15 @@ describe('closing the full view while no frames are drawn', () => {
     expect(dialog()).toBeNull();
     pass(0);
     drawFrame();
-    drawFrame();
-    drawFrame();
-    expect(vi.getTimerCount()).toBe(0);
 
     rerender(<Host onGone={onGone} />);
     open();
+    pass(LIMIT * 2);
+    expect(dialog().open).toBe(true);
     press.Close();
     unmount();
-    pass(0);
-    expect(vi.getTimerCount()).toBe(0);
+    pass(LIMIT * 2);
+    expect(closes).not.toHaveBeenCalled();
     expect(onGone).not.toHaveBeenCalled();
   });
 });
