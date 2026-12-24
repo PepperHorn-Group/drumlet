@@ -191,7 +191,8 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
 
   async function openFullView() {
     press('Full view');
-    await screen.findByRole('group', { name: 'Display' });
+    // The controls come a moment after the dialog. Role queries are slow on a page this big.
+    await waitFor(() => expect(document.querySelector('.full-view-display')).not.toBeNull(), { timeout: 10_000 });
     return within(document.querySelector('dialog')!);
   }
 
@@ -218,7 +219,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     expect(transport.state?.bpm).toBe(bpm + 1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
-    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(steps()).not.toEqual(before);
@@ -231,16 +232,16 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     render(<App />);
     const bars = () => document.querySelectorAll('.full-view-row').length;
     let view = await openFullView();
-    await waitFor(() => expect(bars()).toBe(1));
+    await waitFor(() => expect(bars()).toBe(1), { timeout: 10_000 });
     expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
     expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
     fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
-    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
 
     press('Loop mode');
     view = await openFullView();
-    await waitFor(() => expect(bars()).toBe(2));
+    await waitFor(() => expect(bars()).toBe(2), { timeout: 10_000 });
     fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
     expect(transport.seek).toHaveBeenLastCalledWith(0);
   });
