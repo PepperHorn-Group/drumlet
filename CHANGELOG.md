@@ -9,6 +9,8 @@ All notable changes to Drumlet are documented here.
 - `@pepperhorn/drumlet-player` 0.4.0 has a Full view button. It opens the groove
   over the whole page in rows that follow the playhead, in Grid or Notation, and
   playback carries on. Pass `fullView={false}` to leave the button out.
+- `@pepperhorn/drumlet-player` 0.4.0 keeps Verovio below 6.5.0, which drops the
+  option that loads the Petaluma score font.
 
 - `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
   `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
