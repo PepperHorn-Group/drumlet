@@ -46,7 +46,16 @@ Other agents are timing on this machine. Run one browser check at a time, and le
 
 ## Receiver ack
 
-(implementer fills in)
+Claude, 2026-12-24, from base edde153.
+
+- After Close is pressed, by tap, click, Enter or Space, the usual closing steps run straight away. Only `dialog.close()` waits, until 300 ms after the first press. A second tap within that time lands on the view, where the hook already ignores it.
+- Escape, Android Back, the 2 s limit, a second press after 300 ms and a close by the browser don't wait.
+- The wait goes in the `leaving` effect in `FullView.tsx`, which clears its timer when the view goes.
+- A new browser check in `player-embed.check.mjs` taps twice with something to press behind Close. I run it on b8a509d first, where it must fail.
+- I check the size and the app with 0025 (06df25b) merged in a temporary folder.
+- GBrain pages used: `projects/drumlet`, `gotchas/drumlet-playing-pad-visibility-on-dialog-close`.
+
+No questions.
 
 ---
 ## Return

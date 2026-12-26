@@ -135,6 +135,92 @@ describe('closing the full view while no frames are drawn', () => {
     expect(closes).toHaveBeenCalledTimes(1);
   });
 
+  /** Draws every frame that closing needs, one every 16 ms. The message is ready when this returns. */
+  const drawUntilReady = () => {
+    let drawn = 0;
+    while (frames.size && drawn < 20) {
+      pass(12);
+      drawFrame();
+      drawn++;
+    }
+    return drawn * 16;
+  };
+
+  it('keeps the view until 300 ms after Close, though the message is ready', async () => {
+    await start();
+    press.Close();
+    const ready = drawUntilReady();
+    expect(ready).toBeLessThan(200);
+    expect(pad()).not.toBe('hidden');
+    pass(200 - ready);
+    press.Close();
+    pass(99);
+    expect(frames.size).toBe(0);
+    pass(1);
+    for (let drawn = 0; drawn < 3; drawn++) {
+      expect(dialog().open).toBe(true);
+      drawFrame();
+    }
+    expect(dialog().open).toBe(false);
+    pass(1);
+    drawFrame();
+    expect(document.activeElement).toBe(find('.host-open-btn'));
+    expect(onGone.mock.calls).toEqual([['close']]);
+
+    open();
+    pass(LIMIT * 2);
+    expect(dialog().open).toBe(true);
+    expect(closes).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['click', 0], ['pointerCancel', 0], ['pointerUp', 100]] as const)('waits for a second tap that has begun, until its %s', async (end, more) => {
+    await start();
+    press.Close();
+    drawUntilReady();
+    fireEvent.pointerDown(find('.full-view-page'));
+    for (let drawn = 0; drawn < 20; drawn++) {
+      pass(16);
+      drawFrame();
+    }
+    expect(dialog().open).toBe(true);
+    fireEvent[end](find('.full-view-page'));
+    pass(more);
+    for (let drawn = 0; drawn < 6; drawn++) drawFrame();
+    expect(dialog()?.open ?? false).toBe(false);
+  });
+
+  it('closes as soon as the message is ready after Escape, or when that took over 300 ms', async () => {
+    await start();
+    press.Escape();
+    expect(drawUntilReady()).toBeLessThan(200);
+    expect(dialog()?.open ?? false).toBe(false);
+    pass(0);
+    drawFrame();
+
+    open();
+    press.Close();
+    pass(300);
+    drawUntilReady();
+    pass(1);
+    drawUntilReady();
+    expect(dialog()?.open ?? false).toBe(false);
+  });
+
+  it.each(['closed by the browser', 'turned off', 'removed'])('drops the wait when the view is %s', async how => {
+    const { rerender, unmount } = await start();
+    press.Close();
+    drawUntilReady();
+    expect(dialog().open).toBe(true);
+    if (how === 'closed by the browser') fireEvent(dialog(), new Event('cancel', { cancelable: false }));
+    else if (how === 'turned off') rerender(<Host enabled={false} onGone={onGone} />);
+    else unmount();
+    const close = vi.spyOn(HTMLDialogElement.prototype, 'close');
+    pass(LIMIT * 2);
+    expect(close).not.toHaveBeenCalled();
+    close.mockRestore();
+    expect(closes).not.toHaveBeenCalled();
+  });
+
   it('goes by when Close was tapped, not when the page got round to it', async () => {
     await start();
     press.Close();

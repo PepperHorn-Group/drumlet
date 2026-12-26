@@ -877,6 +877,123 @@ async function checkFullViewSlowClose(browser, origin, dir) {
   return `closed in ${range(took.once)} ms, or ${range(took.twice)} ms after a second press`;
 }
 
+/**
+ * A second tap on Close that begins within `DOUBLE_TAP`, or a second Enter or Space, does nothing, though the message is ready by then.
+ * A button covers the page behind the view, so it takes any press that gets through.
+ */
+async function checkFullViewDoubleTap(browser, origin, dir) {
+  const held = 300;
+  /** The view can't wait longer than this, in ms, for a press to reach the page. A busy machine can take more. */
+  const arrival = 40;
+  let late = 0;
+  const took = [];
+  const problems = [];
+  const run = playing => withMessage(browser, origin, dir, { groove: 'made-4x4', bpm: 200 }, async (page, root) => {
+    const input = await page.context().newCDPSession(page);
+    if (playing) await playMessage(page, root);
+    await page.evaluate(() => {
+      const behind = document.createElement('button');
+      behind.className = 'behind-view-btn';
+      behind.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:none';
+      document.body.append(behind);
+      const { close } = HTMLDialogElement.prototype;
+      HTMLDialogElement.prototype.close = function () {
+        if (this.open) window.closedAt = performance.now();
+        close.call(this);
+      };
+      window.presses = [];
+      for (const type of ['pointerdown', 'keydown']) {
+        document.addEventListener(type, ({ timeStamp }) => {
+          Object.assign(window, { began: timeStamp, arrived: performance.now() });
+        }, true);
+      }
+      document.addEventListener('click', ({ target, timeStamp }) => {
+        window.presses.push({ on: target.closest('button')?.className.split(' ')[0], timeStamp });
+      }, true);
+    });
+    const press = {
+      tap: async (point, hold) => {
+        const down = input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        if (hold) await new Promise(resolve => setTimeout(resolve, hold));
+        await Promise.all([down, input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })]);
+      },
+      Enter: () => page.keyboard.press('Enter'),
+      Space: () => page.keyboard.press('Space'),
+    };
+    const cases = [
+      ...[60, 150, 250, 290].flatMap(gap => ['none', 'Notation', 'Grid'].map(to => ({ to, gap, how: 'tap' }))),
+      { to: 'none', gap: 250, how: 'tap', hold: 90 },
+      ...['Enter', 'Space'].map(how => ({ to: 'none', gap: 200, how })),
+    ];
+    let display = 'Grid';
+    const change = async to => {
+      if (to === display) return;
+      await page.locator('dialog').getByRole('button', { name: to, exact: true }).click();
+      if (to === 'Grid') await rowsDrawn(page);
+      else await page.waitForFunction(() => window.timing().visible(document.querySelector('dialog .verovio-container > svg')));
+      display = to;
+    };
+    for (const { to, gap, how, hold } of cases) {
+      const name = `${how} twice, ${gap} ms apart${hold ? ` and held for ${hold}` : ''}, ${playing ? 'playing' : 'stopped'}, ${to === 'none' ? 'no change' : `to ${to}`}`;
+      // A busy machine can make or deliver the second press too late. Then it proves nothing, so try again.
+      for (let attempt = 1; ; attempt++) {
+        if (to !== 'none' && display === to) {
+          await expand(root).evaluate(node => node.click());
+          await change(to === 'Grid' ? 'Notation' : 'Grid');
+          await page.waitForTimeout(200);
+          await closeView(page);
+        }
+        await expand(root).evaluate(node => node.click());
+        await page.locator(display === 'Grid' ? 'dialog .full-view-pad' : 'dialog .verovio-container > svg').first().waitFor();
+        if (to !== 'none') await change(to);
+        await page.waitForTimeout(400);
+        const { x, y, width, height } = await page.locator('.full-view-close-btn').boundingBox();
+        const middle = { x: x + width / 2, y: y + height / 2 };
+        await page.evaluate(() => {
+          window.presses = [];
+          window.closedAt = 0;
+          document.querySelector('.behind-view-btn').style.display = '';
+          document.querySelector('.full-view-close-btn').focus();
+        });
+        const first = press[how](middle);
+        await new Promise(resolve => setTimeout(resolve, gap));
+        await Promise.all([first, press[how](middle, hold)]);
+        // Late enough for focus to move, and for a press that got through to open another view.
+        await page.waitForFunction(() => window.closedAt && window.presses.length > 1 && performance.now() - window.closedAt > 250
+          && !document.querySelector('dialog:not([open])'));
+        const { presses, began, arrived, closedAt, views, focus } = await page.evaluate(() => {
+          document.querySelector('.behind-view-btn').style.display = 'none';
+          return {
+            presses: window.presses, began: window.began, arrived: window.arrived, closedAt: window.closedAt, views: document.querySelectorAll('dialog[open]').length,
+            focus: document.activeElement.getAttribute('aria-label') ?? document.activeElement.className,
+          };
+        });
+        const apart = began - presses[0].timeStamp;
+        const open = closedAt - presses[0].timeStamp;
+        const through = presses[1].on !== 'full-view-close-btn';
+        if (apart >= held || (through && open >= held && arrived - began > arrival)) {
+          if (views) await closeView(page);
+          if (attempt === 6) assert.fail(`${name}: inconclusive, the last two presses were ${Math.round(apart)} ms apart, and the second took ${Math.round(arrived - began)} ms to arrive`);
+          late++;
+          continue;
+        }
+        const result = { on: presses.map(({ on }) => on), views, focus };
+        const right = { on: ['full-view-close-btn', 'full-view-close-btn'], views: 0, focus: 'Full view' };
+        if (JSON.stringify(result) !== JSON.stringify(right) || open < held) {
+          problems.push(`${name}: closed after ${Math.round(open)} ms, second press ${Math.round(apart)} ms after the first and ${Math.round(arrived - began)} ms on its way, ${JSON.stringify(result)}`);
+        }
+        took.push(open);
+        if (views) await closeView(page);
+        break;
+      }
+    }
+    if (playing) assert.deepEqual(await page.evaluate(() => window.playbackEvents.filter(([, event]) => event !== 'step')), [[0, 'play']]);
+  });
+  await Promise.all([false, true].map(run));
+  assert.deepEqual(problems, []);
+  return `${took.length} double presses, closed in ${range(took)} ms, ${late} tried again`;
+}
+
 /** A slow, stale or failed download shows on the button, opens at most one view, and can be tried again. */
 async function checkFullViewLoading(browser, origin, dir) {
   const slow = () => {
@@ -1466,6 +1583,7 @@ async function checkFullView(browser, origin, dir, report) {
   if (browser.browserType().name() === 'chromium') {
     report.push({ check: 'Full view: note timing', result: await checkFullViewTiming(browser, origin, dir) });
     report.push({ check: 'Full view: closing with a frame a second', result: await checkFullViewSlowClose(browser, origin, dir) });
+    report.push({ check: 'Full view: a double tap on Close', result: await checkFullViewDoubleTap(browser, origin, dir) });
   }
   await Promise.all([
     checkFullViewPage, checkFullViewRows, checkFullViewPlayback, checkFullViewAccess,

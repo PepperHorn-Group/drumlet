@@ -15,6 +15,8 @@ All notable changes to Drumlet are documented here.
   top right corner.
 - `@pepperhorn/drumlet-player` 0.4.0 waits at most 2 s for slow drawing when
   the full view closes. Pressing Close again closes it at once.
+- `@pepperhorn/drumlet-player` 0.4.0 keeps the full view for about 0.35 s after
+  Close is pressed, so a double tap doesn't press what's behind it.
 
 - `@pepperhorn/drumlet-player` 0.3.0 exports `DrumletEditor` and
   `createBlankGroove` from `./editor`. Edit v4 grooves by touch or keyboard,
