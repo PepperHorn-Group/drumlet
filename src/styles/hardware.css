@@ -339,6 +339,339 @@
   border-radius: 12px;
 }
 
+/* ---- 0031 preview: two hardware pad looks -------------------------------- */
+
+/* <html data-pads="a|b"> (from ?pads= in index.html) swaps the step pads for
+   one of two looks, built from what headless WebKit draws cheaply. There a
+   hard-edged box-shadow costs a third of a blurred one, and a border on a
+   round box with a gradient behind it costs as much, while gradients and
+   outlines cost next to nothing. So a pad at rest has no box-shadow,
+   text-shadow, filter or border: its edge is the outline and its depth is
+   background layers. Only a lit pad under the playhead blooms. The MPC tap
+   pads keep the rules above. */
+
+:root[data-pads] .pad:not(.mpc-pad) {
+  /* LEDs switch at once, so only the press travels. */
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: none;
+  border: 0;
+  box-shadow: none;
+  outline: 1px solid var(--pad-edge);
+  outline-offset: -1px;
+}
+:root[data-pads] .pad-on:not(.mpc-pad) {
+  /* Lift the quietest level clear of an unlit pad: 25–100% becomes 40–100%. */
+  --pad-level: calc(var(--pad-mix, 100%) * 0.8 + 20%);
+  --pad-ink: #0F172A;
+}
+@supports (color: oklch(from red l c h)) {
+  /* Legends turn white on a pad too dark for dark ink. */
+  :root[data-pads] .pad-on:not(.mpc-pad) {
+    --pad-ink: oklch(from var(--pad-hot) calc((0.6 - l) * 1000) 0 0);
+  }
+}
+:root[data-pads] .pad-on:not(.mpc-pad) :is(.step-cell-label, .step-cell-sticking, .full-view-pad-letter) {
+  color: var(--pad-ink);
+  text-shadow: none;
+}
+
+/* A muted row is faded as a whole, so its legends take the theme's text colour. */
+:root[data-pads] .track-row.opacity-40 .pad-on:not(.mpc-pad) {
+  --pad-ink: var(--color-text);
+}
+
+/* Cell.tsx marks a bar start with an inline dashed border. Here the bar is an
+   accent strip down the pad's left side, under its edge. */
+:root[data-pads] .pad[style*="dashed"] {
+  --pad-bar: linear-gradient(var(--color-accent), var(--color-accent)) 0 0 / 3px 100% no-repeat;
+  border-left: 0 !important;
+}
+
+/* The pad's edge is its outline, so say the focus ring again after it. */
+:root[data-pads] .pad:not(.mpc-pad):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-pads] .pad:not(.mpc-pad) {
+    transition: none;
+  }
+  :root[data-pads] .pad:not(.mpc-pad):active {
+    transform: none;
+  }
+}
+
+/* ---- look A: thin translucent pads, lit from underneath ------------------ */
+
+:root[data-pads="a"] {
+  --pa-solid: color-mix(in srgb, white 10%, var(--pad-off-solid));
+  --pa-seat: rgba(46, 40, 28, 0.42);
+  --pa-rim: rgba(255, 255, 255, 0.95);
+  --pa-sheen: rgba(255, 255, 255, 0.75);
+  --pa-thick: rgba(60, 52, 36, 0.16);
+  --pa-spill: 50%;
+}
+:root[data-pads="a"]:is([data-theme="dark"], [data-theme-mode="dark"]) {
+  --pa-solid: color-mix(in srgb, white 13%, var(--pad-off-solid));
+  --pa-seat: rgba(0, 0, 0, 0.72);
+  --pa-rim: rgba(255, 255, 255, 0.26);
+  --pa-sheen: rgba(255, 255, 255, 0.1);
+  --pa-thick: rgba(0, 0, 0, 0.3);
+  --pa-spill: 62%;
+}
+
+/* Two gradients draw the pad's edges, --pa-in inside the box. One runs top to
+   bottom (rim line, satin sheen, then the thin lower edge). The other draws
+   the rim down both sides. */
+:root[data-pads="a"] .pad:not(.mpc-pad) {
+  --pa-in: 1px;
+  --pa-edge-h: 2px;
+  --pa-edges:
+    linear-gradient(180deg,
+      transparent 0 var(--pa-in),
+      var(--pa-rim-now) var(--pa-in) calc(var(--pa-in) + 1px),
+      var(--pa-sheen-now) calc(var(--pa-in) + 1px),
+      transparent 55%,
+      transparent calc(100% - var(--pa-in) - var(--pa-edge-h)),
+      var(--pa-thick-now) calc(100% - var(--pa-in) - var(--pa-edge-h))),
+    linear-gradient(90deg,
+      transparent 0 var(--pa-in),
+      var(--pa-rim-now) var(--pa-in) calc(var(--pa-in) + 1px),
+      transparent calc(var(--pa-in) + 1px) calc(100% - var(--pa-in) - 1px),
+      var(--pa-rim-now) calc(100% - var(--pa-in) - 1px) calc(100% - var(--pa-in)),
+      transparent calc(100% - var(--pa-in)));
+  border-radius: 5px;
+}
+:root[data-pads="a"] .full-view-pad {
+  --pa-edge-h: 1px;
+}
+@media (max-width: 767px) {
+  :root[data-pads="a"] .pad:not(.mpc-pad) {
+    --pa-edge-h: 1px;
+  }
+}
+:root[data-pads="a"] .pad:not(.mpc-pad):active {
+  --pa-edge-h: 0px;
+  transform: translateY(1px) scale(0.97);
+}
+
+/* Unlit: milky silicone with a satin top, in a seat cut into the faceplate.
+   The rim catches the room and the lower edge shows how thin the pad is. */
+:root[data-pads="a"] .pad-off {
+  --pad-edge: var(--pa-seat);
+  --pa-rim-now: var(--pa-rim);
+  --pa-sheen-now: var(--pa-sheen);
+  --pa-thick-now: var(--pa-thick);
+  --pa-face: var(--pa-solid);
+  background: var(--pad-bar, none), var(--pa-edges), var(--pa-face);
+}
+:root[data-pads="a"] .pad-off:active {
+  --pa-face: color-mix(in srgb, black 7%, var(--pa-solid));
+}
+
+/* Lit: even light from underneath, a little hotter over the LED. The colour
+   runs to the edge, the rim catches it, and it leaks one pixel out of the
+   seat onto the faceplate. */
+:root[data-pads="a"] .pad-on:not(.mpc-pad) {
+  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-level), var(--pa-solid));
+  --pad-hot: color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
+  --pad-edge: color-mix(in srgb, var(--pad-color) calc(var(--pad-glow, 1) * var(--pa-spill)), var(--pa-seat));
+  --pa-in: 0px;
+  --pa-rim-now: color-mix(in srgb, white calc(var(--pad-glow, 1) * 55%), var(--pad-lit));
+  --pa-sheen-now: transparent;
+  --pa-thick-now: color-mix(in srgb, black 13%, var(--pad-lit));
+  background:
+    var(--pad-bar, none),
+    var(--pa-edges),
+    radial-gradient(closest-side, var(--pad-hot) var(--pa-hot-size, 0%), var(--pad-lit) 100%);
+  outline-offset: 0;
+}
+:root[data-pads="a"] .pad-on:not(.mpc-pad):active {
+  --pa-hot-size: 45%;
+}
+
+@media (hover: hover) {
+  :root[data-pads="a"] .pad-off:hover {
+    --pa-face: radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 24%, var(--pa-solid)) 0%, var(--pa-solid) 100%);
+  }
+  :root[data-pads="a"] .pad-on:not(.mpc-pad):hover {
+    --pad-hot: color-mix(in srgb, white calc(var(--pad-glow, 1) * 58%), var(--pad-lit));
+  }
+}
+
+/* Playhead: an unlit pad lights pale in the accent, like a step cursor. A
+   lit pad flashes to full and is the one pad that blooms. */
+:root[data-pads="a"] .pad-off.playhead-active {
+  --pad-edge: var(--color-accent);
+  --pa-rim-now: color-mix(in srgb, var(--color-accent) 45%, var(--pa-solid));
+  --pa-sheen-now: transparent;
+  --pa-thick-now: color-mix(in srgb, var(--color-accent) 30%, var(--pa-thick));
+  --pa-face: radial-gradient(closest-side,
+    color-mix(in srgb, var(--color-accent) 34%, var(--pa-solid)) 0%,
+    color-mix(in srgb, var(--color-accent) 20%, var(--pa-solid)) 100%);
+}
+:root[data-pads="a"] .pad-on.playhead-active:not(.mpc-pad) {
+  --pad-lit: color-mix(in srgb, white 14%, var(--pad-color));
+  --pad-hot: color-mix(in srgb, white 78%, var(--pad-color));
+  --pad-edge: color-mix(in srgb, var(--pad-color) 75%, transparent);
+  --pa-rim-now: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 9px 2px color-mix(in srgb, var(--pad-color) 70%, transparent);
+}
+
+:root[data-pads="a"] .split-segment-on {
+  --pad-level: calc(var(--pad-mix, 100%) * 0.8 + 20%);
+  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-level), var(--pa-solid));
+  background: radial-gradient(closest-side,
+    color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit)) 0%, var(--pad-lit) 100%);
+}
+:root[data-pads="a"] .split-segment-off {
+  background: none;
+}
+
+/* ---- look B: thick rubber pads, colour through the rubber ---------------- */
+
+:root[data-pads="b"] {
+  --pb-rubber: color-mix(in srgb, #5E584A 24%, var(--pad-off-solid));
+  --pb-wall: color-mix(in srgb, #3D382D 44%, var(--pad-off-solid));
+  --pb-gap: rgba(38, 33, 24, 0.66);
+  --pb-gap-lit: #2A2418;
+  --pb-sheen: rgba(255, 255, 255, 0.5);
+  --pb-rubber-hover: color-mix(in srgb, var(--color-accent) 12%, var(--pb-rubber));
+  --pb-rubber-play: color-mix(in srgb, var(--color-accent) 24%, var(--pb-rubber));
+}
+:root[data-pads="b"]:is([data-theme="dark"], [data-theme-mode="dark"]) {
+  --pb-rubber: color-mix(in srgb, white 8%, var(--pad-off-solid));
+  --pb-wall: color-mix(in srgb, black 40%, var(--pad-off-solid));
+  --pb-gap: rgba(0, 0, 0, 0.86);
+  --pb-gap-lit: #020305;
+  --pb-sheen: rgba(255, 255, 255, 0.11);
+}
+
+/* The pad is one box. The outline is the slot it sits in, with a strip that
+   deepens it underneath. The wall is a strip above that plus two corner
+   pieces, so the top face keeps its round lower corners. Over them go the
+   pressed-in top edge and the soft light on the upper shoulder. Padding lifts
+   the legend onto the top face. */
+:root[data-pads="b"] .pad:not(.mpc-pad) {
+  --pb-side: 3px;
+  --pb-slot: 2px;
+  --pb-wall-now: var(--pb-side);
+  --pb-sink: 0px;
+  --pb-r: 8px;
+  --pb-corner: transparent calc(var(--pb-r) - 0.5px), var(--pb-wall-tone) var(--pb-r);
+  --pb-body:
+    var(--pad-bar, none),
+    linear-gradient(var(--pad-edge), var(--pad-edge)) 0 0 / 100% var(--pb-sink) no-repeat,
+    radial-gradient(circle at 100% 0, var(--pb-corner))
+      left 1px bottom calc(var(--pb-slot) + var(--pb-wall-now)) / var(--pb-r) var(--pb-r) no-repeat,
+    radial-gradient(circle at 0 0, var(--pb-corner))
+      right 1px bottom calc(var(--pb-slot) + var(--pb-wall-now)) / var(--pb-r) var(--pb-r) no-repeat,
+    linear-gradient(var(--pb-wall-tone), var(--pb-wall-tone))
+      left 0 bottom var(--pb-slot) / 100% var(--pb-wall-now) no-repeat,
+    linear-gradient(var(--pad-edge), var(--pad-edge)) 0 100% / 100% var(--pb-slot) no-repeat,
+    linear-gradient(180deg, var(--pb-sheen-now) 0%, transparent 26%);
+  border-radius: 9px;
+  padding-top: var(--pb-sink);
+  padding-bottom: calc(var(--pb-slot) + var(--pb-wall-now));
+}
+:root[data-pads="b"] .full-view-pad {
+  --pb-side: 2px;
+  --pb-slot: 1px;
+  --pb-r: 3px;
+}
+@media (max-width: 767px) {
+  :root[data-pads="b"] .pad:not(.mpc-pad) {
+    --pb-side: 2px;
+    --pb-r: 6px;
+    border-radius: 7px;
+  }
+}
+/* Pressed: the pad sinks into its slot, so less wall shows and the top edge drops. */
+:root[data-pads="b"] .pad:not(.mpc-pad):active {
+  --pb-wall-now: 1px;
+  --pb-sink: var(--pb-side);
+  transform: none;
+}
+
+/* Unlit: matt rubber, lighter where the top shoulder turns to the room. */
+:root[data-pads="b"] .pad-off {
+  --pad-edge: var(--pb-gap);
+  --pb-wall-tone: var(--pb-wall);
+  --pb-sheen-now: var(--pb-sheen);
+  background:
+    var(--pb-body),
+    radial-gradient(farthest-corner at 50% 36%,
+      color-mix(in srgb, white 9%, var(--pb-rubber)) 0%,
+      var(--pb-rubber) 55%,
+      color-mix(in srgb, black 9%, var(--pb-rubber)) 100%);
+}
+
+/* Lit: the rubber is thick in the middle and thin at the shoulders, so the
+   top is a matt tone of the colour and the edge, wall and slot carry the glow. */
+:root[data-pads="b"] .pad-on:not(.mpc-pad) {
+  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-level), var(--pb-rubber));
+  --pad-hot: var(--pad-lit);
+  --pad-edge: color-mix(in srgb, var(--pad-color) calc(20% + var(--pad-glow, 1) * 70%), var(--pb-gap-lit));
+  --pb-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
+  --pb-wall-tone: color-mix(in srgb, black 22%, var(--pad-lit));
+  --pb-sheen-now: rgba(255, 255, 255, 0.24);
+  background:
+    var(--pb-body),
+    radial-gradient(closest-side,
+      color-mix(in srgb, var(--pb-wall) 5%, var(--pad-lit)) 0%,
+      var(--pad-lit) 64%,
+      var(--pb-rim) 100%);
+}
+
+@media (hover: hover) {
+  :root[data-pads="b"] .pad-off:hover {
+    --pb-rubber: var(--pb-rubber-hover);
+  }
+  :root[data-pads="b"] .pad-on:not(.mpc-pad):hover {
+    --pb-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 62%), var(--pad-lit));
+  }
+}
+
+/* Playhead: the accent runs round the edge of an unlit pad. A lit pad
+   brightens through the rubber and is the one pad that blooms. */
+:root[data-pads="b"] .pad-off.playhead-active {
+  --pad-edge: var(--color-accent);
+  --pb-rubber: var(--pb-rubber-play);
+  --pb-wall-tone: color-mix(in srgb, black 30%, var(--color-accent));
+}
+:root[data-pads="b"] .pad-on.playhead-active:not(.mpc-pad) {
+  --pad-lit: color-mix(in srgb, white 22%, var(--pad-color));
+  --pad-edge: color-mix(in srgb, white 35%, var(--pad-color));
+  --pb-rim: color-mix(in srgb, white 70%, var(--pad-color));
+  --pb-wall-tone: color-mix(in srgb, black 10%, var(--pad-color));
+  box-shadow: 0 1px 9px 2px color-mix(in srgb, var(--pad-color) 72%, transparent);
+}
+
+/* The selection ring runs round the top face, not the wall. */
+:root[data-pads="b"] .pad.cell-active::after,
+:root[data-pads="b"] .pad.step-cell-split-master::after {
+  bottom: calc(var(--pb-slot) + var(--pb-wall-now));
+}
+
+:root[data-pads="b"] .split-segment-on {
+  --pad-level: calc(var(--pad-mix, 100%) * 0.8 + 20%);
+  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-level), var(--pb-rubber));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 26%), var(--pad-lit);
+}
+:root[data-pads="b"] .split-segment-off {
+  background: none;
+}
+:root[data-pads="b"] .split-segment:first-child {
+  border-bottom-left-radius: var(--pb-r);
+}
+:root[data-pads="b"] .split-segment:last-of-type {
+  border-bottom-right-radius: var(--pb-r);
+}
+:root[data-pads="b"] .pad:not(.mpc-pad):focus-visible {
+  outline-offset: 3px;
+}
+
 /* ---- silkscreen legends -------------------------------------------------- */
 
 /* Small screened label (knob names, button text, section titles). */

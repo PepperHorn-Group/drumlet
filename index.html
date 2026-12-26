@@ -140,6 +140,13 @@
         } catch (e) { /* localStorage blocked — fall through to light default */ }
       })();
     </script>
+    <script>
+      // 0031 preview only: ?pads=a or ?pads=b picks a pad look (styles/hardware.css).
+      (function () {
+        var pads = new URLSearchParams(window.location.search).get('pads');
+        if (pads === 'a' || pads === 'b') document.documentElement.dataset.pads = pads;
+      })();
+    </script>
     <div id="root"></div>
     <noscript>
       <h1>Drumlet — your gateway to groove</h1>
