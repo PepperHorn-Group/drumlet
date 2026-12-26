@@ -367,7 +367,7 @@
 @supports (color: oklch(from red l c h)) {
   /* Legends turn white on a pad too dark for dark ink. */
   :root[data-pads] .pad-on:not(.mpc-pad) {
-    --pad-ink: oklch(from var(--pad-hot) calc((0.6 - l) * 1000) 0 0);
+    --pad-ink: oklch(from var(--pad-hot) calc((0.57 - l) * 1000) 0 0);
   }
 }
 :root[data-pads] .pad-on:not(.mpc-pad) :is(.step-cell-label, .step-cell-sticking, .full-view-pad-letter) {
@@ -396,9 +396,6 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-pads] .pad:not(.mpc-pad) {
     transition: none;
-  }
-  :root[data-pads] .pad:not(.mpc-pad):active {
-    transform: none;
   }
 }
 
