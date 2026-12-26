@@ -138,6 +138,9 @@
           document.documentElement.dataset.theme = resolved;
           document.documentElement.style.colorScheme = resolved === 'dark' ? 'dark' : 'light';
         } catch (e) { /* localStorage blocked — fall through to light default */ }
+        // 0031 preview only: ?pads=a or ?pads=b picks a pad look.
+        var pads = /[?&]pads=([ab])(&|$)/.exec(location.search);
+        if (pads) document.documentElement.dataset.pads = pads[1];
       })();
     </script>
     <div id="root"></div>

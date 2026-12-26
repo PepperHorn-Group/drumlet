@@ -382,3 +382,304 @@
 .endless-track-page-join {
   border-inline-start: 2px solid color-mix(in srgb, var(--color-text) 35%, var(--face-border));
 }
+
+/* ---------------------------------------------------------------------------
+   0031 preview: two realistic pad looks, chosen by `data-pads` on <html>.
+     a  Launchpad: thin translucent silicone in a dark bed, lit from the middle
+     b  MPC: thick matt rubber with a side wall, lit from the rim
+   No pad has a box-shadow, apart from the copy/cut and open-split markers:
+   headless WebKit draws even unblurred ones very slowly. Depth is gradients, borders and an outline, and the glow under the
+   playhead is a gradient drawn outside the pad by `border-image`.
+--------------------------------------------------------------------------- */
+
+:root[data-pads="a"],
+:root[data-pads="a"] .drumlet-player {
+  --bed: #35322E;
+  --rest-solid: #EDEAE1;
+  --rest-mid: #F5F3EC;
+  --rest-edge: #E0DCD2;
+  --rest-rim: #FDFCF9;
+  --rest-hover: #FFFFFF;
+  --dim: #E9E5DB;
+}
+:root[data-pads="a"][data-theme="dark"],
+:root[data-pads="a"][data-theme-mode="dark"],
+:root[data-pads="a"] .drumlet-player[data-theme="dark"] {
+  --bed: #05070A;
+  --rest-solid: #394050;
+  --rest-mid: #414959;
+  --rest-edge: #303747;
+  --rest-rim: #565F73;
+  --rest-hover: #515B6F;
+  --dim: #12141A;
+}
+:root[data-pads="a"][data-theme-custom] {
+  --bed: color-mix(in srgb, black 72%, var(--color-card));
+  --rest-solid: var(--color-cell);
+  --rest-mid: color-mix(in srgb, white 6%, var(--color-cell));
+  --rest-edge: color-mix(in srgb, black 12%, var(--color-cell));
+  --rest-rim: color-mix(in srgb, white 28%, var(--color-cell));
+  --rest-hover: var(--color-cell-hover);
+}
+
+:root[data-pads="b"],
+:root[data-pads="b"] .drumlet-player {
+  --gap: #5E584C;
+  --rest-solid: #C6C2B6;
+  --rest-top: #D6D2C7;
+  --rest-low: #BCB7AA;
+  --rest-side: #8E887A;
+  --rest-rim: #EFEDE5;
+  --rest-hover: #E0DDD3;
+  --shoulder: rgba(60, 52, 36, 0.13);
+  --dim: #DDD9CE;
+}
+:root[data-pads="b"][data-theme="dark"],
+:root[data-pads="b"][data-theme-mode="dark"],
+:root[data-pads="b"] .drumlet-player[data-theme="dark"] {
+  --gap: #040507;
+  --rest-solid: #3A3F49;
+  --rest-top: #474C57;
+  --rest-low: #353A44;
+  --rest-side: #1C2027;
+  --rest-rim: #646B79;
+  --rest-hover: #545A67;
+  --shoulder: rgba(0, 0, 0, 0.24);
+  --dim: #1B1D23;
+}
+:root[data-pads="b"][data-theme-custom] {
+  --gap: color-mix(in srgb, black 75%, var(--color-card));
+  --rest-solid: var(--color-cell);
+  --rest-top: color-mix(in srgb, white 7%, var(--color-cell));
+  --rest-low: color-mix(in srgb, black 9%, var(--color-cell));
+  --rest-side: color-mix(in srgb, black 26%, var(--color-cell));
+  --rest-rim: color-mix(in srgb, white 32%, var(--color-cell));
+  --rest-hover: var(--color-cell-hover);
+}
+/* A registered theme dims its LEDs like the built-in theme of its mode. */
+:root[data-pads][data-theme-custom] { --dim: var(--color-cell); }
+:root[data-pads][data-theme-custom][data-theme-mode="dark"] { --dim: color-mix(in srgb, black 60%, var(--color-cell)); }
+
+/* ---- both looks ---------------------------------------------------------- */
+
+:root[data-pads] :is(.step-cell, .step-subcell, .full-view-pad) {
+  box-shadow: none;
+  outline-offset: 0;
+  transition: transform 90ms ease-out;
+}
+/* Velocity dims the LED towards a shade of its own colour, not to grey. */
+:root[data-pads] :is(.step-cell, .step-subcell, .full-view-pad, .split-segment, .full-view-split):is(.pad-on, .split-segment-on) {
+  --lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%), color-mix(in srgb, var(--pad-color) 26%, var(--dim)));
+  --core: color-mix(in srgb, white calc(var(--pad-glow) * var(--pad-glow) * 38%), var(--lit));
+  --hot: color-mix(in srgb, white calc(var(--pad-glow) * 55%), var(--lit));
+  --spill: calc(var(--pad-glow) * 68%);
+}
+/* Letters and velocity marks: dark ink on a bright pad, light ink on a dim one.
+   0.18 is the luminance where black and white are equally readable. */
+:root[data-pads] .pad-on :is(.step-cell-label, .step-cell-sticking, .full-view-pad-letter) {
+  color: #0F172A;
+  text-shadow: none;
+}
+@supports (color: color(from red srgb-linear calc(r * 2) g b)) {
+  :root[data-pads] .pad-on:not(.playhead-active) :is(.step-cell-label, .step-cell-sticking, .full-view-pad-letter) {
+    --ink: clamp(0, (0.18 - 0.2126 * r - 0.7152 * g - 0.0722 * b) * 1000, 1);
+    color: color(from var(--face) srgb-linear calc(var(--ink)) calc(var(--ink)) calc(var(--ink)));
+  }
+}
+/* A hand on a split pad sits on a chip, as it does in the app's grid. */
+:root[data-pads] .full-view-split ~ .full-view-pad-letter {
+  color: #0F172A;
+  background: linear-gradient(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.85)) center / 1.05em 1.05em no-repeat;
+}
+:root[data-pads] .pad.playhead-active {
+  --glow: radial-gradient(ellipse farthest-side, var(--pad-color) 60%, transparent) 30% / 12px / 11px;
+  animation: none;
+}
+:root[data-pads] .pad:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+:root[data-pads] .pad.cell-active::after {
+  box-shadow: inset 0 0 0 2px var(--pad-select), inset 0 0 0 3px rgba(255, 255, 255, 0.85);
+}
+:root[data-pads] .pad.step-cell-split-master::after {
+  box-shadow: inset 0 0 0 2px var(--pad-select);
+}
+
+/* ---- A: Launchpad -------------------------------------------------------- */
+
+/* The bed is one strip behind a row of pads: one rectangle per row, not per pad. */
+:root[data-pads="a"] :is(.track-steps, .full-view-row-track > .full-view-track) {
+  background: var(--bed);
+  outline: 2px solid var(--bed);
+}
+/* An open split pad makes its row taller. The bed keeps to the pads' own height. */
+:root[data-pads="a"] .track-steps:has(> .step-cell-expanded-wrap) {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  outline: 0;
+}
+:root[data-pads="a"] .track-steps:has(> .step-cell-expanded-wrap)::before {
+  content: "";
+  position: absolute;
+  inset: -2px -2px auto;
+  height: calc(var(--cell-w, 2.25rem) + 4px);
+  z-index: -1;
+  background: var(--bed);
+}
+@media (min-width: 768px) {
+  :root[data-pads="a"] .track-steps::before { --cell-w: 2.5rem; }
+}
+@media (min-width: 1024px) {
+  :root[data-pads="a"] .track-steps::before { --cell-w: 2.75rem; }
+}
+:root[data-pads="a"] .endless-track-page {
+  background: linear-gradient(var(--bed), var(--bed)) no-repeat 0 2px / 100% calc(100% - 4px);
+}
+
+:root[data-pads="a"] :is(.step-cell, .step-subcell, .full-view-pad) {
+  border-radius: 3px !important;
+}
+:root[data-pads="a"] :is(.step-cell, .step-subcell, .full-view-pad).pad-off {
+  background: radial-gradient(ellipse farthest-side, var(--rest-mid) 5%, var(--rest-edge) 140%) border-box;
+  border: 1px solid var(--rest-rim);
+}
+/* Even light with a slightly hotter middle, and a bright cut edge. */
+:root[data-pads="a"] :is(.step-cell, .step-subcell, .full-view-pad).pad-on {
+  --face: color-mix(in srgb, var(--core) 85%, var(--lit));
+  background: radial-gradient(ellipse farthest-side at 50% 50%, var(--core) 25%, var(--lit) 92%, color-mix(in srgb, black 9%, var(--lit)) 135%) border-box;
+  border: 1px solid var(--hot);
+  /* light spilling into the bed */
+  outline: 1px solid color-mix(in srgb, var(--pad-color) var(--spill), var(--bed));
+}
+:root[data-pads="a"] .split-segment-on {
+  background: radial-gradient(ellipse farthest-side, var(--core) 12%, var(--lit) 100%);
+}
+:root[data-pads="a"] .split-segment-off {
+  background: var(--rest-solid);
+}
+
+:root[data-pads="a"] :is(.step-cell, .step-subcell, .full-view-pad).pad-off.playhead-active {
+  background: radial-gradient(ellipse farthest-side, var(--rest-mid) 30%, color-mix(in srgb, var(--color-accent) 60%, var(--rest-edge)) 130%) border-box;
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+}
+:root[data-pads="a"] :is(.step-cell, .step-subcell, .full-view-pad).pad-on.playhead-active {
+  background: radial-gradient(ellipse farthest-side, color-mix(in srgb, white 82%, var(--pad-color)) 20%, color-mix(in srgb, white 22%, var(--pad-color)) 120%) border-box;
+  border-color: white;
+  outline: 2px solid var(--pad-color);
+  border-image: var(--glow);
+}
+
+@media (hover: hover) {
+  :root[data-pads="a"] :is(.step-cell, .step-subcell).pad-off:hover:not(.playhead-active) {
+    background: var(--rest-hover);
+  }
+  :root[data-pads="a"] :is(.step-cell, .step-subcell).pad-on:hover {
+    border-color: white;
+  }
+}
+/* A thin pad barely moves. It sinks into the bed and its light stops spilling. */
+:root[data-pads="a"] :is(.step-cell, .step-subcell).pad:active {
+  transform: scale(0.95);
+  border-color: rgba(0, 0, 0, 0.35);
+  outline-color: var(--bed);
+}
+
+/* ---- B: MPC -------------------------------------------------------------- */
+
+/* The side wall is painted over the bottom of the pad: one strip, and two small
+   corners that round the lower shoulders of the top. Insetting the top with
+   `padding-box` looks the same, but WebKit clips every pad and crawls. */
+:root[data-pads="b"] :is(.step-cell, .step-subcell, .full-view-pad) {
+  --side: 5px;
+  --drop: 2px;
+  --round: 6px;
+  --wall: var(--rest-side);
+  --under: var(--gap);
+  --corner: transparent calc(var(--round) - 0.5px), var(--wall) var(--round);
+  --base:
+    linear-gradient(0deg, var(--under) var(--drop), var(--wall) 0, var(--wall) var(--side), transparent 0),
+    radial-gradient(circle at 100% 0, var(--corner)) 0 calc(100% - var(--side)) / var(--round) var(--round) no-repeat,
+    radial-gradient(circle at 0 0, var(--corner)) 100% calc(100% - var(--side)) / var(--round) var(--round) no-repeat;
+  --grain: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwAgMAAAAqbBEUAAAADFBMVEUAAAAAAAD////////F8ns1AAAABHRSTlMNBAQPsiPODgAAAntJREFUeNoBcAKP/QAaBXhrDUsa8PfnlBUA/9BUOR/KtGG9cVB7AKtBBhGRqmYC+mAVlwDjx1kTkVsAUGdt5EIAu9ZKp60eAVBlf1GLAFvSrv6kuFZFlGVnRgBZWfXuuGXwSXxB1+YAHbnnQPQQcUA/x6bkAC114VG/puK8Gpof2AAF45OnWu/bXBlG6EEAAsPxu1S/+R66QulAAPOVU1uUlQ/rCqZrhwBmekJpedALQ6rQO+YAgDureCacAJXxBH/rAKG3m3wBqYi8oFS5GwAhtC++r5ua/lHrhXkAGFGt/ron9e6Rr5KgALipbfmlo/71Bof+VwBRUG+gUte5bgKXWRsAkgLWEuGqISqR5BZiAERbwVHUJWB2oUH/pwDq6kRe1GSi/iKHr0oAUNaUOkuAkvkbAG4UAAH4eQAflORVG4VukAAG9eM+2gTgR2BuW9EAtJ/VAfQYtGum6QP2APq5qIfQUL3+h55WugCqfqntRtG+/5sDga8A/V4GHbgv9uSlAlW9AK6oLh+VblJBgoB45QBbRC1GmFuW5N/lXfAASriU4En+ZGz/4C6TABSluYEewXiof6AqSwB/nrkGWeBaqmpJdQ8Afn7vpfghWHvgnX0WAJ61LGWoZ1C/4Ob15gCUNiWQvRfm9IBHuGQAqH4aBVtsKqFBqSAVAGFrGBEWKfaXB2pQfQBaCi7p+6bgl//SpngA+0W+VIppiJKqwH/xAPs5H2ikZKSq8dFf6wD+oEpEpEL0db8GS+sAF75e1Bmv3GYqCm+qAEJgDr01b4Q9BXj9LgDCpBheYuVAKFBVRBoAxy0u5RIBzj+QftR7AFvgKeEFB41q9nGKpx1QI4m5R3vNAAAAAElFTkSuQmCC") 0 0 / 16px;
+  border: 0 solid;
+  padding-bottom: calc(var(--side) - 1px);
+}
+:root[data-pads="b"] :is(.step-cell, .step-subcell) {
+  border-radius: 9px;
+}
+:root[data-pads="b"] .full-view-pad {
+  --side: 3px;
+  --drop: 1px;
+  --round: 3px;
+  /* too small to see the grain, and it is the dearest layer */
+  --grain: none;
+}
+:root[data-pads="b"] :is(.step-cell, .step-subcell, .full-view-pad).pad-off {
+  background: var(--base), var(--grain),
+    linear-gradient(90deg, var(--shoulder), transparent 16%, transparent 84%, var(--shoulder)),
+    linear-gradient(180deg, var(--rest-rim) 0%, var(--rest-top) 14%, var(--rest-low) 100%);
+  background-origin: border-box;
+}
+/* The LED sits under the rim: the matt top stays deeper, the wall and gap glow. */
+:root[data-pads="b"] :is(.step-cell, .step-subcell, .full-view-pad).pad-on {
+  --face: color-mix(in srgb, black 6%, var(--lit));
+  --wall: var(--hot);
+  --under: color-mix(in srgb, var(--pad-color) var(--spill), var(--gap));
+  background: var(--base), var(--grain),
+    radial-gradient(ellipse farthest-side at 50% 46%, var(--face) 50%, color-mix(in srgb, white calc(var(--pad-glow) * 30%), var(--lit)) 118%);
+  background-origin: border-box;
+}
+:root[data-pads="b"] .split-segment-on {
+  background: linear-gradient(180deg, var(--hot) 0%, color-mix(in srgb, black 6%, var(--lit)) 24%);
+}
+:root[data-pads="b"] .split-segment-off {
+  background: linear-gradient(180deg, var(--rest-rim) 0%, var(--rest-top) 14%, var(--rest-low) 100%);
+}
+:root[data-pads="b"] :is(.step-cell-split, .step-cell-split-master).pad-off {
+  background: var(--base), var(--gap);
+}
+
+/* The playhead is light from underneath: the wall and a ring, never the top. */
+:root[data-pads="b"] :is(.step-cell, .step-subcell, .full-view-pad).pad-off.playhead-active {
+  --wall: var(--color-accent);
+  --under: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+}
+:root[data-pads="b"] :is(.step-cell, .step-subcell, .full-view-pad).pad-on.playhead-active {
+  --wall: white;
+  --under: white;
+  background: var(--base), var(--grain),
+    radial-gradient(ellipse farthest-side at 50% 46%, color-mix(in srgb, white 18%, var(--pad-color)) 40%, color-mix(in srgb, white 78%, var(--pad-color)) 118%);
+  background-origin: border-box;
+  outline: 2px solid color-mix(in srgb, white 25%, var(--pad-color));
+  border: 1px solid transparent;
+  border-image: var(--glow);
+}
+
+@media (hover: hover) {
+  :root[data-pads="b"] :is(.step-cell, .step-subcell).pad-off:hover:not(.step-cell-split, .step-cell-split-master) {
+    background: var(--base), var(--grain), var(--rest-hover);
+  }
+  :root[data-pads="b"] :is(.step-cell, .step-subcell).pad-on:hover {
+    --face: var(--lit);
+  }
+}
+/* A thick pad travels: it drops by most of its wall, and the wall goes with it. */
+:root[data-pads="b"] :is(.step-cell, .step-subcell).pad:active {
+  --side: 2px;
+  --drop: 1px;
+  transform: translateY(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-pads] :is(.step-cell, .step-subcell, .full-view-pad) {
+    transition: none;
+  }
+  :root[data-pads] :is(.step-cell, .step-subcell).pad:active {
+    transform: none;
+  }
+}
