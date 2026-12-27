@@ -348,6 +348,9 @@
 .split-segment-on {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 26%), var(--pad-lit);
 }
+.full-view-split + .full-view-split {
+  margin-left: 1px;
+}
 :is(.split-segment, .full-view-split):first-child {
   border-bottom-left-radius: var(--pad-corner);
 }
