@@ -62,6 +62,7 @@ Browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIGHT_C
 
 ---
 ## Receiver ack
+I will build the standalone print and scan trial on orch/0033-t0-sheet-trial, starting at e87b624. I will keep photos on the device until an explicit Send, store submissions outside the repo, and leave serving on port 5530 to the lead. I will measure held-out synthetic scans, page sizes, browser journeys, load size and timing, then return the evidence and a build recommendation. Changes stay within the listed trial files, dependencies and handoffs. No PR or committed photos. No open questions.
 
 ---
 ## Return
