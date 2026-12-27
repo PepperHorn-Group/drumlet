@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0032
+Next ID: 0034
 
 ## Active
 
@@ -25,7 +25,9 @@ Next ID: 0032
 | 0028 | [quick] The full view always closes soon after Close | merged | deps: ships in 0.4.0 | claudeAgent/claude-opus-5-6 high | orch/0028-close-limit | [#70](https://github.com/PepperHorn-Group/drumlet/pull/70) | /home/shaun/.t3/worktrees/drumlet/t3-7752b978-4f00a591ac336543 | 0028-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0028-close-limit--lead-to-claude.md) | 2026-12-24 |
 | 0029 | [quick] Dim muted tracks in every grid (S69, S71, S74) | proposed | deps: 0025 merged | — | — | — | — | — | — | — | — | 2026-12-24 |
 | 0030 | [quick] A double tap on Close never presses what's behind the view | merged | deps: ships in 0.4.0 | claudeAgent/claude-opus-5-6 high | orch/0030-double-tap-close | [#71](https://github.com/PepperHorn-Group/drumlet/pull/71) | /home/shaun/.t3/worktrees/drumlet/t3-4ebd7685-078f2529cfbe8c3e | 0030-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0030-double-tap-close--lead-to-claude.md) | 2026-12-24 |
-| 0031 | Grid pads that look like real hardware (design round) | proposed | human: pick a pad look (1 to 4) | claudeAgent/claude-opus-5-6 high; claudeAgent/claude-fable-5-2 high | orch/0031-pads-opus, orch/0031-pads-fable | — | created by T3 | 0031-opus-r1, 0031-fable-r1 | — | — | [handoff](../handoffs/2026-12-26-0031-realistic-pads--lead-to-claude.md) | 2026-12-26 |
+| 0031 | Grid pads that look like real hardware (design round) | proposed | deps: 0032 merged, then lead writes the build brief for look 4 | claudeAgent/claude-opus-5-6 high; claudeAgent/claude-fable-5-2 high | orch/0031-pads-opus, orch/0031-pads-fable | — | created by T3 | 0031-opus-r1, 0031-fable-r1 | — | — | [handoff](../handoffs/2026-12-26-0031-realistic-pads--lead-to-claude.md) | 2026-12-26 |
+| 0032 | [quick] Centre the letters on the pads | dispatched | child 0032-impl-r1 | codex/gpt-6.2-sol high | orch/0032-centre-pad-letters | — | created by T3 | 0032-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0032-centre-pad-letters--lead-to-codex.md) | 2026-12-28 |
+| 0033 | Printable groove sheet: print a grid of your tracks, fill it in by hand, take a photo, and Drumlet plays it | proposed | human: scoping questions (what people write, checking, privacy, where) | — | — | — | — | — | — | — | — | 2026-12-28 |
 
 ## Done / closed
 
@@ -149,6 +151,7 @@ Last health scan: never
 | S76 | improvement | The app's editing grid stays under about 1 frame a second in headless WebKit even with the new pads, because the faceplates, keycaps, knobs and LEDs have blurred shadows too | 0031 Fable return handoff (branch orch/0031-pads-fable), 256 pads at 1280 px, load 16 to 35 | M | a smoother app on Safari | 0031 | after the pad look is chosen, and only if a real iPhone or iPad is slow |
 
 ## Log
+2026-12-28 Owner: "Ok. Fix that H M etc aren't centered vertically", straight after the lead recommended pad look 4 (Fable's Akai) with warmer unlit pads in light. Taken as a yes to 4; they see the build before it goes live. The letters sit low because of a 5/32 nudge on `.step-cell-label`, on main as well as in the looks, so it goes first as 0032. Codex is back (reset 2026-12-27). Owner also asked for a printable grid of the current tracks that people fill in by hand, photograph, and hear in Drumlet: 0033, scoping first.
 2026-12-26 0031: the Fable looks are back on orch/0031-pads-fable at cafc0c8 (no PR), served on 5513. In WebKit with 1,040 pads in the full view: today 0.2 to 0.3 frames a second, its Launchpad 12.6 to 26.6, its Akai 6.2 to 9.0 (implementer figures). Put to the owner as 1 Opus Launchpad, 2 Opus Akai, 3 Fable Launchpad, 4 Fable Akai. Lead recommends 4 with warmer unlit pads in light. The build task must also cover the player package, Endless, registered themes and a class for bar starts. S76 logged.
 2026-12-26 0031: the Opus looks are back on orch/0031-pads-opus at 4ad036a (no PR). In WebKit 2359 with 16 tracks playing in the full view, both drew more frames than today's pads in all six rounds at load 26 to 44: 0.1 to 0.7 a second today, 0.7 to 9.6 for A, 1.0 to 26 for B (implementer figures). It found that shadows without blur are slow there too, which matters for S63. Preview service `drumlet-0031-pads`: HTTPS 5512 for Opus and 5513 for Fable, from ~/.local/state/drumlet-0031-pads. Waiting for Fable.
 2026-12-26 Owner: "Go for merge", and asked whether Opus 5.6 or Fable can make the grid pads look more like a real Launchpad or Akai. 0030 squash merged as fbdd907 (PR #71); main matches the reviewed tree at e5acb0f, so candidate ab934e45 is the file to publish. #68 wasn't merged: the owner hasn't said the app's full view works on their phone. 0031 opened as a design round, two looks each from Opus 5.6 and Fable 5.2, with no blurred shadows on pads at rest (S63). Both previews now have 0030.
