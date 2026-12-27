@@ -38,5 +38,10 @@ Browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIGHT_C
 
 ## Receiver ack
 
+2026-12-28 · Codex · Accepted. I’ll centre standalone, paired, split and
+spinning velocity labels in the app, player and editor, within the owned files.
+I’ll measure the browser output at both widths, capture the requested
+screenshots and run the full verification suite on the candidate.
+
 ---
 ## Return
