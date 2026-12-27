@@ -61,8 +61,10 @@
   animation: spin-in 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.step-cell-cap, .step-cell-legends .step-cell-sticking { text-box: trim-both cap alphabetic; }
-.step-cell-legends { translate: 0 0.5px; }
+[data-vel="1"] .step-cell-label { translate: 0 -1px; }
+.cell-spin-in, .cell-spin-out { position: absolute; }
+.step-cell-legends,
+.drumlet-editor [data-vel="3"] > :is(.step-cell-label, .step-cell-spin) { translate: 0 calc(1px / 3); }
 
 .grid-scroll::-webkit-scrollbar { height: 6px; }
 .grid-scroll::-webkit-scrollbar-track { background: transparent; }

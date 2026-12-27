@@ -85,9 +85,6 @@ function Cell({
     ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`
     : undefined;
   const label = getVelocityLabel(velocity, velMode);
-  const labelClass = velMode === 7 ? 'step-cell-label'
-    : velMode === 1 ? 'step-cell-label step-cell-cap -translate-y-px'
-    : 'step-cell-label step-cell-cap';
   const opacity = getVelocityOpacity(velocity, velMode);
   const prevVelRef = useRef(velocity);
   const [spin, setSpin] = useState<SpinState | null>(null);
@@ -190,6 +187,7 @@ function Cell({
             return (
               <button
                 key={i}
+                data-vel={velMode}
                 className={`step-subcell w-[var(--cell-w,2.25rem)] h-7 md:w-10 md:h-8 lg:w-11 lg:h-9 pad cursor-pointer
                   flex items-center justify-center text-xs md:text-[10px] lg:text-xs font-mono font-semibold select-none
                   ${subVel === 0 ? 'pad-off' : 'pad-on'}`}
@@ -204,7 +202,7 @@ function Cell({
                 title={`Sub-step ${i + 1}`}
               >
                 {subVel > 0 && (
-                  <span className={`step-subcell-label ${labelClass}`}>
+                  <span className="step-subcell-label step-cell-label">
                     {subLabel}
                   </span>
                 )}
@@ -219,22 +217,23 @@ function Cell({
   const velocityLabel = spin ? (
     <span className="step-cell-spin absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
       <span
-        className={`${labelClass} absolute cell-spin-out`}
+        className="step-cell-label cell-spin-out"
         style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
       >
         {spin.from || '\u00A0'}
       </span>
       <span
-        className={`${labelClass} absolute cell-spin-in`}
+        className="step-cell-label cell-spin-in"
         style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
       >
         {spin.to || '\u00A0'}
       </span>
     </span>
-  ) : velocity > 0 ? <span className={labelClass}>{label}</span> : null;
+  ) : velocity > 0 ? <span className="step-cell-label">{label}</span> : null;
 
   return (
     <button
+      data-vel={velMode}
       className={`step-cell pad relative w-[var(--cell-w,2.25rem)] h-[var(--cell-w,2.25rem)] md:w-10 md:h-10 lg:w-11 lg:h-11 cursor-pointer
         flex items-center justify-center text-sm md:text-xs lg:text-sm font-mono font-semibold select-none overflow-hidden
         ${velocity === 0 ? 'pad-off' : 'pad-on'}
