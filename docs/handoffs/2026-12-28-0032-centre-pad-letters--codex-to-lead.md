@@ -2,6 +2,7 @@
 
 - Return handoff from Codex to lead, 2026-12-28
 - Dispatch [0032 quick lane](2026-12-28-0032-centre-pad-letters--lead-to-codex.md)
+- Draft [PR #72](https://github.com/PepperHorn-Group/drumlet/pull/72)
 - Branch `orch/0032-centre-pad-letters`
 - Base `bd193d21305bb5abbbcf281480331c81090e8a28`
 - Browser baseline `fadd10ca8d481d30683a6cf2759f9b1392669d62` (dispatch acknowledgement only)
