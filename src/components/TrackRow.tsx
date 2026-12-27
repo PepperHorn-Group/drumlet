@@ -104,7 +104,7 @@ function TrackRow({
     <div
       ref={slimControls ? undefined : setNodeRef}
       style={slimControls ? undefined : style}
-      className={`track-row py-0.5 md:py-1.5 relative ${track.mute ? 'opacity-40' : ''} ${isDragging ? 'track-row-dragging' : ''} ${deleteMode ? 'track-row-delete-mode' : ''}`}
+      className={`track-row py-0.5 md:py-1.5 relative ${track.mute ? 'track-row-muted opacity-40' : ''} ${isDragging ? 'track-row-dragging' : ''} ${deleteMode ? 'track-row-delete-mode' : ''}`}
     >
       {deleteMode && onPickForDelete && (
         <button
