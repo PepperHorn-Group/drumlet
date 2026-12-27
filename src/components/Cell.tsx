@@ -85,6 +85,9 @@ function Cell({
     ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`
     : undefined;
   const label = getVelocityLabel(velocity, velMode);
+  const labelClass = velMode === 7 ? 'step-cell-label'
+    : velMode === 1 ? 'step-cell-label step-cell-cap -translate-y-px'
+    : 'step-cell-label step-cell-cap';
   const opacity = getVelocityOpacity(velocity, velMode);
   const prevVelRef = useRef(velocity);
   const [spin, setSpin] = useState<SpinState | null>(null);
@@ -201,7 +204,7 @@ function Cell({
                 title={`Sub-step ${i + 1}`}
               >
                 {subVel > 0 && (
-                  <span className="step-subcell-label step-cell-label">
+                  <span className={`step-subcell-label ${labelClass}`}>
                     {subLabel}
                   </span>
                 )}
@@ -216,19 +219,19 @@ function Cell({
   const velocityLabel = spin ? (
     <span className="step-cell-spin absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
       <span
-        className="step-cell-label absolute cell-spin-out"
+        className={`${labelClass} absolute cell-spin-out`}
         style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
       >
         {spin.from || '\u00A0'}
       </span>
       <span
-        className="step-cell-label absolute cell-spin-in"
+        className={`${labelClass} absolute cell-spin-in`}
         style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
       >
         {spin.to || '\u00A0'}
       </span>
     </span>
-  ) : velocity > 0 ? <span className="step-cell-label">{label}</span> : null;
+  ) : velocity > 0 ? <span className={labelClass}>{label}</span> : null;
 
   return (
     <button
@@ -256,7 +259,7 @@ function Cell({
         <span aria-hidden="true" className="step-cell-legends flex w-full flex-col items-center leading-none">
           <span className={`step-cell-sticking ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}>{sticking}</span>
           {velocityLabel && (
-            <span className="step-cell-velocity relative flex h-[1em] w-full items-center justify-center [&_.step-cell-label]:top-0!">
+            <span className="step-cell-velocity relative flex h-[1em] w-full items-center justify-center">
               {velocityLabel}
             </span>
           )}
