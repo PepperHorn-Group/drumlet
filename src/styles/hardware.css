@@ -58,6 +58,8 @@
   --pad-gap: rgba(56, 44, 24, 0.62);
   --pad-gap-lit: #2E2514;
   --pad-sheen: rgba(255, 255, 255, 0.55);
+  /* the least track colour in a lit pad */
+  --pad-floor: 20%;
 
   /* MPC tap pads */
   --pad-off-solid: #F3F1EA;
@@ -104,6 +106,8 @@
   --pad-gap: rgba(0, 0, 0, 0.86);
   --pad-gap-lit: #020305;
   --pad-sheen: rgba(255, 255, 255, 0.11);
+  /* enough for dark letters to read on the quietest pad */
+  --pad-floor: 40%;
 
   --pad-off-solid: #2A3142;
   --pad-bloom-strength: 70%;
@@ -282,13 +286,13 @@
 /* Lit: the colour glows through the rubber, hottest round the rim where it is
    thin. Driven by inline vars:
      --pad-color  track hex
-     --pad-mix    velocity as a % (how much colour; 0% would still be a fifth,
-                  so the quietest level can't pass for an unlit pad)
+     --pad-mix    velocity as a % (how much colour, on top of --pad-floor, which
+                  keeps the quietest pad apart from an unlit one)
      --pad-glow   velocity 0–1 (how hot the rim and the edge are)            */
 .pad-on,
 .split-segment-on {
   --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%),
-    color-mix(in srgb, var(--pad-color) 20%, var(--pad-rubber)));
+    color-mix(in srgb, var(--pad-color) var(--pad-floor), var(--pad-rubber)));
 }
 .pad-on {
   --pad-ink: #0F172A;
