@@ -118,10 +118,8 @@ body {
   animation: spin-in 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.step-cell-label {
-  position: relative;
-  top: calc(5 / 32 * 100%);
-}
+[data-vel="1"] .step-cell-label { translate: 0 -1px; }
+.cell-spin-in, .cell-spin-out { position: absolute; }
 
 .step-option-glyph,
 .mobile-step-glyph {
