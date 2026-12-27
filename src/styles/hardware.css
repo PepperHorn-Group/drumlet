@@ -127,10 +127,18 @@
   --knob-bg: radial-gradient(circle at 50% 30%, color-mix(in srgb, white var(--mat-lift), var(--color-card-elevated)) 0%, var(--color-card-elevated) 100%);
   --knob-skirt-bg: radial-gradient(circle at 50% 28%, var(--color-card-elevated) 0%, color-mix(in srgb, black 35%, var(--color-card)) 100%);
   --knob-pointer: var(--color-text);
-  --pad-rubber: color-mix(in srgb, var(--color-text) 10%, var(--color-cell));
-  --pad-rubber-hover: color-mix(in srgb, var(--color-text) 10%, var(--color-cell-hover));
-  --pad-wall: color-mix(in srgb, black 42%, var(--color-cell));
   --pad-off-solid: var(--color-cell);
+  /* From the card and the text on it, which every theme sets. --color-cell is
+     optional, and may be light in a dark theme. */
+  --pad-rubber: var(--color-card);
+  --pad-wall: var(--color-border);
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  :root[data-theme-custom] {
+    --pad-rubber: color-mix(in srgb, var(--color-text) 14%, var(--color-card));
+    --pad-rubber-hover: color-mix(in srgb, var(--color-text) 22%, var(--color-card));
+    --pad-wall: color-mix(in srgb, black 42%, var(--pad-rubber));
+  }
 }
 
 /* ---- room + faceplate ---------------------------------------------------- */
@@ -270,69 +278,108 @@
   outline-offset: 3px;
 }
 
-/* Unlit: matt rubber, lighter where the top shoulder turns to the room. */
+/* The colours come in three steps, so letters stay readable in an older browser:
+   flat pads, then rubber where color-mix() works, then ink picked by the pad's
+   luminance where relative colours work.
+   Inline vars drive a lit pad:
+     --pad-color  track hex
+     --pad-mix    velocity as a % (how much colour, on top of --pad-floor, which
+                  keeps the quietest pad apart from an unlit one)
+     --pad-glow   velocity 0–1 (how hot the rim and the edge are)            */
 .pad-off {
   --pad-ink: var(--color-text);
   --pad-face: var(--pad-rubber);
   --pad-edge: var(--pad-gap);
   --pad-tone: var(--pad-wall);
   --pad-light: var(--pad-sheen);
-  --pad-top: radial-gradient(farthest-corner at 50% 36%,
-    color-mix(in srgb, white 9%, var(--pad-face)) 0%,
-    var(--pad-face) 55%,
-    color-mix(in srgb, black 9%, var(--pad-face)) 100%);
+  --pad-top: linear-gradient(var(--pad-face), var(--pad-face));
 }
-
-/* Lit: the colour glows through the rubber, hottest round the rim where it is
-   thin. Driven by inline vars:
-     --pad-color  track hex
-     --pad-mix    velocity as a % (how much colour, on top of --pad-floor, which
-                  keeps the quietest pad apart from an unlit one)
-     --pad-glow   velocity 0–1 (how hot the rim and the edge are)            */
 .pad-on,
 .split-segment-on {
-  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%),
-    color-mix(in srgb, var(--pad-color) var(--pad-floor), var(--pad-rubber)));
+  --pad-lit: var(--pad-color);
 }
 .pad-on {
-  --pad-ink: #0F172A;
-  --pad-edge: color-mix(in srgb, var(--pad-color) calc(20% + var(--pad-glow, 1) * 70%), var(--pad-gap-lit));
-  --pad-tone: color-mix(in srgb, black 22%, var(--pad-lit));
+  --pad-ink: #000;
+  --pad-edge: var(--pad-gap-lit);
+  --pad-tone: var(--pad-gap-lit);
   --pad-light: rgba(255, 255, 255, 0.24);
-  --pad-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
-  --pad-top: radial-gradient(closest-side at 50% var(--pad-middle), var(--pad-lit) 62%, var(--pad-rim) 100%);
+  --pad-top: linear-gradient(var(--pad-lit), var(--pad-lit));
 }
-@supports (color: color(from red xyz-d65 y y y)) {
-  /* Black or white ink, whichever reads better at the pad's luminance. */
-  .pad-on {
-    --pad-ink: color(from var(--pad-lit) xyz-d65 calc((0.18 - y) * 999) calc((0.18 - y) * 999) calc((0.18 - y) * 999));
-  }
-}
-
-@media (hover: hover) {
-  .pad-off:hover {
-    --pad-face: var(--pad-rubber-hover);
-  }
-  .pad-on:hover {
-    --pad-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 62%), var(--pad-lit));
-  }
-}
-
 /* Playhead: the accent runs round an unlit pad. A lit pad flares. */
 .pad.playhead-active {
   z-index: 2;
 }
 .pad-off.playhead-active {
-  --pad-face: color-mix(in srgb, var(--color-accent) 22%, var(--pad-rubber-hover));
   --pad-edge: var(--color-accent);
-  --pad-tone: color-mix(in srgb, black 30%, var(--color-accent));
+  --pad-tone: var(--color-accent);
 }
 .pad-on.playhead-active {
-  --pad-lit: color-mix(in srgb, white 22%, var(--pad-color));
-  --pad-edge: color-mix(in srgb, white 35%, var(--pad-color));
-  --pad-tone: color-mix(in srgb, black 10%, var(--pad-color));
-  --pad-rim: color-mix(in srgb, white 70%, var(--pad-color));
-  box-shadow: 0 1px 9px 2px color-mix(in srgb, var(--pad-color) 72%, transparent);
+  --pad-edge: white;
+  box-shadow: 0 1px 9px 2px var(--pad-color);
+}
+
+@supports (color: color-mix(in srgb, red, red)) {
+  /* Unlit: matt rubber, lighter where the top shoulder turns to the room. */
+  .pad-off {
+    --pad-top: radial-gradient(farthest-corner at 50% 36%,
+      color-mix(in srgb, white 9%, var(--pad-face)) 0%,
+      var(--pad-face) 55%,
+      color-mix(in srgb, black 9%, var(--pad-face)) 100%);
+  }
+  /* Lit: the colour glows through the rubber, hottest round the rim where it is
+     thin. */
+  .pad-on,
+  .split-segment-on {
+    --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%),
+      color-mix(in srgb, var(--pad-color) var(--pad-floor), var(--pad-rubber)));
+  }
+  .pad-on {
+    --pad-edge: color-mix(in srgb, var(--pad-color) calc(20% + var(--pad-glow, 1) * 70%), var(--pad-gap-lit));
+    --pad-tone: color-mix(in srgb, black 22%, var(--pad-lit));
+    --pad-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
+    --pad-top: radial-gradient(closest-side at 50% var(--pad-middle), var(--pad-lit) 62%, var(--pad-rim) 100%);
+  }
+  @media (hover: hover) {
+    .pad-on:hover {
+      --pad-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 62%), var(--pad-lit));
+    }
+  }
+  .pad-off.playhead-active {
+    --pad-tone: color-mix(in srgb, black 30%, var(--color-accent));
+  }
+  .pad-on.playhead-active {
+    --pad-lit: color-mix(in srgb, white 22%, var(--pad-color));
+    --pad-edge: color-mix(in srgb, white 35%, var(--pad-color));
+    --pad-tone: color-mix(in srgb, black 10%, var(--pad-color));
+    --pad-rim: color-mix(in srgb, white 70%, var(--pad-color));
+    box-shadow: 0 1px 9px 2px color-mix(in srgb, var(--pad-color) 72%, transparent);
+  }
+}
+
+@supports (color: color(from red xyz-d65 y y y)) {
+  /* Black or white, whichever reads better on the pad. */
+  .pad-on {
+    --pad-ink: color(from var(--pad-lit) xyz-d65 calc((0.18 - y) * 999) calc((0.18 - y) * 999) calc((0.18 - y) * 999));
+  }
+  /* Hover and the playhead lift the rubber, too light for a dark theme's own ink.
+     The legend sits by the brightest part of the face. */
+  .pad-off:is(.playhead-active, :hover) {
+    --pad-ink: color(from color-mix(in srgb, white 7%, var(--pad-face)) xyz-d65 calc((0.18 - y) * 999) calc((0.18 - y) * 999) calc((0.18 - y) * 999));
+  }
+  @media (hover: hover) {
+    .pad-off:hover {
+      --pad-face: var(--pad-rubber-hover);
+    }
+  }
+  .pad-off.playhead-active {
+    --pad-face: color-mix(in srgb, var(--color-accent) 22%, var(--pad-rubber-hover));
+  }
+}
+@supports not (color: color(from red xyz-d65 y y y)) {
+  /* Always black ink, so the quietest pads take more colour. */
+  .pad-on {
+    --pad-floor: 55%;
+  }
 }
 
 /* A short line printed on the left of the top face marks a bar start. */
@@ -379,7 +426,7 @@
 .pad > :is(.step-cell-spin, .step-cell-sticking, .full-view-pad-letter) {
   inset: var(--pad-press) 0 var(--pad-foot);
 }
-.pad-on > .full-view-pad-letter {
+.pad > .full-view-pad-letter {
   color: var(--pad-ink);
 }
 /* The full view writes a split pad's hand across its segments. */
