@@ -229,7 +229,7 @@
   --pad-corner: 8px;
   --pad-press: 0px;
   --pad-foot: calc(var(--pad-slot) + var(--pad-side) - var(--pad-press));
-  --pad-middle: 50% calc(50% - var(--pad-foot) / 2 + var(--pad-press) / 2);
+  --pad-middle: calc(50% - var(--pad-foot) / 2 + var(--pad-press) / 2);
   border-radius: 9px;
   padding: var(--pad-press) 0 var(--pad-foot);
   outline: 1px solid var(--pad-edge);
@@ -300,7 +300,7 @@
   --pad-tone: color-mix(in srgb, black 22%, var(--pad-lit));
   --pad-light: rgba(255, 255, 255, 0.24);
   --pad-rim: color-mix(in srgb, white calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
-  --pad-top: radial-gradient(closest-side at var(--pad-middle), var(--pad-lit) 62%, var(--pad-rim) 100%);
+  --pad-top: radial-gradient(closest-side at 50% var(--pad-middle), var(--pad-lit) 62%, var(--pad-rim) 100%);
 }
 @supports (color: color(from red xyz-d65 y y y)) {
   /* Black or white ink, whichever reads better at the pad's luminance. */
@@ -338,7 +338,7 @@
 /* A short line printed on the left of the top face marks a bar start. */
 .step-cell-bar-start {
   --pad-bar: linear-gradient(currentColor, currentColor)
-    left 4px top calc(50% - var(--pad-foot) / 2 + var(--pad-press) / 2) / 2px 45% no-repeat;
+    left 4px top var(--pad-middle) / 2px 45% no-repeat;
 }
 .step-cell-bar-start:is(.step-cell-split, .step-cell-split-master) {
   padding-left: 9px;
