@@ -3,54 +3,50 @@
 - Return handoff from Codex to lead, 2026-12-28
 - Dispatch [0032 quick lane](2026-12-28-0032-centre-pad-letters--lead-to-codex.md)
 - Draft [PR #72](https://github.com/PepperHorn-Group/drumlet/pull/72)
+- [Round two review](https://github.com/PepperHorn-Group/drumlet/pull/72#pullrequestreview-6523711268) at `98d4304f2c97f56d563f7efd47fdf25d20dd0f6b`
+- Tested code `d39d2dbe2abe2c6e04f11f3415507bdf609009c4`
 - Branch `orch/0032-centre-pad-letters`
-- Base `bd193d21305bb5abbbcf281480331c81090e8a28`
-- Browser baseline `fadd10ca8d481d30683a6cf2759f9b1392669d62` (dispatch acknowledgement only)
-- Tested code `e2950ff612645de98163fd938d0c4eecfd61549b`
 - Worktree `/home/shaun/.t3/worktrees/drumlet/t3-fd301540-9205924837da75c1`
 
-## Scope and outcome
+## Outcome
 
-Outcome **done**.
+Done. Removed cap-height trimming and used the same label class for each velocity mode. The pad’s velocity mode identifies the dot for a 1 px lift. The app uses its original spacing for hand-and-velocity pairs. The package moves paired labels and standalone editor capitals down one third of a pixel to keep the fallback font within tolerance. All 36 changed lines outside docs are in the three owned source files.
 
-The app's Paged and Endless views, the player and the editor centre velocity labels. The patch uses cap-height bounds for capitals and the dot, and flex centring for the lowercase labels. The spin uses the resting label's alignment and overlays its outgoing and incoming marks. The package now supplies the same 200 ms animation as the app.
+## Browser proof
 
-42 lines changed outside docs, all in the three owned source files. Note glyphs, pad styling and the player version were outside scope.
+Chromium headless shell 1248 at 390 × 844 and 1280 × 900 CSS px. The app opened a shared test groove and dismissed its start overlay. The standalone player and editor used built library exports in a static host. Drawn offsets come from visible pixel rows with text shadows suppressed. Positive offsets are below the pad midpoint.
 
-## Proof of done
+| View | Width | S | M | H | ● | R + M midpoint | R–M ink gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Paged | 390 | 0.00 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Endless | 390 | −0.17 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Embed | 390 | 0.00 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Player | 390 | 0.00 | −0.17 | −0.17 | 0.33 | 0.17 | 3.67 |
+| Editor | 390 | −0.17 | −0.33 | −0.33 | −0.17 | 0.17 | 8.67 |
+| Paged | 1280 | 0.00 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Endless | 1280 | −0.17 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Embed | 1280 | 0.00 | −0.17 | −0.17 | 0.33 | −0.17 | 3.67 |
+| Player | 1280 | 0.00 | −0.17 | −0.17 | 0.33 | 0.17 | 3.67 |
+| Editor | 1280 | 0.83 | 0.67 | 0.67 | 0.83 | 0.17 | 8.67 |
 
-Chromium headless shell 1248 on the local preview used 390 × 844 and 1280 × 900 CSS px viewports at device scale 3. The app loaded a shared test groove through its URL and dismissed the start overlay. The player and editor used built library exports and the scoped stylesheet, with a system monospace fallback.
+- On the reviewed head, the app and player gap was 1.67 px and the editor gap was 6.67 px. The fix restores the 3.67 px app and player gap and the 8.67 px editor gap. The largest paired offset across both fonts was 0.83 px. [Reviewed-head measurements](/tmp/drumlet-0032-round2/reviewed.json).
+- The editor chips for S, M, H, ● and pp through ff are all 18 px tall at both widths. On the reviewed head, capitals and the dot were 14.22 px while the lowercase chips were 18 px.
+- The standalone glyphs with JetBrains Mono were within 0.83 px. The Paged baseline on `fadd10c` was 7 px low for S, 6.83 px for M and H, and 8.33 px for the dot at both widths. The `pp` line box is now centred. The expanded split labels were within 0.50 px.
+- The accepted fallback limit is 1.50 px above centre. The worst fallback capital was 1.33 px above centre in the 390 px editor. Fallback measurements used device scale 6. [Fallback measurements](/tmp/drumlet-0032-round2/final-fallback.json).
+- The app and editor had 0 px jump in all eight spin checks. I clicked standalone and paired hits and compared the finished animation position to the resting label after the animation node disappeared. The app baseline jumped 10 px in Paged and 7 px in Endless at both widths.
 
-1. **Standalone marks and split pads passed.** Offsets below use the midpoint of the rendered glyph's changed pixel rows after removing its shadow. Positive means below the pad midpoint. The app's `pp` line box moved from +7.19 px to 0 px in Paged at both widths and is at 0 px in Endless, the player and the editor. The screenshots show its descenders. I clicked the split pad in Paged and measured all three expanded labels. Their maximum absolute offset was 0.50 px at both widths.
-2. **Paired labels passed.** The combined `R` and velocity ink in Paged and Endless measured −0.50 px at both widths. The player and editor also measured −0.50 px. The Paged baseline measured −0.17 px at both widths.
-3. **Spin handover passed.** I clicked standalone and paired hits to change their velocity in the app and editor. The probe finished the incoming CSS animation and compared the label centre with its resting centre after the animation node disappeared. The Paged and Endless baseline jumps were 10 px and 7 px respectively at both widths. The candidate measured 0 px in Paged, Endless, and the editor, including paired labels, across eight checks.
-4. **Screenshots captured.** App at 390 px [before](/tmp/drumlet-0032/before-app-390.png) and [after](/tmp/drumlet-0032/after-app-390.png). App at 1280 px [before](/tmp/drumlet-0032/before-app-1280.png) and [after](/tmp/drumlet-0032/after-app-1280.png). Library [player](/tmp/drumlet-0032/after-package-player-1280.png) and [editor](/tmp/drumlet-0032/after-package-editor-1280.png).
+[390 px measurements](/tmp/drumlet-0032-round2/final-390.json), [1280 px measurements](/tmp/drumlet-0032-round2/final-1280.json), [browser probe](/tmp/drumlet-0032-round2/measure.cjs).
 
-| View | Width | S before → after | M before → after | H before → after | ● before → after |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Paged | 390 | +7.00 → 0.00 | +6.83 → −0.17 | +6.83 → −0.17 | +8.33 → +0.33 |
-| Paged | 1280 | +7.00 → 0.00 | +6.83 → −0.17 | +6.83 → −0.17 | +8.33 → +0.33 |
-| Endless | 390 | +4.83 → −0.17 | +4.83 → −0.17 | +4.83 → −0.17 | +6.33 → +0.33 |
-| Endless | 1280 | +6.83 → −0.17 | +6.83 → −0.17 | +6.83 → −0.17 | +8.33 → +0.33 |
+App 390 px [before](/tmp/drumlet-0032/before-app-390.png) and [after](/tmp/drumlet-0032-round2/final-390-app-390.png). App 1280 px [before](/tmp/drumlet-0032/before-app-1280.png) and [after](/tmp/drumlet-0032-round2/final-1280-app-1280.png). Library [player](/tmp/drumlet-0032-round2/final-1280-player-1280.png) and [editor](/tmp/drumlet-0032-round2/final-1280-editor-1280.png).
 
-Across all 54 measured marks, the largest required offset was 0.83 CSS px. Evidence files are on this host. [Baseline 390](/tmp/drumlet-0032/baseline-390.json), [baseline 1280](/tmp/drumlet-0032/baseline-1280.json), [app measurements](/tmp/drumlet-0032/after.json), [library measurements](/tmp/drumlet-0032/after-package.json), [browser probe](/tmp/drumlet-0032/measure.cjs).
-
-## Verification
+## Build and CI
 
 ```sh
 npm ci && npm run typecheck && npm run lint && npm run build && npm run build:lib && npm run verify:lib && npm test
 ```
 
-Used Node 24.24.0 to match CI and `VITEST_MAX_WORKERS=2` for the loaded host. The first run without the worker cap timed out in one Full View test. The capped run passed all 439 tests across 31 files. Lint reported two existing hook-dependency warnings in `AuthModal.tsx`.
+- Static player graph **30,682 gzip bytes** on the candidate. A disposable worktree merged `06df25ba7c430aa446c04ede4db346916dd29597` into the candidate and passed `npm run build:lib && npm run verify:lib` at **30,700 bytes**, 16 below the 30,716-byte cap. Merge `48e2abc37b170ba2c0013ad221b660cdfd2c5ce0`. The worktree was removed and the merge stayed local. [Merge verification](/tmp/drumlet-0032-round2/merge-verify.log).
+- The failed GitHub assertion at `scripts/player-embed.check.mjs:1058` compared the failure message after waiting for any status text, so the loading message satisfied the wait. A controlled local probe held and then rejected the Full View import. It observed loading with `aria-busy=true` at the original predicate, then the expected failure message with `aria-busy=false`. The failed commit and the previous passing commit differ only in the handoff. The pad CSS does not control the import or status, and the CI log showed matching height and modal count. [CI failure](https://github.com/PepperHorn-Group/drumlet/actions/runs/52168089007/job/161316467022), [local probe](/tmp/drumlet-0032-round2/full-view-race.log).
+- On Node 24.24.0, the first run passed through library verification. With two Vitest workers, 437 of 439 tests passed. The Full View close test reached its wait limit before all inline sizes cleared, and the stock-groove editor test exceeded its 90 second limit. After `orch-deslop` reviewed the source diff and tightened the handoff prose, the full serial rerun passed all 439 tests with the same timeouts. Lint reported two existing hook-dependency warnings in `AuthModal.tsx`. [First verification](/tmp/drumlet-0032-round2/verify-first.log), [serial verification](/tmp/drumlet-0032-round2/verify-final.log).
 
-`orch-deslop` tightened the handoff prose and kept the source diff intact. [Full verification log](/tmp/drumlet-0032/verify-final.log).
-
-## Decisions made
-
-- Cap-height alignment handles both JetBrains Mono and the library host’s monospace fallback. The dot shifts up 1 px relative to those bounds. The hand and velocity pair shifts down 0.5 px to balance its two rows.
-- The player stylesheet scopes the animation names during its build. The static player graph is 30,711 gzip bytes against a 30,716-byte budget.
-- GBrain context came from `projects/drumlet`, which records the package CSS scoping requirement.
-
-## Follow-ups
-
-None.
+GBrain context came from `projects/drumlet`, which records the package CSS scoping requirement.
