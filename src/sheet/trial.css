@@ -1,0 +1,65 @@
+* { box-sizing: border-box }
+.trial {
+  margin: 0; color: #202439; background: #f7f6f1;
+  font: 16px/1.48 system-ui, sans-serif;
+}
+.desk { max-width: 900px; padding: 22px clamp(14px, 4vw, 32px) 48px; margin: auto }
+.masthead, .brand, .actions { display: flex; align-items: center; gap: 10px }
+.masthead { justify-content: space-between }
+.brand, .section-title, .title { font-family: ui-rounded, system-ui, sans-serif; font-weight: 800 }
+.brand { font-size: 22px; letter-spacing: -.9px }
+.pads {
+  align-self: flex-start; margin: 5px 15px 0 0; width: 10px; height: 10px;
+  background: #fc746b; box-shadow: 13px 0 #ffb44e, 0 13px #60bded, 13px 13px #46cda1; border-radius: 3px;
+}
+.badge { letter-spacing: 1px; font: bold 14px monospace; color: #555872 }
+.title { margin: 25px 0 0; letter-spacing: -1.6px; font-size: clamp(32px, 7vw, 46px) }
+.intro { margin: 4px 0 20px; max-width: 54ch }
+.print-panel, .scan, .review, .consent {
+  background: white; border: 1px solid #dfdfe5; border-radius: 19px;
+  padding: 18px; margin-top: 14px; box-shadow: 0 3px 0 #2024390a;
+}
+.section-title { font-size: 20px; line-height: 1.25; margin: 0; letter-spacing: -.5px }
+summary { cursor: pointer }
+.downloads { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 9px 7px; margin-top: 18px }
+.sheet-name, .custom { font-size: 15px; font-weight: 600 }
+.custom, .link { grid-column: 1 / -1 }
+.custom { border-top: 1px solid #e3e3e9; padding-top: 14px; margin-top: 7px }
+button, input { font: inherit; color: inherit; min-width: 0; border-radius: 11px; padding: 9px 11px; min-height: 44px }
+input { border: 1px solid #bdbdc8; width: 100% }
+button {
+  background: #eff2fa; border: 1px solid #d8dded; font-weight: 700;
+  cursor: pointer; box-shadow: 0 2px 0 #dde2eb;
+}
+button:active { transform: translateY(1px) }
+button:disabled { opacity: .65; cursor: default }
+button:focus-visible { outline: 3px solid #ce5000; outline-offset: 2px }
+.actions button { flex: 1 }
+.pdf { min-width: 49px }
+.hint, .intro { color: #4b5063 }
+.hint { margin: 9px 0 16px }
+.primary, .play { background: #77d7ff; border-color: #4ab9ed; box-shadow: 0 2px #4ab9ed }
+.send { width: 100% }
+.progress, .score, .sent, .print-status { margin: 13px 0 0; font-weight: 650; font-variant-numeric: tabular-nums }
+.print-status { color: #9e320c }
+.progress:empty, .sent:empty, .print-status:empty { display: none }
+.viewport { overflow: auto; max-height: 70vh; margin: 18px -12px 0; border: 1px solid #e0e4eb; border-radius: 5px }
+.page { position: relative; min-width: 100% }
+.straight { display: block; width: 100% }
+.boxes { position: absolute; display: grid }
+.box {
+  min-height: 0; border: 0; position: relative; padding: 0;
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+.box[aria-pressed="true"] { background: #0093ff33 }
+.box[aria-pressed="true"]::after {
+  content: ''; position: absolute; width: 39%; aspect-ratio: 1; border-radius: 50%; top: 8%; right: 6%;
+  background: #006ce0; box-shadow: 0 0 0 1px white; max-height: 80%;
+}
+.box.check { outline: 2px dashed #9a4700; outline-offset: -2px; background-color: #ffb30066 }
+.box.changed { box-shadow: inset 0 0 0 2px #08865c }
+.box:focus-visible { z-index: 1; outline: 3px solid #901cec }
+@media (max-width: 375px) {
+  .sheet-name, .pdf, .actions button { font-size: 14px }
+  .pdf { min-width: 41px; padding-inline: 8px }
+}
