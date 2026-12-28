@@ -12,7 +12,8 @@ import { useRunTransport } from './useRunTransport.js';
 const createSession: (options: CreateSessionOptions) => AudioFollowSession = audioFollowCorePlugin.createSession;
 
 const TRACK = 'kick';
-const COUNT_IN = 2_000;
+/** Two bars at 120 bpm. */
+const COUNT_IN = 4_000;
 const RUN = 2_000;
 
 const BAR = Array.from({ length: 16 }, (_, step) => step % 4 === 0 ? 3 : 0);
@@ -44,6 +45,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
   const now = () => (Date.now() - openedAt) / 1000;
   const speaker = {} as AudioNode;
   const clickOutputs: { connected: boolean }[] = [];
+  const countInClicks: { time: number; accent: boolean }[] = [];
   const ctx = {
     get currentTime() { return now(); },
     destination: speaker,
@@ -60,7 +62,10 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
         disconnect() { node.connected = false; },
       });
     },
-    createOscillator: () => ({ frequency: {}, connect() {}, start() {}, stop() {} }),
+    createOscillator: () => {
+      const frequency = { value: 0 };
+      return { frequency, connect() {}, start: (time: number) => countInClicks.push({ time, accent: frequency.value > 1_000 }), stop() {} };
+    },
   } as unknown as AudioContext;
 
   let submitted: { page: number; time: number }[] = [];
@@ -116,6 +121,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
   return {
     engine,
     loadInstruments,
+    onClaimChange,
     now,
     view: () => hook.result.current,
     /** Notes heard from `since` on, in seconds from it. */
@@ -123,8 +129,10 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     /** The page of each note heard from `since` on. */
     pagesHeard: (since: number) => heard(since).map(({ page }) => page),
     clicks: () => clicks,
+    countInClicks,
     countInAudible: () => clickOutputs.some((output) => output.connected),
     start: () => act(async () => { await hook.result.current.session.handleStartPlugin(); }),
+    startFailing: () => act(async () => { await hook.result.current.session.handleStartPlugin().catch(() => {}); }),
   };
 }
 
@@ -155,7 +163,7 @@ describe('the rhythm of a run', () => {
     const app = setup({ bars: [Array(16).fill(3)], changes: { bpm } });
     await app.start();
     const beat = 60_000 / bpm;
-    await wait(4 * beat);
+    await wait(8 * beat);
     const start = app.now() + 0.1;
     await wait(4 * beat + 1_000);
     expect(app.heard(start - 0.1)).toHaveLength(16);
@@ -205,6 +213,41 @@ describe('the rhythm of a run', () => {
     expect(app.view().session).toMatchObject({ pluginStatus: 'results', pluginResult: { accuracy: 100 } });
     expect(app.view().transport.isPlaying).toBe(false);
     expect(app.clicks()).toBe(0);
+  });
+});
+
+describe('the count-in', () => {
+  it.each([
+    ['4/4', 120, { beatsPerBar: 4, noteValue: '1/4' }],
+    ['3/4', 90, { beatsPerBar: 3, noteValue: '1/4' }],
+    ['6/8', 180, { beatsPerBar: 6, noteValue: '1/8' }],
+    ['12/8', 180, { beatsPerBar: 12, noteValue: '1/8' }],
+  ] as const)('is followed by the first step exactly two bars after its first click in %s', async (_label, bpm, meter) => {
+    // The other meters have fewer steps in a bar, and only the first one matters here.
+    const app = setup({ bars: [[3, ...Array(15).fill(0)]], changes: { bpm, ...meter } });
+    await app.start();
+    await wait(20_000);
+    const first = app.countInClicks[0]!.time;
+    expect(app.heard(first)).toEqual([+((2 * meter.beatsPerBar * 60) / bpm).toFixed(2)]);
+  });
+
+  it('shows each number while its click is heard, and rests in the pauses', async () => {
+    const app = setup({ outputLatency: 0.3 });
+    await app.start();
+    expect(app.countInClicks.map(({ time, accent }) => [+(time - app.countInClicks[0]!.time).toFixed(3), accent]))
+      .toEqual([[0, true], [1, false], [2, true], [2.5, false], [3, false], [3.5, false]]);
+    // The first click is scheduled a little ahead, and the speaker plays it 0.3 s later.
+    await wait(350);
+    expect(app.view().session.pluginCount).toBeNull();
+    const seen: string[] = [];
+    for (let half = 0; half < 8; half += 1) {
+      await wait(half === 0 ? 100 : 500);
+      const { number, resting, last } = app.view().session.pluginCount!;
+      seen.push(`${number}${resting ? ' rests' : ''}${last ? ' last' : ''}`);
+    }
+    expect(seen).toEqual(['1', '1 rests', '2', '2 rests', '1', '2', '3', '4 last']);
+    await wait(500);
+    expect(app.view().session.pluginCount).toBeNull();
   });
 });
 
@@ -372,8 +415,11 @@ describe('scoring', () => {
       return session;
     });
     act(() => app.view().session.setPluginInputMode('audio'));
-    await app.start();
-    await wait(COUNT_IN + 3_000);
+    act(() => { void app.view().session.handleStartPlugin(); });
+    await wait(2_900);
+    // Nothing comes between the count-in and the rhythm.
+    expect(app.countInClicks).toEqual([]);
+    await wait(100 + COUNT_IN);
     const start = app.now() + 0.1;
     await wait(RUN);
     expect(app.heard(start)).toEqual(BEATS);
@@ -406,6 +452,34 @@ describe('a run that can\'t start', () => {
     expect(app.view().session.pluginStatus).toBe('results');
   });
 
+  it.each([
+    ['later', async () => { throw new Error('no audio'); }],
+    ['at once', () => { throw new Error('no audio'); }],
+  ])('returns to the settings when the count-in fails %s', async (_when, startCountIn) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = setup();
+    const create = vi.spyOn(audioFollowCorePlugin, 'createSession')
+      .mockImplementationOnce((options) => ({ ...createSession(options), startCountIn }));
+    await app.startFailing();
+    await wait(COUNT_IN + RUN);
+    expect(create).toHaveBeenCalledOnce();
+    expect(app.view().session).toMatchObject({ pluginOpen: true, pluginStatus: 'setup', pluginCount: null, pluginError: expect.stringMatching(/sound didn’t start/) });
+    expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
+    expect(app.heard(0)).toEqual([]);
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'results', pluginError: '' });
+  });
+
+  it('returns to the settings when the session can\'t be made', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = setup();
+    vi.spyOn(audioFollowCorePlugin, 'createSession').mockImplementationOnce(() => { throw new Error('no session'); });
+    await app.startFailing();
+    expect(app.view().session).toMatchObject({ pluginStatus: 'setup', pluginError: expect.stringMatching(/sound didn’t start/) });
+    expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('returns to the settings when a sound doesn\'t load', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const app = setup();
@@ -424,7 +498,7 @@ describe('Stop', () => {
   it('drops a swung note that is still far off', async () => {
     const app = swung();
     await app.start();
-    await wait(8_000 + 2_150);
+    await wait(16_000 + 2_150);
     act(() => app.view().session.stopPluginSession());
     await wait(5_000);
     expect(app.heard(0)).toEqual([]);
@@ -439,7 +513,7 @@ describe('Stop', () => {
     expect(app.heard(0)).toEqual([]);
   });
 
-  it.each([['the count-in', 700], ['the run', COUNT_IN + 700]])('ends %s with no score and keeps the settings', async (_when, ms) => {
+  it.each([['the count-in', 200], ['a pause in the count-in', 1_800], ['the run', COUNT_IN + 700]])('ends %s with no score and keeps the settings', async (_when, ms) => {
     const app = setup();
     act(() => app.view().session.setSelectedModeId(CHALLENGE_PLUGIN_ID));
     act(() => {
@@ -448,9 +522,12 @@ describe('Stop', () => {
     });
     await app.start();
     await wait(ms);
+    if (ms === 1_800) expect(app.view().session.pluginCount).toMatchObject({ number: 2, resting: true });
     act(() => app.view().session.stopPluginSession());
     const stopped = app.now();
     expect(app.countInAudible()).toBe(false);
+    expect(app.view().session.pluginCount).toBeNull();
+    expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
     await wait(15_000);
     expect(app.heard(stopped)).toEqual([]);
     expect(app.clicks()).toBe(0);
@@ -496,8 +573,8 @@ describe('Stop', () => {
       startAudioCapture: () => new Promise((resolve) => { allow = () => resolve(capture); }),
     }));
     act(() => app.view().session.setPluginInputMode('audio'));
-    await app.start();
-    await wait(COUNT_IN + 100);
+    act(() => { void app.view().session.handleStartPlugin(); });
+    await wait(100);
     act(() => app.view().session.stopPluginSession());
     await act(async () => allow());
     await wait(5_000);

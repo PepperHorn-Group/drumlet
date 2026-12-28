@@ -10,6 +10,7 @@ import { exportToFile, importFromFile, loadDottlFromHash } from './state/project
 import { exportMidi } from './state/midiExport.js';
 import { maxLevel } from './audio/velocityConfig.js';
 import { isSplit, isMulti, effectiveStep } from './util/stepHelpers.js';
+import CountInNumber from './components/CountInNumber.js';
 import Grid from './components/Grid.js';
 import GrooveLock from './components/GrooveLock.js';
 import EndlessGrid from './components/EndlessGrid.js';
@@ -526,7 +527,7 @@ function Drumlet() {
     isPlaying, stop, run, loadInstruments, activePreset, setPlayMode,
   });
   const {
-    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCountdown,
+    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCount,
     pluginResult, pluginError, pluginRunSeconds, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
@@ -547,19 +548,40 @@ function Drumlet() {
     recordPadEvent(track.id);
   }, [audioEngine, pulsePadTrack, recordPadEvent, startAudioIfNeeded]);
 
+  /** Why a dropped file wasn't loaded. During a run it's easily missed, so it stays for a while after. */
+  const [dropNotice, setDropNotice] = useState('');
+  useEffect(() => {
+    if (!dropNotice || locked) return;
+    const timer = window.setTimeout(() => setDropNotice(''), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [dropNotice, locked]);
+
   const handleDrop = useCallback(async (file: File, trackIndex: number) => {
+    if (run.isClaimed()) {
+      setDropNotice('A track can’t change during a challenge. Drop the file again afterwards.');
+      return;
+    }
+    setDropNotice('');
+    const trackId = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks[trackIndex]?.id;
     try {
       setLoadingTracks((prev) => new Set([...prev, `drop-${trackIndex}`]));
       const audioBuffer = await audioEngine.loadCustomSample(file);
-      const track = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks[trackIndex];
-      if (!track || run.isClaimed()) return;
+      // The page, the tracks and their order can change while the file is decoded.
+      const tracks = stateRef.current.pages.map((page) => page.tracks).find((row) => row.some(({ id }) => id === trackId));
+      const track = tracks?.find(({ id }) => id === trackId);
+      if (!tracks || !track || run.isClaimed()) {
+        setDropNotice(track
+          ? `“${file.name}” wasn’t loaded, because a challenge started. Drop it again afterwards.`
+          : `“${file.name}” wasn’t loaded, because its track is gone.`);
+        return;
+      }
 
       customBuffersRef.current.set(track.id, audioBuffer);
 
       const name = file.name.replace(/\.[^.]+$/, '');
       dispatch({
         type: 'SET_TRACK_SOURCE',
-        trackIndex,
+        trackIndex: tracks.indexOf(track),
         sourceType: 'custom',
         customSampleName: file.name,
         name,
@@ -1505,7 +1527,7 @@ function Drumlet() {
                     onAddTrack={playMode ? undefined : () => dispatch({ type: 'ADD_TRACK' })}
                     onReorderTracks={playMode ? undefined : (fromIndex, toIndex) => dispatch({ type: 'REORDER_TRACK', fromIndex, toIndex })}
                     onOpenSoundPicker={playMode ? () => {} : handleOpenSoundPicker}
-                    onDrop={playMode ? () => {} : handleDrop}
+                    onDrop={playMode && !locked ? () => {} : handleDrop}
                     deleteMode={!playMode && deleteTrackMode}
                     onToggleDeleteMode={playMode ? undefined : () => setDeleteTrackMode((v) => !v)}
                     onPickTrackForDelete={playMode ? undefined : (i) => setPendingDeleteTrackIndex(i)}
@@ -1537,6 +1559,12 @@ function Drumlet() {
           <span className="loading-indicator-text text-xs font-medium text-muted">Loading sounds...</span>
         </div>
       )}
+
+      <div className="drop-notice-region pointer-events-none fixed inset-x-3 top-16 z-50 flex justify-center" role="status">
+        {dropNotice && (
+          <p className="drop-notice rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-text shadow-lg">{dropNotice}</p>
+        )}
+      </div>
 
       {playMode && currentPage && (
         <div className={`mpc-pads-wrap ${playMode ? 'pb-24' : ''}`}>
@@ -1623,7 +1651,7 @@ function Drumlet() {
         turnLengthSteps={pluginTurnLengthSteps}
         onSetTurnLengthSteps={setPluginTurnLengthSteps}
         status={pluginStatus}
-        countdown={pluginCountdown}
+        count={pluginCount}
         result={pluginResult as never}
         sourceLabel={pluginSourceItem?.title ?? activePreset?.name ?? 'Current pattern'}
         onStart={handleStartPlugin}
@@ -1634,6 +1662,8 @@ function Drumlet() {
         shareUrl={pluginShareUrl}
         audioDisclaimer="Audio mode currently uses basic onset detection and loose alignment scoring. Pads and keyboard are the more reliable input path."
       />
+
+      {pluginCount && <CountInNumber count={pluginCount} inFullView={fullViewOpen} />}
 
       {pendingDeleteTrackIndex != null && !locked && currentPage && (() => {
         const track = currentPage.tracks[pendingDeleteTrackIndex];

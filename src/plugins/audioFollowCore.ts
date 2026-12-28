@@ -5,21 +5,25 @@ import {
   getSequenceDurationSeconds,
 } from './timeline.js';
 import type { ExpectedHit, PerformanceEvent, ScorePolicy, ScoreResult } from './timeline.js';
+import { planCountIn, type CountIn } from './countIn.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
 import type { CapabilityPlugin } from './runtime.js';
+
+/** Time to schedule the first click before it sounds, in seconds. */
+const CLICK_LEAD = 0.1;
 
 interface AudioEngine {
   ensureRunning: () => Promise<AudioContext>;
   getContext: () => AudioContext;
 }
 
-function createMetronomeClick(ctx: AudioContext, when: number): void {
+function createMetronomeClick(ctx: AudioContext, when: number, accent: boolean): void {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';
-  oscillator.frequency.value = 880;
+  oscillator.frequency.value = accent ? 1320 : 880;
   gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.exponentialRampToValueAtTime(0.12, when + 0.01);
+  gain.gain.exponentialRampToValueAtTime(accent ? 0.2 : 0.12, when + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.1);
   oscillator.connect(gain);
   gain.connect(ctx.destination);
@@ -95,7 +99,8 @@ export interface AudioFollowSession {
   getDurationSeconds: () => number;
   /** When it's too late for any more hits to count. */
   getEndSeconds: () => number;
-  startCountIn: (countInBars?: number) => Promise<number>;
+  /** Schedules the clicks. `startsAt` is when the first one plays, on the audio clock. */
+  startCountIn: () => Promise<CountIn & { startsAt: number }>;
   recordEvent: (event: PerformanceEvent) => void;
   /** Sets when the first step is heard. The microphone isn't listened to until then. */
   setReferenceTime: (referenceTime: number) => void;
@@ -143,14 +148,12 @@ export const audioFollowCorePlugin: CapabilityPlugin & {
         const lastHit = expectedHits.at(-1)?.timeSec ?? 0;
         return Math.max(getSequenceDurationSeconds(state, pages.length), lastHit + scorePolicy.missMs / 1000);
       },
-      async startCountIn(countInBars = 1): Promise<number> {
+      async startCountIn() {
         const ctx = await audioEngine.ensureRunning();
-        const beatDuration = 60 / (state.bpm || 120);
-        const beatCount = countInBars * (state.beatsPerBar || 4);
-        for (let i = 0; i < beatCount; i += 1) {
-          createMetronomeClick(ctx, ctx.currentTime + (i * beatDuration));
-        }
-        return beatCount * beatDuration;
+        const startsAt = ctx.currentTime + CLICK_LEAD;
+        const countIn = planCountIn(state);
+        for (const { time, accent } of countIn.counts) createMetronomeClick(ctx, startsAt + time, accent);
+        return { ...countIn, startsAt };
       },
       recordEvent(event: PerformanceEvent): void {
         performanceEvents.push(event);

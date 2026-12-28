@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 
 interface ChallengeBarProps {
   modeName: string;
-  countdown: number;
   /** How long the run lasts, or null while its rhythm isn't playing. */
   runSeconds: number | null;
   /** With pads as input, Space would press a focused Stop, so focus stays on the bar, where the keys play pads. */
@@ -11,7 +10,7 @@ interface ChallengeBarProps {
 }
 
 /** Stands in for the plugin window during a count-in and a run, so the pads and the grid can be pressed. */
-export default function ChallengeBar({ modeName, countdown, runSeconds, focusStop, onStop }: ChallengeBarProps) {
+export default function ChallengeBar({ modeName, runSeconds, focusStop, onStop }: ChallengeBarProps) {
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
 
@@ -39,18 +38,7 @@ export default function ChallengeBar({ modeName, countdown, runSeconds, focusSto
     >
       <div className="challenge-bar-row mx-auto flex h-13 max-w-[1280px] items-center gap-3 px-3 md:px-6">
         <span className="challenge-bar-name min-w-0 flex-1 truncate font-display text-base font-semibold text-text md:text-lg">{modeName}</span>
-        {runSeconds === null ? countdown > 0 && (
-          <span className="challenge-bar-count flex shrink-0 items-baseline gap-2">
-            <span className="challenge-bar-count-label legend-strong text-sm max-[359px]:sr-only">Count in</span>
-            <span
-              key={countdown}
-              className="challenge-bar-count-value min-w-[1ch] font-mono text-[28px] leading-none font-bold text-text
-                motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:scale-80"
-            >
-              {countdown}
-            </span>
-          </span>
-        ) : <RunProgress seconds={runSeconds} />}
+        {runSeconds !== null && <RunProgress seconds={runSeconds} />}
         <button
           ref={stopRef}
           type="button"

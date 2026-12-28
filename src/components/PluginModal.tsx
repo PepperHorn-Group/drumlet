@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import ChallengeBar from './ChallengeBar.js';
 import { TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
+import type { Count } from '../plugins/countIn.js';
 import type { ModePlugin } from '../plugins/runtime.js';
 
 interface PluginResult {
@@ -32,7 +33,8 @@ interface PluginModalProps {
   turnLengthSteps: number;
   onSetTurnLengthSteps: (steps: number) => void;
   status: string;
-  countdown: number;
+  /** Where the count-in is, while it's heard. */
+  count: Count | null;
   result: PluginResult | null;
   sourceLabel?: string;
   onStart: () => void;
@@ -66,7 +68,7 @@ function PluginSession({
   turnLengthSteps,
   onSetTurnLengthSteps,
   status,
-  countdown,
+  count,
   result,
   sourceLabel,
   onStart,
@@ -90,8 +92,11 @@ function PluginSession({
     setHasStopped(status === 'setup');
   }
   let announcement = error || (hasStopped ? `${modeName} stopped.` : '');
-  if (isRunning) announcement = countdown > 1 ? `${modeName} is starting. Count-in.` : 'Last beat.';
-  else if (status === 'results' && result) announcement = `${modeName} finished. ${result.accuracy}%.`;
+  if (isRunning) {
+    if (count) announcement = count.last ? 'Last beat.' : `${modeName} is starting. Count-in.`;
+    // Before the count-in there may be a wait, such as for permission to use the microphone.
+    else announcement = status === 'running' ? 'Last beat.' : '';
+  } else if (status === 'results' && result) announcement = `${modeName} finished. ${result.accuracy}%.`;
 
   const windowRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -115,7 +120,6 @@ function PluginSession({
       {isRunning ? (
         <ChallengeBar
           modeName={modeName}
-          countdown={countdown}
           runSeconds={runSeconds}
           focusStop={inputMode !== 'pads'}
           onStop={onStop}
@@ -239,6 +243,8 @@ function PluginSession({
                   </>
                 )}
               </div>
+
+              <p className="plugin-mute-hint text-sm text-text md:text-xs">A track you mute during a run still counts towards the score.</p>
 
               <div className="plugin-modal-actions flex items-center gap-3 pt-1">
                 <button

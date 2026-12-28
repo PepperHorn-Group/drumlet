@@ -6,7 +6,7 @@ import { createInitialState, type SequencerState } from './state/sequencerReduce
 const { audio } = vi.hoisted(() => {
   // The grid reads it while loading.
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
-  return { audio: { openedAt: 0, played: [] as { id: string; time: number }[], volume: vi.fn() } };
+  return { audio: { openedAt: 0, played: [] as { id: string; time: number }[], volume: vi.fn(), decode: vi.fn(async (_file: File) => ({})), startError: false } };
 });
 
 vi.mock('./audio/useAudioEngine.js', () => {
@@ -20,8 +20,12 @@ vi.mock('./audio/useAudioEngine.js', () => {
   };
   const engine = {
     getContext: () => ctx,
-    ensureRunning: async () => ctx,
+    ensureRunning: async () => {
+      if (audio.startError) throw new Error('no audio');
+      return ctx;
+    },
     loadTrackInstrument: async () => {},
+    loadCustomSample: audio.decode,
     previewSound: async () => {},
     triggerNote: ({ id }: { id: string }, _velocity: number, time: number) => { audio.played.push({ id, time }); },
     updateTrackVolume: audio.volume,
@@ -35,7 +39,8 @@ vi.mock('./components/notationPrefetch.js', () => ({
   shouldPrefetchOnIdle: () => false,
 }));
 
-const COUNT_IN = 2_000;
+/** Two bars at 120 bpm. */
+const COUNT_IN = 4_000;
 const BAR = 2_000;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -82,6 +87,8 @@ beforeEach(() => {
   audio.openedAt = Date.now();
   audio.played = [];
   audio.volume.mockClear();
+  audio.decode.mockReset().mockImplementation(async () => ({}));
+  audio.startError = false;
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 });
 afterEach(() => {
@@ -220,16 +227,32 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
   it('is free again when the microphone is refused', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {
-      mediaDevices: { getUserMedia: async () => { throw new DOMException('', 'NotAllowedError'); } },
+      mediaDevices: { getUserMedia: () => new Promise((_, refuse) => { setTimeout(() => refuse(new DOMException('', 'NotAllowedError')), 500); }) },
     }));
     await open();
     await act(async () => { press('Plugins'); });
     press('Audio');
     await act(async () => { fireEvent.click(one('.plugin-start-btn')); });
     expect(locked()).toBe(true);
-    await wait(COUNT_IN + 100);
+    await wait(600);
     expect(one('.plugin-error')).not.toBeNull();
     expect(locked()).toBe(false);
+  });
+
+  it('is free again when the sound doesn\'t start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open();
+    audio.startError = true;
+    await start();
+    await wait(100);
+    expect(one('.plugin-error').textContent).toContain('sound didn’t start');
+    expect(locked()).toBe(false);
+  });
+
+  it('says in the settings that a muted track still counts', async () => {
+    await open();
+    await act(async () => { press('Plugins'); });
+    expect(one('.plugin-setup-panel, .plugin-modal').textContent).toContain('mute during a run still counts');
   });
 
   it('silences a track that\'s muted during the run, and still scores it', async () => {
@@ -244,5 +267,79 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     const later = audio.played.filter(({ time }) => time > mutedAt + 0.2).map(({ id }) => id);
     expect(later).toEqual(['track-1', 'track-1']);
     expect(result()).toContain('8 misses');
+  });
+});
+
+describe('a sample file dropped on a track', { timeout: 30_000 }, () => {
+  const drop = (row = 0) => act(async () => {
+    fireEvent.drop(all('.track-row')[row]!.querySelector('.track-controls')!, { dataTransfer: { files: [new File([], 'Clap.wav')], types: ['Files'] } });
+  });
+  const samples = async () => (await savedGroove()).pages.map(({ tracks }) => tracks.map((track) => track.customSampleName ?? null));
+  const NONE = [[null, null], [null, null]];
+  const notice = () => one('.drop-notice')?.textContent;
+  /** Leaves the file decoding until it's called. */
+  const holdDecoding = () => {
+    let finish = () => {};
+    audio.decode.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({}); }));
+    return () => act(async () => { finish(); });
+  };
+
+  it('replaces the sound of the track', async () => {
+    await open();
+    await drop(1);
+    expect(await samples()).toEqual([[null, 'Clap.wav'], [null, 'Clap.wav']]);
+    expect(notice()).toBeUndefined();
+  });
+
+  it('is refused during a run, whenever it would have been decoded', async () => {
+    await open();
+    await start();
+    await wait(COUNT_IN + 300);
+    const decoded = holdDecoding();
+    await drop();
+    const said = notice();
+    fireEvent.click(one('.challenge-bar-stop-btn'));
+    await decoded();
+    expect(await samples()).toEqual(NONE);
+    expect(said).toContain('can’t change during a challenge');
+    expect(notice()).toBe(said);
+    await wait(6_000);
+    expect(notice()).toBeUndefined();
+  });
+
+  it('isn\'t lost without a word when a run starts while it\'s decoded', async () => {
+    await open();
+    const decoded = holdDecoding();
+    await drop();
+    await start();
+    await wait(500);
+    await decoded();
+    expect(notice()).toContain('“Clap.wav” wasn’t loaded, because a challenge started');
+    await wait(COUNT_IN + BAR + 500);
+    expect(result()).toBeTruthy();
+    expect(notice()).toBeTruthy();
+    expect(await samples()).toEqual(NONE);
+  });
+
+  it('goes to the track it was dropped on, wherever that is by then', async () => {
+    await open();
+    const decoded = holdDecoding();
+    await drop(1);
+    key({ key: '2' });
+    fireEvent.click(one('.track-name-btn'));
+    fireEvent.click(one('.sound-picker-remove-btn'));
+    await decoded();
+    expect(await samples()).toEqual([['Clap.wav'], ['Clap.wav']]);
+  });
+
+  it('says so when its track is gone', async () => {
+    await open();
+    const decoded = holdDecoding();
+    await drop(0);
+    fireEvent.click(one('.track-name-btn'));
+    fireEvent.click(one('.sound-picker-remove-btn'));
+    await decoded();
+    expect(notice()).toContain('its track is gone');
+    expect(await samples()).toEqual([[null], [null]]);
   });
 });
