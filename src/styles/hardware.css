@@ -325,6 +325,11 @@
 .pad.playhead-active {
   z-index: 2;
 }
+/* Above the flare of the lit pads round it, which would lighten a mid-grey under
+   its letter. */
+:root[data-theme-custom] .pad-off {
+  z-index: 3;
+}
 .pad-off.playhead-active {
   --pad-edge: var(--color-accent);
   --pad-tone: var(--color-accent);
