@@ -54,3 +54,5 @@ Commit to the branch and push it. No PR. Write `docs/handoffs/2026-12-28-0033-t0
 ## Receiver ack
 
 I’ll check the reported errors locally against the lead's box numbers, tune the reader and correction view, and preserve the layout of earlier sheets when reading them. I’ll measure new square PDFs, unseen synthetic photos and alternating 12 MP scans. Once checks pass I’ll replace only the private trial site, keeping round 1 beside it. No owner image will be copied or sent anywhere. I’ll push this branch with the results and open no PR.
+
+The lead added two checks after dispatch. I’ll print separate rounded squares, compare them with the original ruled PDFs under matched conditions, and report the gap and size limits. I’ll test small, thin, uneven and off-centre children's marks, including marks at an edge. The target is at least 99% detected, every miss highlighted, and no hits on blanks.
