@@ -10,6 +10,9 @@ All notable changes to Drumlet are documented here.
   the player and the editor. Unlit pads are cool too. Dark is unchanged.
 - Names, icons and key hints on the challenge tap pads can be read in dark themes.
   They are black or white to suit the pad, as in light themes.
+- A muted track is dimmed the same way in Paged, Endless, the player's grid and the
+  full view. Its letters stay readable and its mute button keeps its full strength.
+  Endless tells screen readers that a track is muted.
 
 ### Added
 
@@ -54,6 +57,10 @@ All notable changes to Drumlet are documented here.
 
 ### Fixed
 
+- In the full view, a row that holds two pages dims a track only on the page where it
+  is muted. The dot on a hit without dynamics sits in the middle of its pad.
+- Letters on pads stay solid when a registered theme's pad colours are see-through.
+  Its hover colour also works in browsers without relative colours.
 - Changing the player's `groove` prop loads the new pattern, stops the previous
   groove if it was playing, and closes its full view.
 - Package smoke tests reject builds older than shared source and data files.

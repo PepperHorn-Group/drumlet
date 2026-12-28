@@ -96,6 +96,19 @@ describe('EndlessGrid', () => {
     expect(padAt(2, 17)).toEqual(['Ride, bar 2 beat 1, step 17, very loud', 'true']);
   });
 
+  it('dims muted pages and says so', () => {
+    const props = fixture();
+    const track = props.pages[1]!.tracks[1]!;
+    track.mute = true;
+    const { container } = render(<EndlessGrid {...props} />);
+    expect(Array.from(container.querySelectorAll('.endless-track-page'), page => page.classList.contains('track-muted')))
+      .toEqual([false, false, false, false, true, false]);
+    const spoken = Array.from(container.querySelectorAll('.step-cell'), pad => pad.getAttribute('aria-label')!)
+      .filter(name => name.includes('(muted)'));
+    expect(spoken).toHaveLength(16);
+    expect(spoken[0]).toMatch(`${track.name} (muted), bar 2 beat 1, step 17, `);
+  });
+
   it('seeks to global step 20 from the same cell when read-only', () => {
     const props = fixture();
     const { container } = render(<EndlessGrid {...props} editable={false} />);

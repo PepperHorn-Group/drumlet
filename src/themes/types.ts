@@ -43,12 +43,12 @@ export interface ThemeColors {
   border: string;
 
   /**
-   * Empty step-cell face — the "rubber pad" surface. Optional; defaults
-   * to white. Override in dark themes to avoid stark white pads against
-   * the dark canvas (e.g. warm cream / parchment for a Launchpad feel).
+   * Unlit step-pad rubber. Optional; without it the pads mix 14% of `text`
+   * into `card`. Letters turn black or white to suit an opaque colour. They
+   * can't allow for what shows through a see-through one.
    */
   cell?: string;
-  /** Empty step-cell hover. Optional; defaults to surface1 / gray-50. */
+  /** Unlit step-pad hover. Optional; defaults to the pad colour with 9.3% of `text`. */
   cellHover?: string;
 
   /** Primary action accent (default: track.sky). */

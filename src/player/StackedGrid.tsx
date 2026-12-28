@@ -50,7 +50,7 @@ function litVars(color: string, level: number) {
   return { '--pad-color': color, '--pad-mix': `${Math.round(level * 100)}%`, '--pad-glow': level.toFixed(2) };
 }
 
-const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart, active }: {
+const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart, active, muted }: {
   data: Step;
   sticking: string | undefined;
   color: string;
@@ -58,6 +58,7 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
   size: number;
   beatStart: boolean;
   active: boolean;
+  muted: boolean;
 }) {
   const effective = effectiveStep(data);
   const velocity = masterVelocity(effective);
@@ -68,7 +69,7 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
   const letter = hand || (split || small ? '' : getVelocityLabel(velocity, velMode));
   return (
     <span
-      className={`full-view-pad pad relative flex shrink-0 items-stretch justify-center overflow-hidden ${lit ? 'pad-on' : 'pad-off'} ${active ? 'playhead-active' : ''}`}
+      className={`full-view-pad pad relative flex shrink-0 items-stretch justify-center overflow-hidden ${lit ? 'pad-on' : 'pad-off'} ${active ? 'playhead-active' : ''} ${muted ? 'track-muted' : ''}`}
       style={{
         width: size, height: size, marginLeft: beatStart ? PAD_GAP + BEAT_GAP : PAD_GAP, borderRadius: Math.min(7, size / 4),
         ...(lit && litVars(color, getVelocityOpacity(velocity, velMode))),
@@ -85,7 +86,8 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
         <span
           className={`full-view-pad-letter absolute inset-0 flex items-center justify-center font-mono font-semibold leading-none ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}
           // On a small split pad the letter sits low, so that every part shows above it.
-          style={{ fontSize: Math.min(14, size * 0.75), ...(split && small && { top: '30%', bottom: 1 }) }}
+          // The font draws its dot low, so padding lifts that by 1 px.
+          style={{ fontSize: Math.min(14, size * 0.75), ...(split && small && { top: '30%', bottom: 1 }), ...(letter === '●' && { paddingBottom: 2 }) }}
         >
           {letter}
         </span>
@@ -94,9 +96,7 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
   );
 });
 
-const MUTED = 'opacity-40';
-
-const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, only, muted }: {
+const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, only }: {
   pages: SequencerState['pages'];
   meter: Meter;
   row: Row;
@@ -104,10 +104,9 @@ const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, o
   padHeight: number;
   /** Draw just this step, lit by the playhead. */
   only?: number;
-  muted?: boolean;
 }) {
   return (
-    <div className={`full-view-track flex ${muted ? MUTED : ''}`} style={{ height: padHeight + PAD_GAP }}>
+    <div className="full-view-track flex" style={{ height: padHeight + PAD_GAP }}>
       {Array.from({ length: only === undefined ? row.steps : 1 }, (_, index) => {
         const step = only ?? index;
         const { page, pageStep } = position(row.start + step, meter);
@@ -122,6 +121,7 @@ const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, o
             size={padHeight}
             beatStart={only === undefined && step > 0 && step % meter.stepsPerBeat === 0}
             active={only !== undefined}
+            muted={!!data?.mute}
           />
         );
       })}
@@ -129,7 +129,7 @@ const RowTrack = memo(function RowTrack({ pages, meter, row, track, padHeight, o
   );
 });
 
-function hitText(pages: SequencerState['pages'], track: number, row: Row, meter: Meter, manyBars: boolean) {
+function hitText(pages: SequencerState['pages'], track: number, row: Row, meter: Meter, manyBars: boolean, muted: boolean) {
   const hits: string[] = [];
   for (let step = row.start; step < row.start + row.steps; step++) {
     const { page, pageStep, bar, beat, part } = position(step, meter);
@@ -142,7 +142,7 @@ function hitText(pages: SequencerState['pages'], track: number, row: Row, meter:
     if (!hit && !hand) continue;
     const where = `${manyBars ? `bar ${bar} ` : ''}beat ${beat}${part ? ` step ${part + 1}` : ''}`;
     const what = !hit ? 'rest' : Array.isArray(effective) ? `split ${effective.map(strength).join(', ')}` : strength(effective);
-    hits.push(`${where} ${what}${hand ? ` ${hand}` : ''}`);
+    hits.push(`${where} ${what}${hand ? ` ${hand}` : ''}${data.mute && !muted ? ' muted' : ''}`);
   }
   return hits.join('; ') || 'no hits';
 }
@@ -206,7 +206,8 @@ const StackedRow = memo(function StackedRow({
   const last = position(row.start + row.steps - 1, meter);
   const targets = useMemo(() => beatTargets(row, meter), [row, meter]);
   const tracks = pages[0]!.tracks;
-  const isMuted = (track: number) => !!pages[first.page]?.tracks[track]?.mute;
+  /** On every page in the row. Pads and hits go by their own page. */
+  const isMuted = (track: number) => pages.slice(first.page, last.page + 1).every(page => page.tracks[track]?.mute);
   const headings = Array.from({ length: row.steps }, (_, step) => {
     const { page, pageStep, bar, beat, part } = position(row.start + step, meter);
     const section = pages[page]!.sectionHeadings?.find(heading => heading.step === pageStep)?.label
@@ -228,7 +229,7 @@ const StackedRow = memo(function StackedRow({
       <ul className="full-view-row-hits sr-only">
         {tracks.map((track, trackIndex) => (
           <li key={track.id} className="full-view-track-hits">
-            {track.name}{isMuted(trackIndex) && ' (muted)'}: {hitText(pages, trackIndex, row, meter, first.bar !== last.bar)}
+            {track.name}{isMuted(trackIndex) && ' (muted)'}: {hitText(pages, trackIndex, row, meter, first.bar !== last.bar, isMuted(trackIndex))}
           </li>
         ))}
       </ul>
@@ -240,9 +241,9 @@ const StackedRow = memo(function StackedRow({
             ))}
           </div>
           {tracks.map((track, trackIndex) => (
-            <div key={track.id} className={`full-view-row-track flex ${isMuted(trackIndex) ? MUTED : ''}`}>
+            <div key={track.id} className="full-view-row-track flex">
               <span
-                className="full-view-track-label shrink-0 truncate border-l-[3px] pl-1 font-display text-sm font-semibold text-text"
+                className={`full-view-track-label shrink-0 truncate border-l-[3px] pl-1 font-display text-sm font-semibold text-text ${isMuted(trackIndex) ? 'track-muted' : ''}`}
                 style={{ width: labelColumn, height: padHeight, lineHeight: `${padHeight}px`, borderLeftColor: track.color }}
               >
                 {labels[trackIndex]}
@@ -261,7 +262,7 @@ const StackedRow = memo(function StackedRow({
           aria-hidden="true"
         >
           {tracks.map((track, trackIndex) => (
-            <RowTrack key={track.id} pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} only={activeStep} muted={isMuted(trackIndex)} />
+            <RowTrack key={track.id} pages={pages} meter={meter} row={row} track={trackIndex} padHeight={padHeight} only={activeStep} />
           ))}
         </div>
       )}

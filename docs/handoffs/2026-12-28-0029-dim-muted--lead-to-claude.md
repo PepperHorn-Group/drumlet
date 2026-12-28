@@ -4,7 +4,7 @@
 - **Type:** dispatch (quick item)
 - **Ledger:** 0029 (from S69, S71, S78, S79 and the open half of S74) · **Spec:** none; this brief defines it
 - **Branch:** orch/0029-dim-muted, from `main` · **Worktree:** created by T3 · **Port:** 5490
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -52,3 +52,7 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-28-0029-dim-mut
 
 ---
 ## Receiver ack
+
+**Ack (claude, 2026-12-28).** One CSS rule in `hardware.css` dims a muted track's pads, colour stripe and name in Paged, Endless, the player's grid and the full view. It replaces the 40% opacity on whole rows, so that letters stay readable and the mute button stays at full strength. The full view and Endless take the mute from each page, and Endless says "(muted)" to screen readers. Along with that: S78, S79, the double-tap step of S74, and a check of the full view's `●`. I read `●` as the letter of a hit on a one-level track.
+
+One conflict outside my files: `scripts/app-full-view.check.mjs:433` expects an opacity of exactly 0.4 on a muted full-view row. CI doesn't run that script. Any rule that keeps the letters readable breaks the line, so I will leave the file alone and give the new assertion in the return handoff.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNewPatternState, type SequencerState, type Step } from '../state/sequencerReducer.js';
 import StackedGrid from './StackedGrid.js';
@@ -87,6 +87,40 @@ describe('StackedGrid', () => {
     const top = (width: number, step: number) => show(state, width, 800, step).all('.full-view-pad-letter')[0]!.style.top;
     expect(top(320, 0)).toBe('30%');
     expect([top(320, 1), top(1280, 0)]).toEqual(['', '']);
+  });
+
+  it.each([
+    [[true, false], ' muted; ', ''], [[false, true], '', ' muted; '],
+  ])('takes the mute of each pad from its own page: %j', async (mutes, first, second) => {
+    vi.stubGlobal('requestAnimationFrame', (task: () => void) => setTimeout(task));
+    const state = groove(2, 2);
+    state.pages.forEach((page, index) => { page.tracks[0]!.mute = mutes[index]!; });
+    const at = (step: number) => {
+      const { all } = show(state, 1280, 800, step);
+      expect(all('.full-view-row')).toHaveLength(1);
+      const [playing, other] = all('.full-view-playhead .full-view-pad').map(pad => pad.classList.contains('track-muted'));
+      expect(other).toBe(false);
+      return { all, playing };
+    };
+    expect([at(0).playing, at(16).playing]).toEqual(mutes);
+    const { all } = at(0);
+    await waitFor(() => expect(all('.full-view-track-label')).toHaveLength(2));
+    const pads = all('.full-view-row-track .full-view-pad').slice(0, 32).map(pad => pad.classList.contains('track-muted'));
+    expect(pads).toEqual([...Array(16).fill(mutes[0]), ...Array(16).fill(mutes[1])]);
+    expect(all('.full-view-track-label')[0]!.classList.contains('track-muted')).toBe(false);
+    const hits = all('.full-view-track-hits')[0]!.textContent!;
+    expect(hits).not.toContain('(muted)');
+    expect(hits).toContain(`bar 1 beat 1 hard right hand${first || '; '}`);
+    expect(hits).toContain(`bar 2 beat 1 hard right hand${second || '; '}`);
+  });
+
+  it('dims the name of a track that is muted on every page of the row', async () => {
+    vi.stubGlobal('requestAnimationFrame', (task: () => void) => setTimeout(task));
+    const state = groove(2, 2);
+    for (const page of state.pages) page.tracks[0]!.mute = true;
+    const { all } = show(state, 1280, 800);
+    await waitFor(() => expect(all('.full-view-track-label').map(name => name.classList.contains('track-muted'))).toEqual([true, false]));
+    expect(all('.full-view-track-hits')[0]!.textContent).toMatch(/\(muted\): bar 1 beat 1 hard right hand;/);
   });
 
   it('keeps letters inside the smallest pads', () => {

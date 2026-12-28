@@ -416,7 +416,7 @@ async function checkMatches(browser, origin, mode) {
     assert.equal(after.loopGroove, mode !== 'Endless');
   });
 
-  // A muted track is dim, as in the paged grid, and says so.
+  // A muted track is dim, as in the other grids, and says so.
   const oneMuted = makeGroove(4, 3);
   for (const { tracks } of oneMuted.pages) tracks[1].mute = true;
   await withApp(browser, origin, { mode, groove: oneMuted }, async page => {
@@ -424,13 +424,14 @@ async function checkMatches(browser, origin, mode) {
     await press(view(page), 'Play');
     await page.locator('.full-view-playhead').first().waitFor();
     const { rows, playhead, hits } = await view(page).evaluate(dialog => {
-      const opacities = selector => [...dialog.querySelectorAll(selector)].map(track => Number(getComputedStyle(track).opacity));
+      const muted = selector => [...dialog.querySelectorAll(selector)]
+        .map(track => [...track.querySelectorAll('.full-view-pad')].every(pad => pad.classList.contains('track-muted')));
       return {
-        rows: opacities('.full-view-row:first-child .full-view-row-track'), playhead: opacities('.full-view-playhead > *').slice(0, 4),
+        rows: muted('.full-view-row:first-child .full-view-row-track'), playhead: muted('.full-view-playhead > *').slice(0, 4),
         hits: [...dialog.querySelectorAll('.full-view-row:first-child .full-view-track-hits')].map(track => track.textContent.split(':')[0].trim()),
       };
     });
-    assert.deepEqual({ rows, playhead }, { rows: [1, 0.4, 1, 1], playhead: [1, 0.4, 1, 1] }, 'only the muted track is dim');
+    assert.deepEqual({ rows, playhead }, { rows: [false, true, false, false], playhead: [false, true, false, false] }, 'only the muted track is dim');
     assert.deepEqual(hits, ['Hi-hat', 'Snare (muted)', 'Kick', 'Crash']);
   });
 

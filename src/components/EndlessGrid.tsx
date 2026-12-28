@@ -69,13 +69,13 @@ const EndlessTrackPage = memo(function EndlessTrackPage({
 }) {
   const firstBar = pageIndex * Math.ceil(stepsPerPage / stepsPerBar) + 1;
   return (
-    <div className={`endless-track-page flex px-2 py-1 ${pageIndex > 0 ? 'endless-track-page-join' : ''}`}>
+    <div className={`endless-track-page flex px-2 py-1 ${pageIndex > 0 ? 'endless-track-page-join' : ''} ${track?.mute ? 'track-muted' : ''}`}>
       {track && Array.from({ length: stepsPerPage }, (_, step) => (
         <EndlessStep
           key={step}
           data={track.steps[step]}
           sticking={track.sticking?.[step]}
-          name={track.name}
+          name={track.name + (track.mute ? ' (muted)' : '')}
           color={track.color}
           velMode={track.velMode}
           globalStep={toGlobalStep(pageIndex, step, stepsPerPage)}

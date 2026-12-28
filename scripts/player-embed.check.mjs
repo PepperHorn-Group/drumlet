@@ -836,9 +836,11 @@ async function checkFullViewSlowClose(browser, origin, dir) {
         });
       });
     }, to === 'Grid');
-    if (twice && way === 'Close') assert.ok(await page.evaluate(() => {
+    if (twice && way === 'Close') assert.ok(await page.evaluate(async () => {
       const button = document.querySelector('.full-view-close-btn');
       button.click();
+      // React handles the first press once this task ends. Until then the second would count as a first one.
+      await new Promise(done => setTimeout(done));
       button.click();
       return document.querySelector('dialog').open;
     }), `${name}: a double tap closed the view at once`);
