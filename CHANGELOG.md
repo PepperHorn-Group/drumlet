@@ -8,6 +8,11 @@ All notable changes to Drumlet are documented here.
 
 - The light theme is white with a hint of light blue instead of cream, in the app,
   the player and the editor. Unlit pads are cool too. Dark is unchanged.
+- Names, icons and key hints on the challenge tap pads can be read in dark themes.
+  They are black or white to suit the pad, as in light themes.
+- A muted track is dimmed the same way in Paged, Endless, the player's grid and the
+  full view. Its letters stay readable and its mute button keeps its full strength.
+  Endless tells screen readers that a track is muted.
 
 ### Added
 
@@ -42,7 +47,9 @@ All notable changes to Drumlet are documented here.
 
 - While Practice Follow, Rhythm Challenge or Telephone counts in and runs, the
   plugin window shrinks to a slim bar at the top, so you can tap the pads. The
-  bar shows the count, the time left and Stop. Escape stops too.
+  bar shows the time left and Stop. Escape stops too.
+- A challenge counts in for two bars, with a large number over the grid that
+  changes with each click. In 4/4 it goes 1, 2, then 1 2 3 4.
 - The full view draws square pads, the same size in every row, and centres them
   with the track names on wide screens. A bar too long for one row splits evenly.
 - Step pads look like thick rubber drum-machine pads in the app, the player and
@@ -65,15 +72,22 @@ All notable changes to Drumlet are documented here.
   from the selected one with Chain, and every page in Endless and Telephone.
 - In the dark theme, the plugin window's mode cards are dark, so their names can be
   read.
-- If the microphone can't be used, a challenge returns to its settings and says
-  what to do.
+- If the microphone or the sound doesn't start, a challenge returns to its
+  settings and says what to do. The microphone starts before the count-in.
 - Stop in a challenge also drops a swung note that hasn't sounded yet.
 - The groove can't be changed while a challenge plays it, so what you see, hear and
   are scored on stay the same. Mute, volume, the view buttons and the full view
   still work, and the grid shows the page that's playing.
+- A sample file dropped on a track around a challenge can't change the track
+  afterwards or vanish. A message says it wasn't loaded.
+- A challenge's settings say that a track you mute during a run still counts.
 - The plugin window takes taps straight away after Stop or a microphone problem.
 - A long share link no longer pushes a challenge's score and buttons off the
   screen.
+- In the full view, a row that holds two pages dims a track only on the page where it
+  is muted. The dot on a hit without dynamics sits in the middle of its pad.
+- Letters on pads stay solid when a registered theme's pad colours are see-through.
+  Its hover colour also works in browsers without relative colours.
 - Changing the player's `groove` prop loads the new pattern, stops the previous
   groove if it was playing, and closes its full view.
 - Package smoke tests reject builds older than shared source and data files.

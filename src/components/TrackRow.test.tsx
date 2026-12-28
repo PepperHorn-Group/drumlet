@@ -81,11 +81,11 @@ it('announces bar 3 on page 3 of a four-bar stock groove', () => {
   expect(screen.getByRole('button', { name: 'Crash, bar 3 beat 1, step 1, empty', pressed: false })).toBeDefined();
 });
 
-it('marks only muted rows', () => {
+it('dims only muted rows', () => {
   const tracks = createNewPatternState().pages[0]!.tracks.slice(0, 2);
   tracks[1]!.mute = true;
   const { container } = render(<Grid
     {...gridProps} tracks={tracks} pageIndex={0} stepsPerPage={16} beatsPerBar={4} noteValue="1/4" stepValue="1/16"
   />);
-  expect(Array.from(container.querySelectorAll('.track-row'), row => row.classList.contains('track-row-muted'))).toEqual([false, true]);
+  expect(Array.from(container.querySelectorAll('.track-row'), row => row.classList.contains('track-muted'))).toEqual([false, true]);
 });

@@ -66,9 +66,15 @@
   /* the least track colour in a lit pad */
   --pad-floor: 20%;
 
+  /* laid over a muted track's pads: the card, or the Paged grid's faceplate */
+  --mute-veil: rgba(255, 255, 255, 0.6);
+  --mute-veil-face: rgba(240, 246, 251, 0.6);
+
   /* MPC tap pads */
   --pad-off-solid: #F1F8FC;
   --pad-bloom-strength: 45%;
+  /* tap pads lighter than the first number keep all the shade at their ends */
+  --pad-ease: (0.3 - y) / 0.06;
 }
 
 :root[data-theme="dark"],
@@ -113,9 +119,12 @@
   --pad-sheen: rgba(255, 255, 255, 0.11);
   /* enough for dark letters to read on the quietest pad */
   --pad-floor: 40%;
+  --mute-veil: rgba(30, 42, 71, 0.6);
+  --mute-veil-face: rgba(35, 42, 58, 0.6);
 
   --pad-off-solid: #2A3142;
   --pad-bloom-strength: 70%;
+  --pad-ease: (0.235 - y) / 0.02;
 }
 
 /* Custom (registered) themes: applyTheme sets data-theme-custom and
@@ -161,6 +170,8 @@
     --pad-rubber: var(--color-cell, color-mix(in srgb, var(--color-text) 14%, var(--color-card)));
     --pad-rubber-hover: var(--color-cell-hover, color-mix(in srgb, var(--color-text) 9.3%, var(--pad-rubber)));
     --pad-wall: color-mix(in srgb, black 42%, var(--pad-rubber));
+    --mute-veil: color-mix(in srgb, var(--color-card) 60%, transparent);
+    --mute-veil-face: var(--mute-veil);
   }
 }
 
@@ -268,6 +279,7 @@
   color: var(--pad-ink);
   background:
     var(--pad-bar, none),
+    var(--pad-veil, none),
     radial-gradient(farthest-side at 100% 0, transparent 100%, var(--pad-tone) calc(100% + 0.5px))
       left 1px bottom var(--pad-foot) / var(--pad-corner) var(--pad-corner) no-repeat,
     radial-gradient(farthest-side at 0 0, transparent 100%, var(--pad-tone) calc(100% + 0.5px))
@@ -382,7 +394,7 @@
 @supports (color: color(from red xyz-d65 y y y)) {
   /* Black or white, whichever reads better on the pad. */
   .pad-on {
-    --pad-ink: color(from var(--pad-lit) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6));
+    --pad-ink: color(from var(--pad-lit) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) / 1);
   }
   /* On a registered theme's dark rubber a quiet pad can take white ink. The
      light on its rim and shoulder then goes, so the letters read right across. */
@@ -395,7 +407,7 @@
      part of the face. */
   .pad-off:is(.playhead-active, :hover),
   :root[data-theme-custom] .pad-off {
-    --pad-ink: color(from color-mix(in srgb, white var(--pad-dome), var(--pad-face)) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6));
+    --pad-ink: color(from color-mix(in srgb, white var(--pad-dome), var(--pad-face)) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) / 1);
   }
   @media (hover: hover) {
     .pad-off:hover {
@@ -417,6 +429,11 @@
     --pad-ink: var(--pad-plain-ink);
     --pad-top: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil)), linear-gradient(var(--pad-face), var(--pad-face));
   }
+  @media (hover: hover) {
+    :root[data-theme-custom] .pad-off:hover {
+      --pad-face: var(--color-cell-hover, var(--pad-rubber));
+    }
+  }
 }
 
 /* A short line printed on the left of the top face marks a bar start. */
@@ -430,7 +447,7 @@
 
 /* Split pads cut the top face into segments. */
 .split-segment-on {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 26%), var(--pad-lit);
+  background: var(--pad-veil, none), linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 26%), var(--pad-lit);
 }
 .full-view-split + .full-view-split {
   margin-left: 1px;
@@ -464,13 +481,80 @@
   inset: var(--pad-press) 0 var(--pad-foot);
 }
 .pad > .full-view-pad-letter {
-  color: var(--pad-ink);
+  color: inherit;
 }
 /* The full view writes a split pad's hand across its segments. */
 .full-view-split ~ .full-view-pad-letter {
   color: #0F172A;
   background: linear-gradient(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.8)) center / 1.6ch 1.2em no-repeat;
 }
+
+/* ---- muted tracks --------------------------------------------------------- */
+
+/* One look in every grid. A veil in the colour of the panel fades the pads.
+   Letters are drawn over it, so they stay readable. */
+.pad:where(.track-muted, .track-muted *) {
+  --pad-veil: linear-gradient(var(--mute-veil), var(--mute-veil));
+  color: var(--color-text);
+}
+.sequencer-grid {
+  --mute-veil: var(--mute-veil-face);
+}
+/* The veil evens out a split pad's parts, so its letter needs no chip. A registered
+   theme's parts can stay too far apart for one ink: there the chip takes the card's
+   colour, which the theme's text reads on. */
+.track-muted :is(.split-sticking-letter, .full-view-pad-letter),
+.track-muted > .full-view-pad-letter {
+  color: inherit;
+  background: none;
+}
+:root[data-theme-custom] .track-muted .split-sticking-letter,
+:root[data-theme-custom] .track-muted > .full-view-split ~ .full-view-pad-letter {
+  color: var(--color-text);
+  background: linear-gradient(var(--color-card), var(--color-card)) center / 1.6ch 1.2em no-repeat;
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  .pad:where(.track-muted, .track-muted *):where(:not(.playhead-active)) {
+    color: color-mix(in srgb, var(--color-text) 85%, transparent);
+    outline-color: color-mix(in srgb, var(--pad-edge) 40%, transparent);
+  }
+  .pad-on.playhead-active:is(.track-muted, .track-muted *) {
+    --pad-edge: var(--pad-color);
+    box-shadow: var(--pad-flare) color-mix(in srgb, var(--pad-color) 40%, transparent);
+  }
+}
+@supports (color: color(from red xyz-d65 y y y)) {
+  /* A registered theme's text may not read on its own pads. */
+  :root[data-theme-custom] .pad:is(.track-muted, .track-muted *) {
+    --pad-mid: color-mix(in srgb, var(--color-card) 60%, var(--pad-lit, var(--pad-face)));
+    color: color(from var(--pad-mid) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) / 0.85);
+  }
+}
+@supports not (color: color(from red xyz-d65 y y y)) {
+  /* The ink can't suit the pad, so a registered theme's lit pads move away from it. */
+  :root[data-theme-custom] :is(.pad-on, .split-segment-on):is(.track-muted, .track-muted *) {
+    --pad-veil: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil)), linear-gradient(var(--mute-veil), var(--mute-veil));
+  }
+}
+/* Only the name fades beside the pads. A faded control would look locked. */
+.track-muted :is(.track-name-btn, .track-slim-title),
+.full-view-track-label.track-muted {
+  opacity: 0.55;
+}
+/* Endless has one name for all its pages, so it fades once they are all muted.
+   It fades by colour: opacity in these sticky labels makes WebKit draw every
+   scrolled frame about a sixth slower. */
+.endless-track-label:not(:has(~ .endless-track-page:not(.track-muted))) > .endless-track-name {
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+/* This label covers the pads that scroll under it, so only its stripe fades. */
+.endless-track-label:not(:has(~ .endless-track-page:not(.track-muted)))::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 -3px;
+  background: color-mix(in srgb, var(--color-card) 45%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cell-spin-in {
     animation: none;
@@ -516,13 +600,13 @@
   outline-offset: 2px;
 }
 
-/* White legends don't read on most colours in a light theme, so the name and icon
-   take the pad's own ink. The key hint's badge is half white: black reads on it
-   over any colour. */
-:root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > * {
+/* White legends don't read on most colours, so the name and icon take the pad's
+   own ink. The key hint's badge is half white: black reads on it over any
+   colour. */
+.mpc-pad > * {
   color: var(--pad-ink);
 }
-:root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > .mpc-pad-key {
+.mpc-pad > .mpc-pad-key {
   color: #000;
   background: rgba(255, 255, 255, 0.5);
 }
@@ -530,9 +614,9 @@
   /* A long name crosses the bright middle and the shaded ends. White ink needs
      the middle no lighter than the pad. Black ink on a pad only just light
      enough for it needs the ends no darker. */
-  :root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad {
+  .mpc-pad {
     --shine: clamp(0, (y - 0.18) * 1e6, 1);
-    --ease: clamp(0, min((y - 0.18) * 1e6, (0.3 - y) / 0.06), 1);
+    --ease: clamp(0, min((y - 0.18) * 1e6, var(--pad-ease)), 1);
     --pad-shine: color(from var(--pad-lit) xyz-d65
       calc(x + var(--shine) * (0.9505 - x)) calc(y + var(--shine) * (1 - y)) calc(z + var(--shine) * (1.0891 - z)));
     --pad-shade: color(from var(--pad-lit) xyz-d65
@@ -541,7 +625,7 @@
 }
 @supports not (color: color(from red xyz-d65 y y y)) {
   /* The ink is always black, so every legend gets a badge. */
-  :root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > * {
+  .mpc-pad > * {
     background: rgba(255, 255, 255, 0.5);
     border-radius: 6px;
   }
