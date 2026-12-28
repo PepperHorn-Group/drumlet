@@ -63,6 +63,8 @@ All notable changes to Drumlet are documented here.
   0.1 s before the first note, so playing with the rhythm scored as late.
 - A challenge scores the pages it plays: the selected page in Paged, every page
   from the selected one with Chain, and every page in Endless and Telephone.
+- In the dark theme, the plugin window's mode cards are dark, so their names can be
+  read.
 - If the microphone can't be used, a challenge returns to its settings and says
   what to do.
 - Stop in a challenge also drops a swung note that hasn't sounded yet.

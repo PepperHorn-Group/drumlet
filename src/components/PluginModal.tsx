@@ -156,7 +156,7 @@ function PluginSession({
                   className={`plugin-mode-card rounded-2xl border px-4 py-3 text-left cursor-pointer transition-colors
                     ${selectedModeId === plugin.manifest.id
                       ? 'border-sky bg-sky/10 text-text'
-                      : 'border-border bg-white hover:bg-gray-50 text-text'}`}
+                      : 'border-border bg-card hover:bg-gray-50 text-text'}`}
                   onClick={() => onSelectMode(plugin.manifest.id)}
                 >
                   <div className="plugin-mode-name text-sm font-display font-bold">{plugin.manifest.name}</div>
