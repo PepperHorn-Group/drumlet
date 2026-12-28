@@ -53,3 +53,7 @@ Open a draft PR against `main` and write `docs/handoffs/2026-12-28-0035-cool-lig
 
 ---
 ## Receiver ack
+<!-- implementer: claude (Opus 5.6) -->
+Acked 2026-12-28. The built-in light theme's cream surfaces, borders, shadows and unlit pads become white with a slight cool blue, at the same order of lightness. Only colour values change. Layout, pad construction, dark, accents and track colours stay.
+
+The scan for warm neutrals outside `hardware.css` found only the dark theme's cream, so I expect to change no component. Registered light themes inherit the light block's shadow colours. Those go cool too, and I will report the difference instead of keeping a warm copy for them. No open questions.
