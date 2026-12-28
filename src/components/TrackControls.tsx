@@ -1,8 +1,26 @@
-import { memo, useState, useRef, type DragEvent, type HTMLAttributes } from 'react';
+import { memo, useState, useRef, type CSSProperties, type DragEvent, type HTMLAttributes, type PointerEvent } from 'react';
 import type { Track, VelMode } from '../state/sequencerReducer.js';
 import { shortTrackLabel } from '../util/trackLabel.js';
 import GrooveLock, { useGrooveLocked } from './GrooveLock.js';
 import Knob from './Knob.js';
+
+/** Velocity has three settings: up and unlit, down and softly lit, down and fully lit. */
+const VEL_LIGHT: Record<VelMode, string> = { 1: '', 3: 'latch-on latch-soft', 7: 'latch-on' };
+const velName = (mode: VelMode) => `Velocity: ${mode} ${mode === 1 ? 'level' : 'levels'}`;
+
+const lift = (e: PointerEvent<HTMLButtonElement>) => { delete e.currentTarget.dataset.down; };
+/** Pushes the cap down under a finger at once. A touch browser can set `:active` late or not at all. */
+const press = {
+  onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    // A finger captures the button. Let go, so that leaving it is noticed.
+    if (e.pointerType === 'touch') e.currentTarget.releasePointerCapture(e.pointerId);
+    e.currentTarget.dataset.down = '';
+  },
+  onPointerUp: lift,
+  onPointerLeave: lift,
+  onPointerCancel: lift,
+};
 
 interface TrackControlsProps {
   track: Track;
@@ -117,53 +135,45 @@ function TrackControls({
 
         <div className="track-controls-spacer hidden md:block flex-1" />
 
-        <div className="track-msvl hidden lg:flex items-center gap-1">
+        <div className="track-msvl hidden lg:flex items-center gap-1 pr-0.5">
           <button
-            className={`track-mute-btn hw-btn relative font-legend font-semibold uppercase tracking-[0.12em] w-6 h-6 rounded text-xs cursor-pointer shrink-0 flex items-center justify-center
-              ${track.mute ? 'text-stop' : 'text-muted hover:text-text'}`}
+            className={`track-mute-btn latch-btn font-legend font-semibold w-6 h-6 text-xs cursor-pointer shrink-0 flex items-center justify-center
+              ${track.mute ? 'latch-on' : ''}`}
+            style={{ '--latch-color': 'var(--color-stop)' } as CSSProperties}
+            {...press}
             onClick={() => onChangeProp(trackIndex, 'mute', !track.mute)}
             title="Mute"
             aria-pressed={track.mute}
           >
-            <span
-              className={`track-mute-led hw-led absolute top-0.5 right-0.5 ${track.mute ? 'hw-led-on' : ''}`}
-              style={{ color: 'var(--color-stop)', width: 4, height: 4 }}
-              aria-hidden="true"
-            />
             <span className="track-mute-text">M</span>
           </button>
 
           <GrooveLock>
             <button
-              className={`track-solo-btn hw-btn relative font-legend font-semibold uppercase tracking-[0.12em] w-6 h-6 rounded text-xs cursor-pointer shrink-0 flex items-center justify-center
-                ${track.solo ? 'text-amber' : 'text-muted hover:text-text'}`}
+              className={`track-solo-btn latch-btn font-legend font-semibold w-6 h-6 text-xs cursor-pointer shrink-0 flex items-center justify-center
+                ${track.solo ? 'latch-on' : ''}`}
+              style={{ '--latch-color': 'var(--color-amber)' } as CSSProperties}
+              {...press}
               onClick={() => onChangeProp(trackIndex, 'solo', !track.solo)}
               title="Solo"
               aria-pressed={track.solo}
             >
-              <span
-                className={`track-solo-led hw-led absolute top-0.5 right-0.5 ${track.solo ? 'hw-led-on' : ''}`}
-                style={{ color: 'var(--color-amber)', width: 4, height: 4 }}
-                aria-hidden="true"
-              />
               <span className="track-solo-text">S</span>
             </button>
 
             <button
-              className={`track-vel-btn hw-btn relative w-6 h-6 rounded text-xs font-mono font-bold cursor-pointer shrink-0 flex items-center justify-center
-                ${(track.velMode || 3) > 1 ? 'text-lavender' : 'text-muted hover:text-text'}`}
+              className={`track-vel-btn latch-btn w-6 h-6 text-xs font-mono font-bold cursor-pointer shrink-0 flex items-center justify-center
+                ${VEL_LIGHT[track.velMode || 3]}`}
+              style={{ '--latch-color': 'var(--color-lavender)' } as CSSProperties}
+              {...press}
               onClick={() => {
                 const cur = track.velMode || 3;
                 const next: VelMode = cur === 1 ? 3 : cur === 3 ? 7 : 1;
                 onChangeVelMode(trackIndex, next);
               }}
+              aria-label={velName(track.velMode || 3)}
               title={`Velocity: ${track.velMode || 3} levels (click to cycle)`}
             >
-              <span
-                className={`track-vel-led hw-led absolute top-0.5 right-0.5 ${(track.velMode || 3) > 1 ? 'hw-led-on' : ''}`}
-                style={{ color: 'var(--color-lavender)', width: 4, height: 4 }}
-                aria-hidden="true"
-              />
               <span className="track-vel-text">{track.velMode || 3}</span>
             </button>
           </GrooveLock>
@@ -232,49 +242,41 @@ export const TrackMobilePanel = memo(function TrackMobilePanel({
         )}
       </GrooveLock>
       <button
-        className={`track-mute-btn hw-btn relative font-legend font-semibold uppercase tracking-[0.12em] w-9 h-9 rounded-lg text-sm cursor-pointer shrink-0 flex items-center justify-center
-          ${track.mute ? 'text-stop' : 'text-muted'}`}
+        className={`track-mute-btn latch-btn font-legend font-semibold w-9 h-9 text-sm cursor-pointer shrink-0 flex items-center justify-center
+          ${track.mute ? 'latch-on' : ''}`}
+        style={{ '--latch-color': 'var(--color-stop)' } as CSSProperties}
+        {...press}
         onClick={() => onChangeProp(trackIndex, 'mute', !track.mute)}
         title="Mute"
         aria-pressed={track.mute}
       >
-        <span
-          className={`track-mute-led hw-led absolute top-1 right-1 ${track.mute ? 'hw-led-on' : ''}`}
-          style={{ color: 'var(--color-stop)' }}
-          aria-hidden="true"
-        />
         <span className="track-mute-text">M</span>
       </button>
       <GrooveLock>
         <button
-          className={`track-solo-btn hw-btn relative font-legend font-semibold uppercase tracking-[0.12em] w-9 h-9 rounded-lg text-sm cursor-pointer shrink-0 flex items-center justify-center
-            ${track.solo ? 'text-amber' : 'text-muted'}`}
+          className={`track-solo-btn latch-btn font-legend font-semibold w-9 h-9 text-sm cursor-pointer shrink-0 flex items-center justify-center
+            ${track.solo ? 'latch-on' : ''}`}
+          style={{ '--latch-color': 'var(--color-amber)' } as CSSProperties}
+          {...press}
           onClick={() => onChangeProp(trackIndex, 'solo', !track.solo)}
           title="Solo"
           aria-pressed={track.solo}
         >
-          <span
-            className={`track-solo-led hw-led absolute top-1 right-1 ${track.solo ? 'hw-led-on' : ''}`}
-            style={{ color: 'var(--color-amber)' }}
-            aria-hidden="true"
-          />
           <span className="track-solo-text">S</span>
         </button>
         <button
-          className={`track-vel-btn hw-btn relative w-9 h-9 rounded-lg text-sm font-mono font-bold cursor-pointer shrink-0 flex items-center justify-center
-            ${(track.velMode || 3) > 1 ? 'text-lavender' : 'text-muted'}`}
+          className={`track-vel-btn latch-btn w-9 h-9 text-sm font-mono font-bold cursor-pointer shrink-0 flex items-center justify-center
+            ${VEL_LIGHT[track.velMode || 3]}`}
+          style={{ '--latch-color': 'var(--color-lavender)' } as CSSProperties}
+          {...press}
           onClick={() => {
             const cur = track.velMode || 3;
             const next: VelMode = cur === 1 ? 3 : cur === 3 ? 7 : 1;
             onChangeVelMode(trackIndex, next);
           }}
+          aria-label={velName(track.velMode || 3)}
           title={`Velocity: ${track.velMode || 3} levels`}
         >
-          <span
-            className={`track-vel-led hw-led absolute top-1 right-1 ${(track.velMode || 3) > 1 ? 'hw-led-on' : ''}`}
-            style={{ color: 'var(--color-lavender)' }}
-            aria-hidden="true"
-          />
           <span className="track-vel-text">{track.velMode || 3}</span>
         </button>
       </GrooveLock>

@@ -53,4 +53,10 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-29-0039-latchin
 ---
 ## Receiver ack
 
-_(implementer restates the task here)_
+**Acked** 2026-12-29, claude (opus), on `orch/0039-latching-track-buttons` from 2341364.
+
+Each track's mute, solo and velocity buttons lose their corner LED and become rubber buttons with a dome and a side wall, like the pads. A press pushes the button down under the finger. Mute and solo then stay down and light all over until the next click brings them back up. Velocity has three levels, so it goes up and unlit (1), down and softly lit (3), down and fully lit (7), unless that reads badly on screen. The action stays on click, so dragging off cancels it.
+
+They get their own class. `.hw-btn` and `.hw-led` stay as they are for the transport and the player. The edits to `TrackControls.tsx` stay small because PR #77 changes it too. I change only the files listed as mine.
+
+No questions. GBrain: read `projects/drumlet`; its lesson from 0022 applies (no transition on anything that must follow the beat or a press).

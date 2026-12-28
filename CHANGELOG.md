@@ -13,6 +13,10 @@ All notable changes to Drumlet are documented here.
 - A muted track is dimmed the same way in Paged, Endless, the player's grid and the
   full view. Its letters stay readable and its mute button keeps its full strength.
   Endless tells screen readers that a track is muted.
+- Mute, solo and velocity on each track are rubber buttons like the pads. They push
+  in under your finger, stay in while they're on, and light up all over. Velocity
+  is up and unlit at 1 level, softly lit at 3 and fully lit at 7, and screen
+  readers hear its level.
 
 ### Added
 
