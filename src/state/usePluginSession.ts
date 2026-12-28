@@ -44,10 +44,30 @@ interface AudioFollowCore {
   }) => SessionHandle;
 }
 
-/** `useTransport` puts the first step this long after Play, in seconds. */
+/** `useTransport` submits each step this long before it sounds, in seconds, the first one included. */
 const RHYTHM_LEAD = 0.1;
-/** A run stops the groove this long before its end, in seconds. By then the next loop's first step is submitted. */
-const RHYTHM_TAIL = 0.025;
+/** `useTransport` looks for steps to submit this often, in seconds. */
+const RHYTHM_TICK = 0.025;
+/** In seconds. */
+const FADE = 0.03;
+
+/**
+ * Fades what's sounding and drops it, with any notes submitted but not yet due. smplr can't fade a kit's
+ * samples itself: its `stop` cuts them off, which clicks.
+ */
+async function silence(engine: AudioEngine) {
+  const ctx = engine.getContext();
+  const instruments = [...engine.instrumentsRef.current.values()].map((entry) => entry.instrument);
+  for (const { output } of instruments) {
+    output.input.gain.setValueAtTime(1, ctx.currentTime);
+    output.input.gain.linearRampToValueAtTime(0, ctx.currentTime + FADE);
+  }
+  await new Promise((resolve) => window.setTimeout(resolve, FADE * 1000 + 10));
+  for (const instrument of instruments) {
+    instrument.stop({ time: 0 });
+    instrument.output.input.gain.setValueAtTime(1, ctx.currentTime + 0.01);
+  }
+}
 
 /**
  * An audio engine for one session, whose sound can be cut off. The count-in is scheduled in full when it
@@ -156,10 +176,14 @@ export function usePluginSession({
     pluginTimerRefs.current = [];
   }, []);
 
-  /** Stops the groove, drops notes due after `time` (now, if left out) and fades any still sounding by then. */
-  const stopRhythm = useCallback((time?: number) => {
+  const isPlayingRef = useRef(isPlaying);
+  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+
+  const silenceRef = useRef<Promise<void> | null>(null);
+  const stopRhythm = useCallback(() => {
     stop();
-    for (const { instrument } of audioEngine.instrumentsRef.current.values()) instrument.stop({ time });
+    silenceRef.current ??= silence(audioEngine).finally(() => { silenceRef.current = null; });
+    return silenceRef.current;
   }, [audioEngine, stop]);
 
   const endSession = useCallback(() => {
@@ -175,7 +199,7 @@ export function usePluginSession({
 
   const stopPluginSession = useCallback(() => {
     endSession();
-    stopRhythm();
+    void stopRhythm();
     setPluginStatus('setup');
     setPluginCountdown(0);
   }, [endSession, stopRhythm]);
@@ -254,7 +278,7 @@ export function usePluginSession({
     const sessionState = normalizeSequencerState(state);
     if (!sessionState) return;
 
-    stopRhythm();
+    void stopRhythm();
 
     const sessionEngine = createMutableEngine(audioEngine);
     muteCountInRef.current = sessionEngine.mute;
@@ -303,21 +327,36 @@ export function usePluginSession({
         pluginCaptureRef.current = capture;
       }
 
-      // The groove may be playing, because Play and Space work during the count-in. Start it again from the top.
-      stopRhythm();
+      // Play and Space work during the count-in, so the groove may be playing. Either way, start from the top.
+      if (isPlayingRef.current) await stopRhythm();
+      else stop();
+      if (ended()) return;
       await handlePlay();
       if (ended()) {
-        stopRhythm();
+        void stopRhythm();
         return;
       }
       const startsAt = ctx.currentTime + RHYTHM_LEAD;
       setReferenceTime(startsAt);
 
       const duration = session.getDurationSeconds();
-      pluginTimerRefs.current.push(
-        window.setTimeout(() => stopRhythm(startsAt + duration), (RHYTHM_LEAD + duration - RHYTHM_TAIL) * 1000),
-        window.setTimeout(() => finalizePluginRun(selectedModePlugin.manifest.id), (duration * 1000) + 120),
-      );
+      const endsAt = startsAt + duration;
+      const stepDuration = duration / (sessionState.pages.length * sessionState.stepsPerPage * pluginLoops);
+      const nextLoopSubmittedAt = endsAt - RHYTHM_LEAD;
+      // Halfway between submitting the last step and the next loop's first. 75 ms is enough for a late timer.
+      const margin = Math.min(0.075, Math.max(0, stepDuration - RHYTHM_TICK) / 2);
+      // Timers can run ahead of the sound on a busy device, so ask the audio clock.
+      const whenSoundReaches = (time: number, action: () => void) => {
+        const left = time - ctx.currentTime;
+        if (left <= 0) action();
+        else pluginTimerRefs.current.push(window.setTimeout(() => whenSoundReaches(time, action), left * 1000));
+      };
+      whenSoundReaches(nextLoopSubmittedAt - margin, () => {
+        // In time, the last notes can ring out. A timer that's later still has to take the next loop back.
+        if (ctx.currentTime < nextLoopSubmittedAt) stop();
+        else void stopRhythm();
+      });
+      whenSoundReaches(endsAt + 0.02, () => finalizePluginRun(selectedModePlugin.manifest.id));
     }, countInDuration * 1000);
 
     pluginTimerRefs.current.push(startTimerId);
@@ -333,6 +372,7 @@ export function usePluginSession({
     selectedModePlugin,
     setPlayMode,
     state,
+    stop,
     stopRhythm,
   ]);
 

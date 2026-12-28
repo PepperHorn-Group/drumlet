@@ -35,6 +35,9 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- While Practice Follow, Rhythm Challenge or Telephone counts in and runs, the
+  plugin window shrinks to a slim bar at the top, so you can tap the pads. The
+  bar shows the count, the time left and Stop. Escape stops too.
 - The full view draws square pads, the same size in every row, and centres them
   with the track names on wide screens. A bar too long for one row splits evenly.
 - Step pads look like thick rubber drum-machine pads in the app, the player and
@@ -47,6 +50,13 @@ All notable changes to Drumlet are documented here.
 
 ### Fixed
 
+- A challenge always plays its rhythm, from the first step: on Retry, when the
+  groove was already playing, and when Play is pressed during the count-in. The
+  rhythm stops when the challenge ends.
+- Challenge scores are timed from the first note you hear. They were timed from
+  about 0.1 s before it, so playing with the rhythm scored as late.
+- A long share link no longer pushes a challenge's score and buttons off the
+  screen.
 - Package smoke tests reject builds older than shared source and data files.
 
 ## [0.1.4.0] - 2026-10-22

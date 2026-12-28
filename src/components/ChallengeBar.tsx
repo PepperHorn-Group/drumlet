@@ -44,7 +44,7 @@ export default function ChallengeBar({ modeName, countdown, runSeconds, focusSto
         <span className="challenge-bar-name min-w-0 flex-1 truncate font-display text-base font-semibold text-text md:text-lg">{modeName}</span>
         {total === null ? countdown > 0 && (
           <span className="challenge-bar-count flex shrink-0 items-baseline gap-2">
-            <span className="challenge-bar-count-label legend-strong text-sm">Count in</span>
+            <span className="challenge-bar-count-label legend-strong text-sm max-[359px]:sr-only">Count in</span>
             <span
               key={countdown}
               className="challenge-bar-count-value min-w-[1ch] font-mono text-[28px] leading-none font-bold text-text
@@ -57,7 +57,7 @@ export default function ChallengeBar({ modeName, countdown, runSeconds, focusSto
         <button
           ref={stopRef}
           type="button"
-          className="challenge-bar-stop-btn hw-btn flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4"
+          className="challenge-bar-stop-btn hw-btn flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3 md:px-4"
           onClick={onStop}
           onKeyDown={(e) => {
             // The app's own Space shortcut would play or stop the groove instead of pressing the button.
