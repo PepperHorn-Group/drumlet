@@ -12,6 +12,24 @@
 
 **Outcome: done.** Mute, solo and velocity are rubber caps in a dark slot. A press pushes the cap all the way in. On, it stays in, 1 px short of the bottom, and lights all over. The LEDs are gone. The first round's checks are on d960f79. Fix round 1 is on f936ab8 and replaces what it repeats.
 
+### Fix round 3: review of 0ba8487
+
+**P2, grey ink next to the threshold: fixed.** Only the ink and rim lines in `latch.css` changed. The factor is now `1e12`, not `1e6`, with a small offset. Browsers hold `y` in steps of about 1.5e-8 near 0.18, so no colour lands between black and white, and a tie goes to white. The rim is worked out from the ink. It uses only `calc()` and `clamp()`, so the `@supports` test is unchanged.
+
+841 colours either side of the threshold (256 greys, 101 P3 greens, and steps of 1e-6 and 1e-8 around each flip), read as computed colours:
+
+| | Chromium, before → after | WebKit, before → after |
+|---|---|---|
+| Grey inks | 168 → 0 | 169 → 0 |
+| Grey rims | 1 → 0 | 1 → 0 |
+| Lowest ink on cap | 1.31 → 4.54 | 1.28 → 4.54 |
+
+- **`color(display-p3 0.20 0.53 0)`:** WebKit's ink was grey and is now white. Chromium's was black and still is. The lowest lit letter, read from pixels, is 4.59 in WebKit and 4.58 in Chromium, held and unheld, at 1280 and 390.
+- **Seven earlier themes** (light, dark, plum, both near-threshold greys, one outside sRGB, one see-through): lowest 4.57 in Chromium and 4.61 in WebKit, at 1280 and 390, with hover at 1280.
+- **Light and dark look exactly the same** as 0ba8487. In the app, 0 of 144 button pictures differ by a pixel (Chromium). On a small page of lit buttons, neither engine differs by a pixel.
+- **Pads and tap pads, not changed:** this colour does not turn their letters grey in either engine, at any velocity mix. Their formula has the same weakness, though: 82 to 84 of the 841 colours give a grey letter on both, in both engines. One example is `color(srgb 0.461363 0.461363 0.461363)`, unrounded `0.46136345791362765`, in Chromium. At full strength no 8-bit grey (`#000000` to `#ffffff`) is close enough to do it.
+- **Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The static entry is 30,694 and `style.css` 66,138 bytes, as before. The preview on 5517 is this build.
+
 ### Fix round 2: review of 1d60191
 
 **P2, a theme colour outside sRGB: fixed.** The ink was picked from the unclipped colour, and the screen paints a clipped one. `latch.css` now clamps the cap's red, green and blue to 0–1 once, and the cap and the ink both use the result. That is the only change.
@@ -31,7 +49,7 @@ Clamping matches what both browsers paint closely enough to pick the right ink. 
 - **Light and dark look exactly the same.** Every track button on six rows, held and unheld, at 1280 and 390: 0 of 144 pictures differ by a single pixel from 1d60191 (Chromium).
 - **WebKit "before" wasn't measured.** The reviewer had 4.30.
 - **Hover in WebKit at 1280** was measured again only for two of the see-through themes, lowest 6.81. The rest of the WebKit runs at 1280 used a touch profile with no hover, to finish on a machine with a load up to 73. At 1280, hover passed for every theme in Chromium, lowest 4.84.
-- **Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The static entry is 30,694 and `style.css` 66,138 bytes, as before. The preview on 5517 is this build, and round 2's is in `build-r2/`.
+- **Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The static entry is 30,694 and `style.css` 66,138 bytes, as before. Round 2's preview is in `build-r3/`.
 
 ### Fix round 1: review of 3cb4479
 
