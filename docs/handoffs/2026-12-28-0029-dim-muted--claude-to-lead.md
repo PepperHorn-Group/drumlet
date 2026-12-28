@@ -12,12 +12,62 @@
 
 **Outcome: done.** A muted track is dimmed by one rule in Paged, Endless, the player's grid and the full view.
 
+### Fix round 1: review of c938cc1
+
+Both findings are fixed in `hardware.css`. `DESIGN.md` has one more sentence.
+
+**1. Late notes in WebKit.** Two separate things, reproduced in WebKit 2359:
+
+- **Most of the late notes came from the review's script.** It rewrites the `:has()` rules during playback, and `main` has none to rewrite. Changing a rule makes WebKit restyle all 3,072 pads. In a copy of that script, one or two runs each:
+
+  | | No rewrites | Rewrites |
+  |---|---|---|
+  | `main` | 0 of 608 late | 131 of 304 late (two unrelated rules rewritten) |
+  | c938cc1 | 0 of 605 late | 122 of 304 late |
+
+- **c938cc1 was still slower to draw**, by 16% per scrolled frame. The cause was `opacity` on the Endless names, which sit in sticky labels. Without it, the same stylesheet was 2% slower than `main`. The names now fade by colour at the same strength. Mixing the muted colours into each pad, with no extra layer, was no faster, so the veil stays.
+
+Timing against `main` (3261980), 16 tracks × 12 pages × 16 steps at 140 BPM. Playback alternates 2.5-second windows of the two builds. "Fixed steps" moves the playhead by hand and compares the best time for each step, which is steadier.
+
+| | Playback frame rate | Worst window, fps | Late notes, `main` | Late notes, here | Fixed steps, time per frame |
+|---|---|---|---|---|---|
+| WebKit, Endless, half muted | -8% (-16 to +2) | 2.8 → 2.0 | 9 of 1,548 | 13 of 1,545 | +5% |
+| WebKit, Endless, none | -5% (-11 to +4) | 3.1 → 3.0 | 15 of 2,008 | 5 of 2,077 | -1% |
+| WebKit, full view, half | +7% (-15 to +34) | 4.8 → 3.3 | 3 of 1,097 | 14 of 1,090 | -2% |
+| WebKit, full view, none | +3% (-8 to +17) | 5.9 → 6.0 | 94 of 3,533 | 21 of 3,519 | +1% |
+| Chromium 4x slower, Endless, half | -13% (-32 to +9) | 6.5 → 3.9 | 106 of 206 | 96 of 204 | +2% |
+| Chromium 4x slower, Endless, none | -19% (3 pairs) | 4.0 → 3.2 | 218 of 309 | 241 of 331 | +2% |
+| Chromium 4x slower, full view, half | -11% (-27 to +7) | 5.2 → 4.8 | 193 of 373 | 196 of 339 | -10% |
+| Chromium 4x slower, full view, none | -14% (-44 to +16) | 5.3 → 6.1 | 324 of 920 | 386 of 941 | +4% |
+
+- **The review's scenario without the rewrites:** 0 of 1,207 notes late here and 0 of 1,198 on `main`, four runs each. Frames: 312 here, 344 on `main`, so 9% fewer.
+- **Worst run:** WebKit, Endless, half muted: 13 late notes in one 2.5-second window, by up to 131 ms, at 2.0 fps. `main`'s worst in the same case was 64 ms.
+- **"No late notes" isn't met in the playback runs, for `main` either.** Other projects' tests kept this machine about half busy throughout. Ranges are 95% intervals.
+- **Chromium's playback numbers are weak:** 3 to 8 pairs, on a machine up to 95% busy. The fixed steps are the better guide there. `main` against itself varied by up to 11%.
+- **Endless with half muted is inside the 10% limit with little to spare.**
+
+The scripts and both builds are in `~/.cache/0029r1/` (`pair.mjs`, `fixed.mjs`, `rev2.mjs`) for the next review.
+
+**2. Split letter in a registered theme.** The letter on a muted split pad now sits on a small chip in the card's colour, in the theme's text colour. Built-in themes don't need it and don't get it. Lowest contrast over 8 track colours, including white, black and mid-grey, in Paged, Endless and the full view:
+
+| Theme | Split letters, before → after | Other letters |
+|---|---|---|
+| The reviewer's charcoal | 2.52 → 7.46 | 3.66 |
+| Charcoal, no relative colours | not measured → 7.81 | 5.39 |
+| Two more registered themes | 4.10 → 13.38 | 4.10 |
+| Built-in light | 4.42, unchanged | 4.42 |
+| Built-in dark | **2.75**, unchanged | **2.75** |
+
+Built-in dark is under 3:1 only for a pure white track. The app's palette has no white, but an embedded groove could use it. I left it alone.
+
+**Look:** in the built-in themes, the full view and Paged are identical to c938cc1. In Endless only the names differ, by at most 7 of 255 levels. New pictures: `charcoal-split-letter-{paged,endless,full}-1280-before-after.png`, before on top.
+
 ### Size and the merge with #77
 
 The lead asked for 30 bytes or less, a trial merge with #77, and a clear difference between muted and locked.
 
 - **Static entry:** 30,694 of 30,716 bytes, 23 more than `main` (it was 37). Endless now fades a name with `:has()` in CSS. A browser without `:has()` still dims the pads but not the Endless name.
-- **Merged locally** with `orch/0037-challenge-bar` at 9d97684 and `main` at cd93e40, not pushed: **30,706 bytes**, 10 to spare. `verify:lib`, typecheck, the app build and 528 of 528 tests pass.
+- **Merged locally** with `orch/0037-challenge-bar` at 9d97684 and `main` at 919f835, not pushed: **30,706 bytes**, 10 to spare. `verify:lib`, typecheck, the app build and 528 of 528 tests pass.
 - **One conflict:** `CHANGELOG.md`, under "Fixed". Keep both sets of entries. `TrackRow.tsx`, `EndlessGrid.tsx` and `DESIGN.md` merge by themselves.
 - **Muted and locked look different.** #77 dims locked buttons to 50% and leaves names, pads, mute and volume alone. A muted track dims its name and pads and leaves its controls alone. I stopped fading the volume row on a muted track, because it looked locked. Checked in the merged build during a Practice Follow count-in: `muted-and-locked-with-0037-{light,dark}-1280.png`.
 - **Nothing else looks different from 4f9be1e.** 12 pictures of Paged, Endless and the player's grid: Paged at 1280 differs in the volume row. Two of Endless differ only in the corner where "Loading sounds" shows. The rest are identical.
@@ -37,7 +87,7 @@ The lead asked for 30 bytes or less, a trial merge with #77, and a clear differe
 
 Browser checks ran in headless Chromium on production builds. "Before" is 3261980. Muting while playing, the main contrast table, the `●` and the double tap were measured at 4f9be1e, before the size changes and the fix round.
 
-- **Pictures: pass.** 28 files in `~/.local/state/drumlet-0031-pads/shots-muted/`: before and after for each grid, light and dark, at 390 and 1280. `all-grids-after-{light,dark}-1280.png` puts the grids together. `mixed*` shows a groove whose pages differ.
+- **Pictures: pass.** 31 files in `~/.local/state/drumlet-0031-pads/shots-muted/`: before and after for each grid, light and dark, at 390 and 1280. `all-grids-after-{light,dark}-1280.png` puts the grids together. `mixed*` shows a groove whose pages differ.
 - **Muting while playing: pass in Paged.** Six toggles at 140 bpm, at 1280 and 390: the look changes by the next frame, no row or pad moves, and 0 of 99 and 0 of 98 notes were late. A muted pad under the playhead has a full-strength edge, and a hit also glows.
   - Endless and the full view have no mute button, so I muted in Paged and switched to Endless while playing. In three runs each, alone on the machine, this branch had no late notes and `main` had 5, 9 and 0. One earlier run of this branch had 11 late, while 40 screenshots were being taken.
 - **Different mutes per page: pass.** The new tests in `StackedGrid.test.tsx` fail on `main` in both directions (`expected [ false, false ] to deeply equal [ true, false ]`), with the class name swapped for the old `opacity-40`. They pass here.
