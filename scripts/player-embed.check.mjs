@@ -481,7 +481,7 @@ async function checkFullViewRows(browser, origin, dir) {
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 2');
     await page.keyboard.press('End');
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bar 1, beat 4');
-  }, { viewport: [375, 700] });
+  }, { viewport: [375, 500] });
 
   // Turning the phone upright shows more than the sideways rows fill, so the browser scrolls to the top.
   await withMessage(browser, origin, dir, { groove: 'made-4x8', bpm: 200, reduced: 1 }, async (page, root) => {
@@ -498,7 +498,7 @@ async function checkFullViewRows(browser, origin, dir) {
   }, { viewport: [812, 375] });
 
   // Tap the ninth pad of bar 2, then press Enter on beat 4.
-  await withMessage(browser, origin, dir, { groove: 'made-4x8', bpm: 20 }, async (page, root) => {
+  await withMessage(browser, origin, dir, { groove: 'made-8x8', bpm: 20 }, async (page, root) => {
     await playMessage(page, root);
     await expand(root).click();
     await rowsDrawn(page);
