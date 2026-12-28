@@ -62,5 +62,7 @@ Browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIGHT_C
 ---
 ## Receiver ack
 
+Claude (Opus 5.6), 2026-12-28. Look B becomes the only step pad, in the shared `.pad` rules, so the app, the player and the editor all get it. Look A, `data-pads` and `?pads=` don't come across. The unlit light pads get one warmer rubber value, shown beside the design round's grey. `Cell.tsx` marks a bar start with a class and `TrackRow.tsx` marks a muted row with one. The dark rules cover the player's own `data-theme="dark"`, and registered themes mix the rubber from their cell colour. The MPC tap pads keep today's look through rules of their own. A resting pad draws no shadow, filter, text shadow or border. I measure frames against today's pads in WebKit 2359, and size on this branch and on a local merge with #68, which I don't push. No questions.
+
 ---
 ## Return
