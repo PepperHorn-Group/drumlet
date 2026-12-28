@@ -45,6 +45,8 @@ All notable changes to Drumlet are documented here.
 
 ### Fixed
 
+- Changing the player's `groove` prop loads the new pattern, stops the previous
+  groove if it was playing, and closes its full view.
 - Package smoke tests reject builds older than shared source and data files.
 
 ## [0.1.4.0] - 2026-10-22

@@ -101,15 +101,24 @@ describe('DrumletPlayer', () => {
     const ref = createRef<DrumletPlayerHandle>();
     const onReady = vi.fn();
     const onStop = vi.fn();
-    const element = (input: GrooveInput) => <DrumletPlayer groove={input} ref={ref} onReady={onReady} onStop={onStop} chrome="minimal" />;
+    const updatedReady = vi.fn();
+    const updatedStop = vi.fn();
+    const element = (input: GrooveInput, updated = false) => (
+      <DrumletPlayer groove={input} ref={ref} chrome="minimal"
+        bpm={updated ? 94 : 120} view={updated ? 'paged' : 'endless'} display={updated ? 'notation' : 'grid'}
+        onReady={updated ? updatedReady : onReady} onStop={updated ? updatedStop : onStop}
+      />
+    );
     const { container, rerender } = render(element(first()));
     const key = await readyKey(container);
     await act(async () => ref.current!.play());
-    await act(async () => rerender(element(next())));
+    await act(async () => rerender(element(next(), true)));
     expect(playKey(container)).toBe(key);
     expect(key.getAttribute('aria-label')).toBe('Stop');
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(onStop).not.toHaveBeenCalled();
+    expect(updatedReady).not.toHaveBeenCalled();
+    expect(updatedStop).not.toHaveBeenCalled();
     expect(audio.dispose).not.toHaveBeenCalled();
   });
 
@@ -146,19 +155,49 @@ describe('DrumletPlayer', () => {
     }
   });
 
-  it('reloads a changed groove and tears down its previous playback', async () => {
+  it('reloads a changed stock groove and tears down its previous playback', async () => {
     const ref = createRef<DrumletPlayerHandle>();
     const onReady = vi.fn();
-    const element = (stock: string) => <DrumletPlayer groove={{ stock }} ref={ref} onReady={onReady} chrome="minimal" />;
+    const onStop = vi.fn();
+    const element = (stock: string) => (
+      <DrumletPlayer groove={{ stock }} ref={ref} onReady={onReady} onStop={onStop} chrome="minimal" />
+    );
     const { container, rerender } = render(element(groove));
     const first = await readyKey(container);
     await act(async () => ref.current!.play());
-    rerender(element('country-train-beat'));
+    rerender(element('rock-basic-8ths'));
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
+    expect(container.querySelectorAll('.step-cell')).toHaveLength(256);
     const next = playKey(container);
     expect(next).not.toBe(first);
     expect(next?.getAttribute('aria-label')).toBe('Play');
     expect(audio.dispose).toHaveBeenCalledTimes(1);
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the last of two rapid groove changes and recovers from invalid input', async () => {
+    const onReady = vi.fn();
+    const onError = vi.fn();
+    const element = (input: GrooveInput) => (
+      <DrumletPlayer groove={input} chrome="none" onReady={onReady} onError={onError} />
+    );
+    const { container, rerender } = render(element(groove));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+
+    const invalid = { share: 'bad-code' };
+    rerender(element(invalid));
+    rerender(element(project));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
+    expect(container.querySelectorAll('.step-cell')).toHaveLength(48);
+    expect(onError).not.toHaveBeenCalled();
+
+    rerender(element(invalid));
+    expect((await screen.findByRole('alert')).textContent).toBe('Invalid groove share code.');
+    expect(onError).toHaveBeenCalledTimes(1);
+    rerender(element({ stock: groove }));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(3));
+    expect(container.querySelectorAll('.step-cell')).toHaveLength(96);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each<[string, GrooveInput, GrooveError['code']]>([
@@ -274,7 +313,8 @@ describe('DrumletPlayer', () => {
     const ref = createRef<DrumletPlayerHandle>();
     const onStep = vi.fn();
     const onReady = vi.fn();
-    const { unmount } = render(<DrumletPlayer groove={groove} onStep={onStep} onReady={onReady} ref={ref} />);
+    const onStop = vi.fn();
+    const { unmount } = render(<DrumletPlayer groove={groove} onStep={onStep} onReady={onReady} onStop={onStop} ref={ref} />);
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     vi.useFakeTimers();
     try {
@@ -288,6 +328,7 @@ describe('DrumletPlayer', () => {
       const scheduled = audio.triggerNote.mock.calls.length;
       await act(async () => unmount());
       expect(audio.dispose).toHaveBeenCalledTimes(1);
+      expect(onStop).not.toHaveBeenCalled();
       act(() => vi.advanceTimersByTime(1000));
       expect(audio.triggerNote).toHaveBeenCalledTimes(scheduled);
       expect(vi.getTimerCount()).toBe(0);
@@ -441,6 +482,7 @@ describe('full view', () => {
     rerender(element(share));
     expect(dialog()).toBeNull();
     await readyKey(container);
+    expect(container.querySelectorAll('.step-cell')).toHaveLength(48);
     fireEvent.click(openButton()!);
     await closeButton();
     unmount();

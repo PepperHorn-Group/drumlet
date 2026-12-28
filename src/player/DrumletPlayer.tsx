@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
-  forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo,
-  useReducer, useRef, useState, type CSSProperties, type Ref,
+  forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo,
+  useReducer, useRef, useState, type CSSProperties, type RefObject,
 } from 'react';
 import EndlessGrid from '../components/EndlessGrid.js';
 import Knob from '../components/Knob.js';
@@ -65,14 +65,17 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   { groove, chrome = 'full', theme = 'light', className, onReady, onError, ...options }, ref,
 ) {
   const key = useMemo(() => grooveKey(groove), [groove]);
-  const [resolution, setResolution] = useState<{ key: GrooveKey; result?: ResolvedGroove }>({ key });
+  const [source, setSource] = useState({ key, groove });
+  const [resolution, setResolution] = useState<{ source: typeof source; result: ResolvedGroove }>();
   const playbackRef = useRef<DrumletPlayerHandle>(null);
-  const reportError = useEffectEvent((error: Error) => onError?.(error));
-  const reportReady = useEffectEvent(() => onReady?.());
-  const resolveCurrentGroove = useEffectEvent(() => resolveGrooveAsync(groove));
-  const nameCurrentGroove = useEffectEvent(() => grooveName(groove));
-  const grooveChanged = !Object.is(resolution.key, key);
-  if (grooveChanged) setResolution({ key });
+  const reportResolution = useEffectEvent((result: ResolvedGroove) => {
+    if ('state' in result) onReady?.();
+    else onError?.(result.error);
+  });
+  if (!Object.is(source.key, key)) setSource({ key, groove });
+
+  // On unmount, let the audio child run its usual cleanup.
+  useLayoutEffect(() => () => { playbackRef.current = null; }, []);
 
   useImperativeHandle(ref, () => ({
     async play() { await playbackRef.current?.play(); },
@@ -82,21 +85,20 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
 
   useEffect(() => {
     let active = true;
-    void resolveCurrentGroove().then(
-      state => { if (active) setResolution({ key, result: { state, name: nameCurrentGroove() } }); },
+    void resolveGrooveAsync(source.groove).then(
+      state => { if (active) setResolution({ source, result: { state, name: grooveName(source.groove) } }); },
       cause => {
         if (!active) return;
         const error = cause instanceof Error ? cause : new Error(String(cause));
-        setResolution({ key, result: { error } });
-        reportError(error);
+        setResolution({ source, result: { error } });
       },
     );
     return () => { active = false; };
-  }, [key]);
+  }, [source]);
 
-  const current = grooveChanged ? undefined : resolution.result;
+  const current = resolution?.source === source ? resolution.result : undefined;
   useEffect(() => {
-    if (current && 'state' in current) reportReady();
+    if (current) reportResolution(current);
   }, [current]);
 
   return (
@@ -119,7 +121,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
 type ResolvedPlayerProps = Omit<DrumletPlayerProps, 'groove' | 'theme' | 'className' | 'onReady'> & {
   name?: string;
   initialState: SequencerState;
-  playbackRef: Ref<DrumletPlayerHandle>;
+  playbackRef: RefObject<DrumletPlayerHandle | null>;
 };
 
 function ResolvedPlayer({
@@ -127,6 +129,8 @@ function ResolvedPlayer({
   fullView = true, bpm, playbackRef, ...playbackOptions
 }: ResolvedPlayerProps) {
   const [state, dispatch] = useReducer(sequencerReducer, initialState);
+  // Stop before the audible child clears its handle and disposes its audio.
+  useLayoutEffect(() => () => playbackRef.current?.stop(), [playbackRef]);
   const [viewSetting, setView] = useState({ prop: initialView, value: initialView });
   const [display, setDisplay] = useState(initialDisplay);
   const [tempoEdit, setBpm] = useState<{ prop?: number; value?: number }>({ prop: bpm });
@@ -166,7 +170,7 @@ function ResolvedPlayer({
 
 function AudiblePlayer({ options, playbackRef, ...surface }: PlayerSurfaceProps & {
   options: Parameters<typeof usePlayerPlayback>[1];
-  playbackRef: Ref<DrumletPlayerHandle>;
+  playbackRef: RefObject<DrumletPlayerHandle | null>;
 }) {
   const playback = usePlayerPlayback(surface.state, options);
   const { play, stop, seek: seekTransport } = playback;
