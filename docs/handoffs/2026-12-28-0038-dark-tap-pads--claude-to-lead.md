@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0038 · **Brief:** [lead to claude](2026-12-28-0038-dark-tap-pads--lead-to-claude.md)
 - **Branch:** orch/0038-dark-tap-pads · **Worktree:** `/home/shaun/.t3/worktrees/drumlet/t3-a6d8fa17-473664283d99fc65`
-- **PR:** PR_URL
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/78
 - **Base commit:** cd676e9, with `main` at 3a844c8 (#76) merged in
 - **Status:** open
 
@@ -19,7 +19,7 @@
 
 ### Where the lighting changed
 
-Widening the rule alone also took shade off the ends of six more track colours at rest, which read without it. `--pad-ease` stops that. In the built-in dark theme, for the 8 track colours:
+Widening the rule alone also took shade off the ends of five more track colours at rest, which read without it. `--pad-ease` stops that. In the built-in dark theme, for the 8 track colours:
 
 | Pads | Lighting |
 |---|---|
