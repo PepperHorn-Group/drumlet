@@ -15,7 +15,7 @@
 ### What changed
 
 - `hardware.css`: a new class, `latch-btn`, with `latch-on` and `latch-soft`. `.hw-btn` and `.hw-led` are untouched.
-- `TrackControls.tsx`: the six buttons use it, and the LED spans are gone. Velocity's name is "Velocity: 3 levels". Six lines of pointer handling push the cap down (see Decisions).
+- `TrackControls.tsx`: the six buttons use it, and the LED spans are gone. Velocity's name is "Velocity: 3 levels". A small set of pointer handlers pushes the cap down (see Decisions).
 - `TrackControls.test.tsx`: new, 5 tests.
 - `DESIGN.md` (one row) and `CHANGELOG.md`.
 
