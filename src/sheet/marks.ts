@@ -91,7 +91,7 @@ function measure(photo: ImageData, p: Uint8Array, box: Box, gap: number) {
   }
   red /= Math.max(1, light)
   blue /= Math.max(1, light)
-  let strong = 0, faint = 0, trace = 0, level = 0, samples = 0
+  let strong = 0, faint = 0, dark = 0, trace = 0, level = 0, samples = 0
   let left = x2, right = x1, top = y2, bottom = y1
   // The curved outline enters a rectangular sample at the corners,
   // especially on a dark beat under curl. Keep the straight edges for dots.
@@ -109,6 +109,7 @@ function measure(photo: ImageData, p: Uint8Array, box: Box, gap: number) {
       level += sample
       if (diff > .09 || chroma > .08) trace++
       if (diff > .16 || chroma > .12) faint++
+      if (diff > .16) dark++
       if (diff > .27 || chroma > .17) {
         strong++
         left = Math.min(left, i)
@@ -120,7 +121,7 @@ function measure(photo: ImageData, p: Uint8Array, box: Box, gap: number) {
   }
   const average = level / samples
   const filled = average < 45 || average < white * .62
-  return { strong, faint, trace, filled, left, right, top, bottom }
+  return { strong, faint, dark, trace, filled, left, right, top, bottom }
 }
 
 export function classify(photo: ImageData, pixels: Uint8Array, boxes: Box[], grid: Layout): Mark[] {
@@ -152,7 +153,10 @@ export function classify(photo: ImageData, pixels: Uint8Array, boxes: Box[], gri
       (col + 1 < grid.cols && continues(i + 1, box.right - ink.right, box.right - ink.left, 'left', 'top', 'bottom')) ||
       continues(i - grid.cols, ink.top - box.top, ink.bottom - box.top, 'bottom', 'left', 'right') ||
       continues(i + grid.cols, box.bottom - ink.bottom, box.bottom - ink.top, 'top', 'left', 'right')
-    const hit = !spill && (strong >= 4 || faint >= 20)
+    // In deep shade JPEG colour fringes alone can look like faint pencil.
+    // Keep the highlight, but look for ink or a dark stroke before playing.
+    const pencil = faint >= 20 && (strong > 0 || ink.dark >= 4)
+    const hit = !spill && (strong >= 4 || pencil)
     // A clipped dot can leave only a couple of dark pixels.
     const weak = strong < 28 && (strong >= 2 || faint >= 8 || trace >= 24)
     const unsure = weak || (edge && faint >= 4)

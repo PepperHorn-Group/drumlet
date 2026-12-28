@@ -204,7 +204,9 @@ if __name__ == '__main__':
         for case in cases:
             # Keep the first blank set as regression cases. Score fresh
             # blanks after refining the mask for the printed corners.
-            base = 70000 if case[1] == 'blank' else 50000
+            base = 50000
+            if case[1] == 'blank':
+                base = 90000 if case[0] == 'combined' else 70000
             seed = (base if MODE == 'score' else 20000) + len(jobs)//2
             for design in ('rounded', 'ruled'):
                 jobs.append((name, *case, seed, design))
@@ -212,6 +214,8 @@ if __name__ == '__main__':
         for name, damage, seed in [('A44', 'combined', 50016), ('Letter4', 'curl-y', 50134),
                                    ('Letter4', 'combined', 50136)]:
             make((name, damage, 'blank', False, seed, 'rounded'))
+        for name, seed in [('Letter8', 70176), ('Letter16', 70216)]:
+            make((name, 'combined', 'blank', False, seed, 'ruled'))
     results = list(map(make, jobs))
     for a, b in zip(results[::2], results[1::2]):
         assert a['key'] == b['key']

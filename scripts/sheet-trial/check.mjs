@@ -235,11 +235,15 @@ async function controls() {
       assert.equal(curl.marks.length, 512)
       assert.equal(curl.marks.filter(m => m & 1).length, 0)
     }
-    for (const seed of [50016, 50134, 50136]) {
-      const blank = await scan(page, 'tune/' + seed + '-rounded.jpg')
-      assert.equal(blank.marks.length, 64)
-      assert.ok(blank.marks.every(m => !(m & 1)), 'No hits on rounded blank ' + seed)
-      console.log('Rounded blank', seed, '0 hits')
+    const regressions = [
+      ['50016-rounded', 64], ['50134-rounded', 64], ['50136-rounded', 64],
+      ['70176-ruled', 128], ['70216-ruled', 512],
+    ]
+    for (const [name, size] of regressions) {
+      const blank = await scan(page, 'tune/' + name + '.jpg')
+      assert.equal(blank.marks.length, size)
+      assert.ok(blank.marks.every(m => !(m & 1)), 'No hits on blank ' + name)
+      console.log('Blank', name, '0 hits')
     }
     const base = await scan(page, 'tune/turn0.png')
     assert.equal(base.marks.length, 512)
