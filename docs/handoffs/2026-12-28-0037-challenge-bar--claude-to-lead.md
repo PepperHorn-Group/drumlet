@@ -10,7 +10,7 @@
 ## Fix round 1 (review of 20d215e)
 
 - **Outcome:** items 1 to 5 are fixed. Finding 4 is recorded as accepted.
-- **Code tested:** `5b7263cbdb91b5ea8344497d31af3934c7ea2405`, with `origin/main` merged at 3a844c8. The later commit is this handoff.
+- **Code tested:** `5b7263cbdb91b5ea8344497d31af3934c7ea2405`, with `origin/main` merged at 3a844c8. The only later code change is the card colour below.
 - **Merge:** only CHANGELOG.md conflicted. I kept both sides.
 - **Shared files:** `playPosition.ts`, `useTransport.ts` and everything else the player and the editor use are untouched, so I didn't run `verify:lib`.
 
@@ -56,6 +56,17 @@ A run borrowed the groove's transport, guessed its start time, and used timers t
 - A run that starts while sounds are still loading plays without those tracks, because `loadTrackInstrument` returns early for them.
 - The microphone is asked for after the count-in, so the prompt comes between it and the rhythm.
 
+### Addition: mode cards in the dark theme
+
+Tested at `88de6f309523353a1c2b52b2cef0693681261cab`.
+
+- **Fix.** The mode cards in `PluginModal.tsx` use `bg-card` in place of `bg-white`. The card names had a contrast of 1.24:1 in the dark theme, and axe no longer reports them. Pictures at 390: [before](2026-12-28-0037-challenge-bar--390-dark-window-before.png), [after](2026-12-28-0037-challenge-bar--390-dark-window-after.png).
+- **The other fixed colours.** `bg-white` was the only one that ignored the theme. `gray-50`, `gray-100` and `gray-200`, which includes the cards' hover, already come from the theme's surface colours, so I kept them. White text on `sky` is the same in both built-in themes.
+- **Light theme.** Pictures of the window before and after are identical, pixel for pixel: settings, Telephone with Audio and results at 390 and 1280, and hover at 1280.
+- **Still low in the dark theme.** Grey text on grey buttons is 3.93:1 and white on `sky` is 2.23:1. Both come from the palette, which is the owner's to change.
+- **Seen, not changed.** The X in the window's Close button sits at its left edge in both themes.
+- **Verify.** Typecheck and build pass, lint has 0 errors and the same 2 warnings, and 514 tests pass. I didn't rerun the session browser checks, because only a colour class changed.
+
 ## Return (round 1, at da77a77)
 
 Parts of this are out of date. Where it differs from the section above, that section is right.
@@ -88,7 +99,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `5b7263cbdb91b5ea8344497d31af3934c7ea2405`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `88de6f309523353a1c2b52b2cef0693681261cab`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
 
 ### Not tested
 
