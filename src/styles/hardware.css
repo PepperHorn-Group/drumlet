@@ -4,8 +4,8 @@
    Faceplate texture, recessed wells, moulded keycap buttons, domed knobs and
    MPC-style rubber step pads. Every material is a CSS variable
    so light (white with a hint of light blue) and dark (brushed navy
-   aluminium) share the same component rules. Track accent colours are untouched — the pads only
-   change HOW a colour is lit, never WHICH colour.
+   aluminium) share the same component rules. Track accent colours are
+   untouched — the pads only change HOW a colour is lit, never WHICH colour.
 --------------------------------------------------------------------------- */
 
 :root,
