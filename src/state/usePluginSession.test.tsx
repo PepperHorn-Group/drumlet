@@ -91,6 +91,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     instrumentsRef: { current: new Map(trackIds.map((id) => [id, { instrument, type: 'kit', key: id }])) },
   } as unknown as AudioEngineApi;
   const loadInstruments = vi.fn(async () => {});
+  const onClaimChange = vi.fn();
 
   const hook = renderHook(() => {
     const [state, setState] = useState(initial);
@@ -99,7 +100,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
       ...state,
       _onPageAdvance: (currentPageIndex) => setState((previous) => ({ ...previous, currentPageIndex })),
     };
-    const transport = useRunTransport(stateRef, engine);
+    const transport = useRunTransport(stateRef, engine, onClaimChange);
     const session = usePluginSession({
       audioEngine: engine, audioFollowCore: audioFollowCorePlugin as never, state, endless: state.playMode === 'groove',
       isPlaying: transport.isPlaying, stop: transport.stop, run: transport.run, loadInstruments,

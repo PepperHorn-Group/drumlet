@@ -36,6 +36,8 @@ export interface RunControls {
 export function useRunTransport(
   stateRef: MutableRefObject<SequencerState>,
   audioEngine: AudioEngineApi,
+  /** Called when a challenge takes the transport, and when it gives it back. */
+  onClaimChange: (claimed: boolean) => void,
 ): TransportApi & { run: RunControls } {
   const { getContext, triggerNote } = audioEngine;
 
@@ -73,6 +75,7 @@ export function useRunTransport(
       onStopRef.current = onStop;
       stop();
       dropWaitingNotes();
+      onClaimChange(true);
     },
     isClaimed: () => onStopRef.current !== null,
     play(next) {
@@ -84,24 +87,22 @@ export function useRunTransport(
         for (; submitted < hits.length && startsAt + hits[submitted]!.timeSec < until; submitted += 1) {
           const hit = hits[submitted]!;
           const track = state.pages[hit.pageIndex]!.tracks.find(({ id }) => id === hit.trackId)!;
+          // Muting a track silences it. It's still scored.
+          if (stateRef.current.pages[hit.pageIndex]?.tracks.find(({ id }) => id === hit.trackId)?.mute) continue;
           triggerNote(track, hit.velocity, startsAt + hit.timeSec, track.velMode);
         }
       };
 
       const firstPage = stateRef.current.currentPageIndex;
-      let shownPage = firstPage;
-      const showPage = (page: number) => {
-        // Endless shows every page at once.
-        if (page === shownPage || stateRef.current.playMode === 'groove' || !stateRef.current.pages[page]) return;
-        shownPage = page;
-        stateRef.current._onPageAdvance?.(page);
-      };
+      const showPage = (page: number) => stateRef.current._onPageAdvance?.(page);
       let frame = 0;
       const draw = () => {
         const heard = getContext().currentTime - startsAt - outputDelay;
         const step = Math.min(Math.floor((heard / duration) * steps), steps - 1);
         setRunStep(Math.max(-1, step));
-        if (step >= 0) showPage(pages[Math.floor(step / state.stepsPerPage)]!);
+        const page = pages[Math.floor(Math.max(0, step) / state.stepsPerPage)]!;
+        // Endless shows every page at once.
+        if (stateRef.current.playMode !== 'groove' && page !== stateRef.current.currentPageIndex) showPage(page);
         frame = requestAnimationFrame(draw);
       };
 
@@ -124,8 +125,9 @@ export function useRunTransport(
       endRhythmRef.current = null;
       endsAtRef.current = Infinity;
       onStopRef.current = null;
+      onClaimChange(false);
     },
-  }), [dropWaitingNotes, getContext, stateRef, stop, triggerNote]);
+  }), [dropWaitingNotes, getContext, onClaimChange, stateRef, stop, triggerNote]);
 
   useEffect(() => () => {
     dropWaitingNotes();

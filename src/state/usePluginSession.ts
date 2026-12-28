@@ -234,7 +234,7 @@ export function usePluginSession({
     const modePlugin = getModePluginFn(modeId) ?? getModePluginFn(PRACTICE_ID);
     if (!modePlugin) return;
 
-    // The Plugins button and the library can be reached during a session.
+    // The app hides every way here during a session. One left running would score behind the window.
     if (pluginSessionRef.current) stopPluginSession();
     setSelectedModeId(modePlugin.manifest.id);
     applyModeDefaults(modePlugin.defaults);

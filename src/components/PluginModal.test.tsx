@@ -132,4 +132,11 @@ describe('PluginModal', () => {
     expect(app.onClose).toHaveBeenCalledOnce();
     expect(app.onRetry).toHaveBeenCalledTimes(2);
   });
+
+  it('takes taps straight away when it returns without a score', () => {
+    const app = setup({ status: 'running', inputMode: 'audio' });
+    app.update({ status: 'setup', error: 'The microphone is blocked.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Pads / Keyboard' }), { detail: 1 });
+    expect(app.onSetInputMode).toHaveBeenCalledWith('pads');
+  });
 });

@@ -2,6 +2,7 @@ import { memo, useState, useCallback, useEffect, useRef, useSyncExternalStore, u
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import TrackRow from './TrackRow.js';
+import GrooveLock from './GrooveLock.js';
 import SectionHeadingEditor from './SectionHeadingEditor.js';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
 import type { Track, SectionHeading, CellRef, NoteValueKey, VelMode } from '../state/sequencerReducer.js';
@@ -327,71 +328,73 @@ function Grid({
 
   const renderCountToggleButtons = () => (
     <>
-      {onCopyCell && (
-        <button
-          className={`cell-copy-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
-            ${canCopy ? 'bg-gray-100 text-muted hover:bg-sky/15 hover:text-sky cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
-          onClick={canCopy ? onCopyCell : undefined}
-          disabled={!canCopy}
-          title="Copy active cell (⌘C)"
-        >
-          <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="5" y="5" width="9" height="9" rx="1.5" />
-            <path d="M3 11V3.5a1 1 0 0 1 1-1H11" />
-          </svg>
-        </button>
-      )}
-      {onCutCell && (
-        <button
-          className={`cell-cut-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
-            ${canCopy ? 'bg-gray-100 text-muted hover:bg-coral/15 hover:text-coral cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
-          onClick={canCopy ? onCutCell : undefined}
-          disabled={!canCopy}
-          title="Cut active cell (⌘X)"
-        >
-          <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="4" cy="12" r="2" />
-            <circle cx="12" cy="12" r="2" />
-            <line x1="5.5" y1="10.5" x2="13" y2="2" />
-            <line x1="10.5" y1="10.5" x2="3" y2="2" />
-          </svg>
-        </button>
-      )}
-      {onPasteCell && (
-        <button
-          className={`cell-paste-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
-            ${canPaste ? 'bg-gray-100 text-muted hover:bg-mint/15 hover:text-mint cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
-          onClick={canPaste ? onPasteCell : undefined}
-          disabled={!canPaste}
-          title="Paste into active cell (⌘V)"
-        >
-          <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="4" y="3" width="8" height="11" rx="1" />
-            <rect x="6" y="1.5" width="4" height="2.5" rx="0.5" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
-      )}
-      {(onCopyCell || onCutCell || onPasteCell) && onToggleDeleteMode && (
-        <div className="grid-count-toggle-divider w-px h-6 self-center bg-border mx-0.5" />
-      )}
-      {onToggleDeleteMode && (
-        <button
-          className={`track-delete-toggle-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center cursor-pointer transition-all
-            ${deleteMode
-              ? 'bg-coral text-white'
-              : 'bg-gray-100 text-muted hover:bg-coral/15 hover:text-coral'
-            }`}
-          onClick={onToggleDeleteMode}
-          title={deleteMode ? 'Cancel delete' : 'Delete a track'}
-        >
-          <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.5 4h11" />
-            <path d="M6 4V2.5h4V4" />
-            <path d="M3.5 4l.7 9a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-9" />
-            <path d="M6.5 7v5M9.5 7v5" />
-          </svg>
-        </button>
-      )}
+      <GrooveLock>
+        {onCopyCell && (
+          <button
+            className={`cell-copy-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
+              ${canCopy ? 'bg-gray-100 text-muted hover:bg-sky/15 hover:text-sky cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
+            onClick={canCopy ? onCopyCell : undefined}
+            disabled={!canCopy}
+            title="Copy active cell (⌘C)"
+          >
+            <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="5" width="9" height="9" rx="1.5" />
+              <path d="M3 11V3.5a1 1 0 0 1 1-1H11" />
+            </svg>
+          </button>
+        )}
+        {onCutCell && (
+          <button
+            className={`cell-cut-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
+              ${canCopy ? 'bg-gray-100 text-muted hover:bg-coral/15 hover:text-coral cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
+            onClick={canCopy ? onCutCell : undefined}
+            disabled={!canCopy}
+            title="Cut active cell (⌘X)"
+          >
+            <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="4" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <line x1="5.5" y1="10.5" x2="13" y2="2" />
+              <line x1="10.5" y1="10.5" x2="3" y2="2" />
+            </svg>
+          </button>
+        )}
+        {onPasteCell && (
+          <button
+            className={`cell-paste-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center transition-all
+              ${canPaste ? 'bg-gray-100 text-muted hover:bg-mint/15 hover:text-mint cursor-pointer' : 'bg-gray-50 text-muted/40 cursor-not-allowed'}`}
+            onClick={canPaste ? onPasteCell : undefined}
+            disabled={!canPaste}
+            title="Paste into active cell (⌘V)"
+          >
+            <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="3" width="8" height="11" rx="1" />
+              <rect x="6" y="1.5" width="4" height="2.5" rx="0.5" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        )}
+        {(onCopyCell || onCutCell || onPasteCell) && onToggleDeleteMode && (
+          <div className="grid-count-toggle-divider w-px h-6 self-center bg-border mx-0.5" />
+        )}
+        {onToggleDeleteMode && (
+          <button
+            className={`track-delete-toggle-btn w-9 h-9 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center cursor-pointer transition-all
+              ${deleteMode
+                ? 'bg-coral text-white'
+                : 'bg-gray-100 text-muted hover:bg-coral/15 hover:text-coral'
+              }`}
+            onClick={onToggleDeleteMode}
+            title={deleteMode ? 'Cancel delete' : 'Delete a track'}
+          >
+            <svg className="grid-tool-icon w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 4h11" />
+              <path d="M6 4V2.5h4V4" />
+              <path d="M3.5 4l.7 9a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-9" />
+              <path d="M6.5 7v5M9.5 7v5" />
+            </svg>
+          </button>
+        )}
+      </GrooveLock>
       <button
         className="count-mode-btn h-9 md:h-auto px-3 md:px-2.5 md:py-1 rounded-lg text-sm md:text-xs lg:text-sm font-mono font-medium cursor-pointer transition-colors bg-gray-100 text-muted hover:bg-gray-200"
         onClick={() => setCountMode((m) => m === 'step' ? 'beat' : 'step')}
@@ -417,42 +420,44 @@ function Grid({
   const renderSectionHeadings = (stepStart: number, stepCount: number) => (
     <div className={`section-headings items-center gap-x-1.5 md:gap-3 mb-0.5 ${systemHasHeading(stepStart, stepCount) ? 'flex' : 'hidden md:flex'}`}>
       <div className={`section-headings-spacer ${colWidth}`} />
-      <div className="section-headings-cells flex items-center">
-        {Array.from({ length: stepCount }, (_, localIdx) => {
-          const globalIdx = stepStart + localIdx;
-          const heading = headingByStep[globalIdx];
-          const isBarStart = localIdx > 0 && globalIdx % stepsPerBar === 0;
-          return (
-            <div
-              key={globalIdx}
-              className={`section-heading-slot w-[var(--cell-w,2.25rem)] h-6 md:w-10 md:h-6 lg:w-11 lg:h-6 flex items-center justify-start
-                border border-transparent rounded-md cursor-pointer select-none
-                ${localIdx > 0 && globalIdx % stepsPerBeat === 0 ? 'ml-1 md:ml-1.5' : 'ml-0.5'}
-                ${heading ? '' : 'hover:bg-sky/5'}
-                ${dragHeading && !heading ? 'hover:bg-sky/10' : ''}
-              `}
-              style={isBarStart ? BAR_LINE_STYLE : undefined}
-              onClick={(e) => handleHeadingClick(globalIdx, e)}
-              onDragOver={handleDragOverStep}
-              onDrop={() => handleDropOnStep(globalIdx)}
-            >
-              {heading ? (
-                <span
-                  className="section-heading-label text-sm md:text-[10px] lg:text-xs font-display font-semibold text-sky truncate leading-tight px-0.5 cursor-grab active:cursor-grabbing"
-                  draggable
-                  onDragStart={(e) => handleDragStart(heading, e)}
-                  onDragEnd={handleDragEnd}
-                  title={`${heading.label} (drag to move, click to edit)`}
-                >
-                  {heading.label}
-                </span>
-              ) : (
-                <span className="section-heading-placeholder text-[10px] text-transparent hover:text-muted/30 transition-colors">+</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <GrooveLock dim={false}>
+        <div className="section-headings-cells flex items-center">
+          {Array.from({ length: stepCount }, (_, localIdx) => {
+            const globalIdx = stepStart + localIdx;
+            const heading = headingByStep[globalIdx];
+            const isBarStart = localIdx > 0 && globalIdx % stepsPerBar === 0;
+            return (
+              <div
+                key={globalIdx}
+                className={`section-heading-slot w-[var(--cell-w,2.25rem)] h-6 md:w-10 md:h-6 lg:w-11 lg:h-6 flex items-center justify-start
+                  border border-transparent rounded-md cursor-pointer select-none
+                  ${localIdx > 0 && globalIdx % stepsPerBeat === 0 ? 'ml-1 md:ml-1.5' : 'ml-0.5'}
+                  ${heading ? '' : 'hover:bg-sky/5'}
+                  ${dragHeading && !heading ? 'hover:bg-sky/10' : ''}
+                `}
+                style={isBarStart ? BAR_LINE_STYLE : undefined}
+                onClick={(e) => handleHeadingClick(globalIdx, e)}
+                onDragOver={handleDragOverStep}
+                onDrop={() => handleDropOnStep(globalIdx)}
+              >
+                {heading ? (
+                  <span
+                    className="section-heading-label text-sm md:text-[10px] lg:text-xs font-display font-semibold text-sky truncate leading-tight px-0.5 cursor-grab active:cursor-grabbing"
+                    draggable
+                    onDragStart={(e) => handleDragStart(heading, e)}
+                    onDragEnd={handleDragEnd}
+                    title={`${heading.label} (drag to move, click to edit)`}
+                  >
+                    {heading.label}
+                  </span>
+                ) : (
+                  <span className="section-heading-placeholder text-[10px] text-transparent hover:text-muted/30 transition-colors">+</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </GrooveLock>
     </div>
   );
 
@@ -462,37 +467,39 @@ function Grid({
         {showToggle && renderCountToggleButtons()}
       </div>
       <div className={`grid-count-toggle-spacer md:hidden ${colWidth}`} />
-      <div className="step-numbers-cells flex items-center">
-        {Array.from({ length: stepCount }, (_, localIdx) => {
-          const globalIdx = stepStart + localIdx;
-          const label = countMode === 'step' ? globalIdx + 1 : divisorLabels[globalIdx];
-          const isBeatStart = globalIdx % stepsPerBeat === 0;
-          const isBarStart = localIdx > 0 && globalIdx % stepsPerBar === 0;
-          const isSelected = selectedStep === globalIdx;
-          const handleSelect = onSelectStep
-            ? () => onSelectStep(selectedStep === globalIdx ? null : globalIdx)
-            : undefined;
-          return (
-            <div
-              key={globalIdx}
-              className={`step-number w-[var(--cell-w,2.25rem)] h-7 md:w-10 md:h-10 lg:w-11 lg:h-11 flex items-center justify-center
-                rounded-md border font-mono select-none transition-colors
-                ${onSelectStep ? 'cursor-pointer' : ''}
-                ${localIdx > 0 && globalIdx % stepsPerBeat === 0 ? 'ml-1 md:ml-1.5' : 'ml-0.5'}
-                ${isSelected
-                  ? 'bg-sky/15 border-sky text-sky font-bold'
-                  : `border-transparent hover:bg-sky/5 ${currentStep === globalIdx ? 'text-sky font-bold' : ''} ${countMode === 'beat' && isBeatStart ? 'font-semibold text-text' : 'text-muted'}`
-                }
-              `}
-              style={{ fontSize, ...(isBarStart ? BAR_LINE_STYLE : {}) }}
-              onClick={handleSelect}
-              title={onSelectStep ? `Step ${globalIdx + 1} — click to ${isSelected ? 'deselect' : 'select for section heading'}` : undefined}
-            >
-              {label}
-            </div>
-          );
-        })}
-      </div>
+      <GrooveLock dim={false}>
+        <div className="step-numbers-cells flex items-center">
+          {Array.from({ length: stepCount }, (_, localIdx) => {
+            const globalIdx = stepStart + localIdx;
+            const label = countMode === 'step' ? globalIdx + 1 : divisorLabels[globalIdx];
+            const isBeatStart = globalIdx % stepsPerBeat === 0;
+            const isBarStart = localIdx > 0 && globalIdx % stepsPerBar === 0;
+            const isSelected = selectedStep === globalIdx;
+            const handleSelect = onSelectStep
+              ? () => onSelectStep(selectedStep === globalIdx ? null : globalIdx)
+              : undefined;
+            return (
+              <div
+                key={globalIdx}
+                className={`step-number w-[var(--cell-w,2.25rem)] h-7 md:w-10 md:h-10 lg:w-11 lg:h-11 flex items-center justify-center
+                  rounded-md border font-mono select-none transition-colors
+                  ${onSelectStep ? 'cursor-pointer' : ''}
+                  ${localIdx > 0 && globalIdx % stepsPerBeat === 0 ? 'ml-1 md:ml-1.5' : 'ml-0.5'}
+                  ${isSelected
+                    ? 'bg-sky/15 border-sky text-sky font-bold'
+                    : `border-transparent hover:bg-sky/5 ${currentStep === globalIdx ? 'text-sky font-bold' : ''} ${countMode === 'beat' && isBeatStart ? 'font-semibold text-text' : 'text-muted'}`
+                  }
+                `}
+                style={{ fontSize, ...(isBarStart ? BAR_LINE_STYLE : {}) }}
+                onClick={handleSelect}
+                title={onSelectStep ? `Step ${globalIdx + 1} — click to ${isSelected ? 'deselect' : 'select for section heading'}` : undefined}
+              >
+                {label}
+              </div>
+            );
+          })}
+        </div>
+      </GrooveLock>
     </div>
   );
 
@@ -532,19 +539,21 @@ function Grid({
       <div className="grid-toolbar-mobile md:hidden flex items-center justify-end gap-1.5 mb-1.5">
         {renderCountToggleButtons()}
       </div>
-      {deleteMode && (
-        <div className="track-delete-banner mb-2 px-3 py-2 rounded-lg bg-coral/10 border border-coral/30 text-xs lg:text-sm text-coral flex items-center justify-between gap-2">
-          <span className="track-delete-banner-text">Pick a track to delete — it will be removed from all pages.</span>
-          {onToggleDeleteMode && (
-            <button
-              className="track-delete-banner-cancel px-2 py-0.5 rounded text-[10px] lg:text-xs font-medium bg-white/40 hover:bg-white/60 cursor-pointer"
-              onClick={onToggleDeleteMode}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
+      <GrooveLock>
+        {deleteMode && (
+          <div className="track-delete-banner mb-2 px-3 py-2 rounded-lg bg-coral/10 border border-coral/30 text-xs lg:text-sm text-coral flex items-center justify-between gap-2">
+            <span className="track-delete-banner-text">Pick a track to delete — it will be removed from all pages.</span>
+            {onToggleDeleteMode && (
+              <button
+                className="track-delete-banner-cancel px-2 py-0.5 rounded text-[10px] lg:text-xs font-medium bg-white/40 hover:bg-white/60 cursor-pointer"
+                onClick={onToggleDeleteMode}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+      </GrooveLock>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleTrackDragEnd}>
         <SortableContext items={trackIds} strategy={verticalListSortingStrategy}>
@@ -555,14 +564,16 @@ function Grid({
             >
               {renderSectionHeadings(sys.stepStart, sys.stepCount)}
 
-              {systemIdx === 0 && onSelectStep && selectedStep == null && (
-                <div className="step-numbers-hint hidden md:flex items-center gap-5 mb-0.5">
-                  <div className={`step-numbers-hint-spacer ${colWidth}`} />
-                  <div className="step-numbers-hint-text text-[10px] lg:text-xs text-muted/70 italic">
-                    click a count to add a Section title
+              <GrooveLock>
+                {systemIdx === 0 && onSelectStep && selectedStep == null && (
+                  <div className="step-numbers-hint hidden md:flex items-center gap-5 mb-0.5">
+                    <div className={`step-numbers-hint-spacer ${colWidth}`} />
+                    <div className="step-numbers-hint-text text-[10px] lg:text-xs text-muted/70 italic">
+                      click a count to add a Section title
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </GrooveLock>
 
               {renderStepNumbers(sys.stepStart, sys.stepCount, systemIdx === 0)}
               {renderBeatMarkers(sys.stepStart, sys.stepCount)}
@@ -610,26 +621,30 @@ function Grid({
       </DndContext>
 
 
-      {onAddTrack && (
-        <div className="add-track mt-1.5 md:mt-2">
-          <button
-            className={`add-track-btn w-full md:w-24 lg:w-[220px] h-10 md:h-auto px-4 py-1.5 rounded-lg bg-gray-50 text-muted text-sm hover:bg-gray-100 hover:text-text transition-colors cursor-pointer border border-dashed border-border`}
-            onClick={onAddTrack}
-          >
-            + Add Track
-          </button>
-        </div>
-      )}
+      <GrooveLock>
+        {onAddTrack && (
+          <div className="add-track mt-1.5 md:mt-2">
+            <button
+              className={`add-track-btn w-full md:w-24 lg:w-[220px] h-10 md:h-auto px-4 py-1.5 rounded-lg bg-gray-50 text-muted text-sm hover:bg-gray-100 hover:text-text transition-colors cursor-pointer border border-dashed border-border`}
+              onClick={onAddTrack}
+            >
+              + Add Track
+            </button>
+          </div>
+        )}
+      </GrooveLock>
 
-      {editingHeading && (
-        <SectionHeadingEditor
-          heading={editingHeading.heading}
-          anchorRect={editingHeading.anchorRect}
-          onSave={handleHeadingSave}
-          onDelete={handleHeadingDelete}
-          onClose={() => setEditingHeading(null)}
-        />
-      )}
+      <GrooveLock>
+        {editingHeading && (
+          <SectionHeadingEditor
+            heading={editingHeading.heading}
+            anchorRect={editingHeading.anchorRect}
+            onSave={handleHeadingSave}
+            onDelete={handleHeadingDelete}
+            onClose={() => setEditingHeading(null)}
+          />
+        )}
+      </GrooveLock>
     </div>
   );
 }

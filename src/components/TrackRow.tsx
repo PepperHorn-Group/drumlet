@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import Cell from './Cell.js';
+import GrooveLock from './GrooveLock.js';
 import TrackControls, { TrackMobilePanel } from './TrackControls.js';
 import { shortTrackLabel } from '../util/trackLabel.js';
 import { isSplit, masterVelocity, effectiveStep } from '../util/stepHelpers.js';
@@ -106,20 +107,22 @@ function TrackRow({
       style={slimControls ? undefined : style}
       className={`track-row py-0.5 md:py-1.5 relative ${track.mute ? 'track-row-muted opacity-40' : ''} ${isDragging ? 'track-row-dragging' : ''} ${deleteMode ? 'track-row-delete-mode' : ''}`}
     >
-      {deleteMode && onPickForDelete && (
-        <button
-          className="track-row-delete-overlay absolute inset-0 z-20 rounded-lg border-2 border-coral/60 bg-coral/10 hover:bg-coral/20 cursor-pointer transition-colors flex items-center justify-center gap-2 text-coral font-semibold text-xs lg:text-sm"
-          onClick={onPickForDelete}
-          title={`Delete "${track.name}" from all pages`}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.5 4h11" />
-            <path d="M6 4V2.5h4V4" />
-            <path d="M3.5 4l.7 9a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-9" />
-          </svg>
-          Delete "{track.name}"
-        </button>
-      )}
+      <GrooveLock>
+        {deleteMode && onPickForDelete && (
+          <button
+            className="track-row-delete-overlay absolute inset-0 z-20 rounded-lg border-2 border-coral/60 bg-coral/10 hover:bg-coral/20 cursor-pointer transition-colors flex items-center justify-center gap-2 text-coral font-semibold text-xs lg:text-sm"
+            onClick={onPickForDelete}
+            title={`Delete "${track.name}" from all pages`}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 4h11" />
+              <path d="M6 4V2.5h4V4" />
+              <path d="M3.5 4l.7 9a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-9" />
+            </svg>
+            Delete "{track.name}"
+          </button>
+        )}
+      </GrooveLock>
       <div className="track-row-main flex items-start gap-x-1.5 md:gap-3">
       {slimControls ? (
         <div
@@ -152,42 +155,44 @@ function TrackRow({
         />
       )}
 
-      <div className="track-steps flex items-start md:mt-0.5">
-        {slice.map((stepData, localIdx) => {
-          const globalStepIdx = stepStart + localIdx;
-          const effective = effectiveStep(stepData);
-          const split = isSplit(effective);
-          const isThisExpanded = expandedSplitCell?.trackIndex === trackIndex && expandedSplitCell?.stepIndex === globalStepIdx;
-          const isActive = activeCell?.trackIndex === trackIndex && activeCell?.stepIndex === globalStepIdx;
-          const vel = split ? masterVelocity(effective) : (typeof effective === 'number' ? effective : 0);
+      <GrooveLock dim={false}>
+        <div className="track-steps flex items-start md:mt-0.5">
+          {slice.map((stepData, localIdx) => {
+            const globalStepIdx = stepStart + localIdx;
+            const effective = effectiveStep(stepData);
+            const split = isSplit(effective);
+            const isThisExpanded = expandedSplitCell?.trackIndex === trackIndex && expandedSplitCell?.stepIndex === globalStepIdx;
+            const isActive = activeCell?.trackIndex === trackIndex && activeCell?.stepIndex === globalStepIdx;
+            const vel = split ? masterVelocity(effective) : (typeof effective === 'number' ? effective : 0);
 
-          return (
-            <Cell
-              key={globalStepIdx}
-              trackName={track.name}
-              bar={barOffset + Math.floor(globalStepIdx / stepsPerBar) + 1}
-              beat={Math.floor((globalStepIdx % stepsPerBar) / musicalStepsPerBeat) + 1}
-              stepNumber={globalStepIdx + 1}
-              velocity={vel}
-              sticking={track.sticking?.[globalStepIdx]}
-              onSetSticking={onSetSticking && (symbol => onSetSticking(trackIndex, globalStepIdx, symbol))}
-              velMode={track.velMode || 3}
-              color={track.color}
-              isPlayhead={currentStep === globalStepIdx}
-              isBeatStart={localIdx > 0 && globalStepIdx % stepsPerBeat === 0}
-              isBarStart={stepsPerBar ? localIdx > 0 && globalStepIdx % stepsPerBar === 0 : false}
-              splitData={split ? (effective as number[]) : null}
-              isActive={isActive}
-              isExpanded={isThisExpanded}
-              onExpandToggle={() => onExpandSplitCell(trackIndex, globalStepIdx)}
-              onToggleSubStep={(subIdx) => onToggleSubStep(trackIndex, globalStepIdx, subIdx)}
-              onClearSubStep={(subIdx) => onClearSubStep(trackIndex, globalStepIdx, subIdx)}
-              onClick={() => onToggleCell(trackIndex, globalStepIdx)}
-              onRightClick={() => onToggleCell(trackIndex, globalStepIdx, true)}
-            />
-          );
-        })}
-      </div>
+            return (
+              <Cell
+                key={globalStepIdx}
+                trackName={track.name}
+                bar={barOffset + Math.floor(globalStepIdx / stepsPerBar) + 1}
+                beat={Math.floor((globalStepIdx % stepsPerBar) / musicalStepsPerBeat) + 1}
+                stepNumber={globalStepIdx + 1}
+                velocity={vel}
+                sticking={track.sticking?.[globalStepIdx]}
+                onSetSticking={onSetSticking && (symbol => onSetSticking(trackIndex, globalStepIdx, symbol))}
+                velMode={track.velMode || 3}
+                color={track.color}
+                isPlayhead={currentStep === globalStepIdx}
+                isBeatStart={localIdx > 0 && globalStepIdx % stepsPerBeat === 0}
+                isBarStart={stepsPerBar ? localIdx > 0 && globalStepIdx % stepsPerBar === 0 : false}
+                splitData={split ? (effective as number[]) : null}
+                isActive={isActive}
+                isExpanded={isThisExpanded}
+                onExpandToggle={() => onExpandSplitCell(trackIndex, globalStepIdx)}
+                onToggleSubStep={(subIdx) => onToggleSubStep(trackIndex, globalStepIdx, subIdx)}
+                onClearSubStep={(subIdx) => onClearSubStep(trackIndex, globalStepIdx, subIdx)}
+                onClick={() => onToggleCell(trackIndex, globalStepIdx)}
+                onRightClick={() => onToggleCell(trackIndex, globalStepIdx, true)}
+              />
+            );
+          })}
+        </div>
+      </GrooveLock>
       </div>
 
       {expanded && !slimControls && (

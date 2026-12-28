@@ -12,7 +12,7 @@ interface PluginResult {
   extras: unknown[];
 }
 
-/** After a run, a finger still on its way to a pad must not close the window or press what's in it. */
+/** When the score appears, a finger still on its way to a pad must not close the window or press what's in it. */
 const TAP_GUARD_MS = 700;
 
 interface PluginModalProps {
@@ -96,17 +96,17 @@ function PluginSession({
   const windowRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const wasRunningRef = useRef(false);
-  const returnedAtRef = useRef(-Infinity);
+  const scoredAtRef = useRef(-Infinity);
   useLayoutEffect(() => {
     if (wasRunningRef.current && !isRunning) {
-      returnedAtRef.current = performance.now();
+      if (status === 'results') scoredAtRef.current = performance.now();
       (resultsRef.current ?? windowRef.current)?.focus();
     }
     wasRunningRef.current = isRunning;
-  }, [isRunning]);
+  }, [isRunning, status]);
   const guardTap = (e: MouseEvent) => {
     // Keys and screen readers click with a detail of 0.
-    if (e.detail > 0 && performance.now() - returnedAtRef.current < TAP_GUARD_MS) e.stopPropagation();
+    if (e.detail > 0 && performance.now() - scoredAtRef.current < TAP_GUARD_MS) e.stopPropagation();
   };
 
   return (
@@ -138,7 +138,7 @@ function PluginSession({
                 </p>
               </div>
               <button
-                className="plugin-modal-close w-9 h-9 rounded-xl bg-gray-100 text-muted hover:bg-gray-200 hover:text-text cursor-pointer transition-colors"
+                className="plugin-modal-close flex shrink-0 items-center justify-center w-9 h-9 rounded-xl bg-gray-100 text-muted hover:bg-gray-200 hover:text-text cursor-pointer transition-colors"
                 onClick={onClose}
                 aria-label="Close"
               >

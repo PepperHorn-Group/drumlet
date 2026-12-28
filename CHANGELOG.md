@@ -68,6 +68,10 @@ All notable changes to Drumlet are documented here.
 - If the microphone can't be used, a challenge returns to its settings and says
   what to do.
 - Stop in a challenge also drops a swung note that hasn't sounded yet.
+- The groove can't be changed while a challenge plays it, so what you see, hear and
+  are scored on stay the same. Mute, volume, the view buttons and the full view
+  still work, and the grid shows the page that's playing.
+- The plugin window takes taps straight away after Stop or a microphone problem.
 - A long share link no longer pushes a challenge's score and buttons off the
   screen.
 - Changing the player's `groove` prop loads the new pattern, stops the previous
