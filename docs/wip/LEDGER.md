@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0035
+Next ID: 0036
 
 ## Active
 
@@ -28,6 +28,7 @@ Next ID: 0035
 | 0031 | Grid pads that look like real hardware: Fable's Akai look, unlit pads warmer in light | changes-requested | human: "pads good" merges #73 at 1ab0ac1 with S79 left for 0029 | claudeAgent/claude-opus-5-6 high (T1) | orch/0031-t1-akai-pads | [#73](https://github.com/PepperHorn-Group/drumlet/pull/73) | /home/shaun/.t3/worktrees/drumlet/t3-9f28a2c4-95e24ae4fb16c572 | 0031-t1-r1 | — | — | [handoff](../handoffs/2026-12-28-0031-t1-akai-pads--lead-to-claude.md) | 2026-12-28 |
 | 0033 | Printable groove sheet: print a grid of your tracks, fill it in by hand, take a photo, and Drumlet plays it | proposed | human: print, fill in and photograph trial sheets on 5530 | codex/gpt-6.3-astra xhigh (T0) | orch/0033-t0-sheet-trial | — | created by T3 | 0033-t0-r1 | [spec](../specs/0033-groove-sheet.md) (draft) | [plan](../plans/0033-groove-sheet.md) | [handoff](../handoffs/2026-12-28-0033-t0-sheet-trial--lead-to-codex.md) | 2026-12-28 |
 | 0034 | [quick] Square pads in the full view | dispatched | child 0034-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0034-square-full-view-pads | — | created by T3 | 0034-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0034-square-full-view-pads--lead-to-claude.md) | 2026-12-28 |
+| 0035 | [quick] Light theme: white with a hint of light blue | dispatched | child 0035-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0035-cool-light-theme (on 0031) | — | created by T3 | 0035-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0035-cool-light-theme--lead-to-claude.md) | 2026-12-28 |
 
 ## Done / closed
 
@@ -155,6 +156,7 @@ Last health scan: never
 | S79 | improvement | A registered theme with see-through pad colours gets see-through letters (1.09:1). Force full opacity in the letter colour. Also use `cellHover` in the fallback for browsers without relative colours | PR #73 review r3; `src/styles/hardware.css:396`, `:400` | S | readable letters in any theme | 0031 review r3 | do with 0029, if the owner agrees |
 
 ## Log
+2026-12-28 Owner: "Can you take the golden ish tint off the light theme? Should be white with a hint of light blue." Opened as 0035 on top of #73, because the new pads' unlit colour was warmed to suit the cream panels. It replaces the earlier warm unlit pads in light, and also changes the player and editor through hardware.css. Earlier the owner sent a picture of the trial sheet with "On the app itself": the square grids are wanted in the app (0034), and "I like that" was about the sheet.
 2026-12-28 0034 dispatched to claudeAgent/claude-opus-5-6 high, clientRequestId 0034-impl-r1, taskId node:delegated-task:command%3Amcp%3Ac7f61893-fbc1-4d19-990a-ef29cb21b2b5%3Adelegate-task%3A0034-impl-r1, childThreadId thread:delegated-task:command%3Amcp%3Ac7f61893-fbc1-4d19-990a-ef29cb21b2b5%3Adelegate-task%3A0034-impl-r1.
 2026-12-28 Owner: "I like that. Can you keep the grids 1:1 like the app?" Taken as the full view, whose pads are about 18 x 44 px on a phone and 70 x 44 px at 1280 px; the app's own grid is square. Opened as 0034, a separate PR from main, with a preview merged with #68 and #73. The 0033 spec now asks for square boxes too (the trial sheets are off by up to 13% on Letter, and by more with few tracks). "I like that" isn't taken as a merge OK for #68 or #73. The 0.4.0 file has the stretched full view.
 2026-12-28 0031 CI green on 1ab0ac1, full check:embed included. Only the owner's answer is left.
