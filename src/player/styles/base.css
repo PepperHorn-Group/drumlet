@@ -74,16 +74,6 @@
   border-radius: 3px;
 }
 
-/* EndlessGrid sets these inline in rem for the app. Keep host root sizing out of the player. */
-.endless-label-spacer,
-.endless-track-label {
-  width: min(112px, 25cqw) !important;
-}
-
-.endless-grid {
-  scroll-padding-left: min(112px, 25%) !important;
-}
-
 .drumlet-editor-panel, .drumlet-editor-modes, .drumlet-editor-sounds {
   display: flex;
   align-items: center;

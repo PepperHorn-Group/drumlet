@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/hardware.css";
+@import "./styles/endless.css";
 
 @theme {
   --font-display: "Fredoka", sans-serif;

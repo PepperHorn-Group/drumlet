@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: MIT */
+/* The Endless grid's track names, bar lines and bar marks. The app and the player both import
+   this. The player's build turns rem into px, so the host page's font size doesn't count. */
+
+.endless-label-spacer,
+.endless-track-label {
+  width: min(7rem, 25cqw);
+}
+.endless-grid {
+  scroll-padding-left: min(7rem, 25%);
+}
+
+/* ---- bar lines ----------------------------------------------------------- */
+
+/* A line in the beat gap before a bar's first pads. It reaches over the row's padding to the
+   next row's line. Page joins are twice as wide and darker. */
+.endless-bar-start {
+  position: relative;
+}
+.endless-bar-start::before {
+  content: "";
+  position: absolute;
+  inset: -4px auto -4px 1.5px;
+  width: 1px;
+  background: var(--color-muted);
+}
+@media (min-width: 768px) {
+  .endless-bar-start::before {
+    left: 2.5px;
+  }
+}
+
+/* ---- bar marks ----------------------------------------------------------- */
+
+.endless-grid[data-bar-marks] {
+  scrollbar-width: none;
+}
+.endless-grid[data-bar-marks]::-webkit-scrollbar {
+  display: none;
+}
+
+.bar-marks {
+  --mark: color-mix(in srgb, var(--color-muted) 65%, var(--color-card));
+  --mark-lit: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+  position: sticky;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  width: 100cqw;
+  height: 28px;
+  border-radius: 0 0 16px 16px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  .bar-marks {
+    height: 44px;
+  }
+}
+.bar-marks:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.bar-marks-list {
+  position: relative;
+  transition: opacity 120ms ease-out;
+}
+/* Playing: the marks fade, and the row keeps its space, its focus and its focus ring. */
+.bar-marks[data-idle] > .bar-marks-list {
+  opacity: 0;
+  transition: opacity 300ms ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-marks > .bar-marks-list {
+    transition: none !important;
+  }
+}
+
+.bar-mark {
+  position: absolute;
+  inset-block: 0;
+}
+.bar-mark::before,
+.bar-mark-lit {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 8px) calc(50% - 2.5px);
+  border-radius: 2.5px;
+  background: var(--mark);
+  transform: skewX(-20deg);
+}
+.bar-mark-lit {
+  background: var(--mark-lit);
+  opacity: 0;
+}
+.bar-mark-playing {
+  --mark: color-mix(in srgb, var(--color-play) 55%, var(--color-card));
+  --mark-lit: color-mix(in srgb, var(--color-play) 80%, var(--color-text));
+}
+.bar-mark-playing::before,
+.bar-mark-playing > .bar-mark-lit {
+  inset: calc(50% - 11px) calc(50% - 3px);
+}
+
+@media (forced-colors: active) {
+  .bar-marks {
+    --mark: GrayText;
+    --mark-lit: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { memo, useCallback, useLayoutEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { memo, useLayoutEffect, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { fromGlobalStep, toGlobalStep } from '../audio/playPosition.js';
 import { NOTE_VALUES, type NoteValueKey, type Page, type Step, type Track } from '../state/sequencerReducer.js';
 import { stickingFromKey, type Sticking } from '../state/typesSticking.js';
@@ -7,7 +7,6 @@ import { effectiveStep, isSplit, masterVelocity } from '../util/stepHelpers.js';
 import Cell from './Cell.js';
 import { useMeasuredAutoFollow } from './useAutoFollow.js';
 
-const LABEL_WIDTH = 'min(7rem,25cqw)';
 const STICKY_LABEL = 'sticky left-0 z-10 bg-card';
 
 interface EndlessGridProps {
@@ -38,7 +37,7 @@ const EndlessStep = memo(function EndlessStep({
 }) {
   const effective = effectiveStep(data ?? 0);
   return (
-    <div className="endless-step shrink-0" data-global-step={globalStep}>
+    <div className={`endless-step shrink-0 ${isBarStart ? 'endless-bar-start' : ''}`} data-global-step={globalStep}>
       <Cell
         trackName={name}
         bar={bar}
@@ -50,7 +49,8 @@ const EndlessStep = memo(function EndlessStep({
         color={color}
         isPlayhead={isPlayhead}
         isBeatStart={isBeatStart}
-        isBarStart={isBarStart}
+        // The line marks the bar. A tick would also push split pads out of line.
+        isBarStart={false}
         splitData={isSplit(effective) ? effective : null}
       />
     </div>
@@ -98,13 +98,18 @@ function getRow(pad: HTMLButtonElement | null) {
   return pad?.closest<HTMLDivElement>('.endless-track-row');
 }
 
-function activatePad(row: HTMLDivElement, pad: HTMLButtonElement) {
-  const step = pad.closest<HTMLElement>('.endless-step')?.dataset.globalStep;
-  if (step === undefined) return;
+function getStep(pad: HTMLButtonElement) {
+  return pad.closest<HTMLElement>('.endless-step')!.dataset.globalStep;
+}
+
+function activatePad(event: FocusEvent) {
+  const pad = getPad(event.target);
+  const row = getRow(pad);
+  if (!row || !pad) return;
   const previous = row.querySelector<HTMLButtonElement>('.step-cell[tabindex="0"]');
   if (previous && previous !== pad) previous.tabIndex = -1;
   pad.tabIndex = 0;
-  row.dataset.focusStep = step;
+  row.dataset.focusStep = getStep(pad);
 }
 
 function movePadFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -143,6 +148,7 @@ export default function EndlessGrid({
   onSeek,
 }: EndlessGridProps) {
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const [BarMarks, setBarMarks] = useState<typeof import('./BarMarks.js').default>();
   function getTarget(element: HTMLElement) {
     if (currentGlobalStep < 0) return null;
     const cell = element.querySelector(`[data-global-step="${currentGlobalStep}"]`);
@@ -156,7 +162,12 @@ export default function EndlessGrid({
       margin: Math.max(element.clientWidth / 4, labelWidth + width / 2),
     };
   }
-  const { resume, isTap } = useMeasuredAutoFollow(scrollEl, isPlaying, getTarget);
+  const { following, resume, isTap } = useMeasuredAutoFollow(scrollEl, isPlaying, getTarget);
+
+  // The grid has a scroll bar until the marks load, and keeps it if they can't.
+  useLayoutEffect(() => {
+    import('./BarMarks.js').then(module => setBarMarks(() => module.default), () => {});
+  }, []);
 
   // Cell owns the buttons. Update tab stops only when the groove can change the DOM.
   useLayoutEffect(() => {
@@ -167,11 +178,11 @@ export default function EndlessGrid({
     }
   }, [scrollEl, pages, stepsPerPage]);
 
-  const handleClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
+  function handleClick(event: MouseEvent<HTMLDivElement>) {
     const pad = getPad(event.target);
     const row = getRow(pad);
     if (!row || !pad || !isTap(event.detail)) return;
-    const globalStep = Number(pad.closest<HTMLElement>('.endless-step')?.dataset.globalStep);
+    const globalStep = Number(getStep(pad));
     if (pad.classList.contains('playhead-active')) resume();
     if (!editable) {
       onSeek?.(globalStep);
@@ -179,7 +190,7 @@ export default function EndlessGrid({
     }
     const { page, step } = fromGlobalStep(globalStep, stepsPerPage);
     onToggleStep?.(page, Number(row.dataset.trackIndex), step);
-  }, [editable, isTap, onSeek, onToggleStep, resume, stepsPerPage]);
+  }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const symbol = stickingFromKey(event.key);
@@ -189,11 +200,10 @@ export default function EndlessGrid({
     }
     const pad = getPad(event.target);
     const row = getRow(pad);
-    const globalStep = pad?.closest<HTMLElement>('.endless-step')?.dataset.globalStep;
-    if (!row || globalStep === undefined) return;
+    if (!row || !pad) return;
     event.preventDefault();
     event.stopPropagation();
-    const { page, step } = fromGlobalStep(Number(globalStep), stepsPerPage);
+    const { page, step } = fromGlobalStep(Number(getStep(pad)), stepsPerPage);
     onSetSticking(page, Number(row.dataset.trackIndex), step, symbol);
   }
 
@@ -208,21 +218,16 @@ export default function EndlessGrid({
   return (
     <div
       ref={setScrollEl}
-      className="endless-grid grid-scroll @container w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm"
-      style={{ scrollPaddingLeft: 'min(7rem,25%)' }}
+      className="endless-grid grid-scroll @container grid w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm"
       onClick={handleClick}
       onKeyDown={handleKeyDown}
-      onFocus={event => {
-        const pad = getPad(event.target);
-        const row = getRow(pad);
-        if (row && pad) activatePad(row, pad);
-      }}
+      onFocus={activatePad}
     >
       <div
         className="endless-grid-strip grid w-max py-2"
         style={{ gridTemplateColumns: `max-content repeat(${pages.length}, max-content)` }}
       >
-        <div className={`endless-label-spacer ${STICKY_LABEL}`} style={{ width: LABEL_WIDTH }} aria-hidden="true" />
+        <div className={`endless-label-spacer ${STICKY_LABEL}`} aria-hidden="true" />
         {pages.map((page, index) => {
           const label = page.sectionHeadings?.find(heading => heading.step === 0)?.label || page.name;
           return (
@@ -237,7 +242,7 @@ export default function EndlessGrid({
           <div className="endless-track-row contents" data-track-index={trackIndex} key={track.id}>
             <div
               className={`endless-track-label ${STICKY_LABEL} flex items-center border-l-[3px] px-2 text-sm font-display font-semibold text-text`}
-              style={{ width: LABEL_WIDTH, borderLeftColor: track.color }}
+              style={{ borderLeftColor: track.color }}
               title={track.name}
             >
               <span className="endless-track-name truncate">{track.name}</span>
@@ -256,6 +261,17 @@ export default function EndlessGrid({
           </div>
         ))}
       </div>
+      {BarMarks && scrollEl && (
+        <BarMarks
+          scrollEl={scrollEl}
+          pageCount={pages.length}
+          stepsPerPage={stepsPerPage}
+          stepsPerBar={stepsPerBar}
+          playhead={playhead}
+          isPlaying={isPlaying}
+          following={following}
+        />
+      )}
     </div>
   );
 }

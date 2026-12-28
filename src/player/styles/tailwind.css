@@ -3,11 +3,13 @@
 @import "./base.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "../../styles/hardware.css";
+@import "../../styles/endless.css";
 
 @source "../DrumletPlayer.tsx";
 @source "../Freeze.tsx";
 @source "../FullView.tsx";
 @source "../StackedGrid.tsx";
+@source "../../components/BarMarks.tsx";
 @source "../../components/Cell.tsx";
 @source "../../components/EndlessGrid.tsx";
 @source "../../components/Knob.tsx";

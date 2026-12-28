@@ -47,6 +47,19 @@ describe('useAutoFollow', () => {
     expect(scrollEl.scrollLeft).toBe(30);
   });
 
+  it('follows on play after several scrolls while stopped', () => {
+    const { scrollEl, result, rerender } = setup(50, false);
+    for (let left = 10; left <= 60; left += 10) {
+      scrollEl.scrollLeft = left;
+      fireEvent.scroll(scrollEl);
+    }
+    expect(result.current.following).toBe(false);
+    rerender({ targetX: 50, isPlaying: true });
+    rerender({ targetX: 220, isPlaying: true });
+    expect(result.current.following).toBe(true);
+    expect(scrollEl.scrollLeft).toBe(70);
+  });
+
   it('pauses on Shift plus vertical wheel', () => {
     const { scrollEl, result } = setup();
     fireEvent.wheel(scrollEl, { deltaY: -20, shiftKey: true });

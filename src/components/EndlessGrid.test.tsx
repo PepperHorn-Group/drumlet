@@ -53,6 +53,19 @@ describe('EndlessGrid', () => {
     expect(container.querySelector('.playhead-active')).toBeNull();
   });
 
+  it.each([
+    ['4/4, one bar to a page', 16, 4, '1/4', '1/16', []],
+    ['4/4, two bars', 32, 4, '1/4', '1/16', [16, 48, 80]],
+    ['3/4, two bars', 24, 3, '1/4', '1/16', [12, 36, 60]],
+    ['12/8, two bars', 24, 12, '1/8', '1/8', [12, 36, 60]],
+  ] as const)('draws a line at each bar inside a page in %s', (_name, stepsPerPage, beatsPerBar, noteValue, stepValue, starts) => {
+    const { container } = render(<EndlessGrid {...fixture()} {...{ stepsPerPage, beatsPerBar, noteValue, stepValue }} />);
+    for (const row of container.querySelectorAll('.endless-track-row')) {
+      expect(Array.from(row.querySelectorAll<HTMLElement>('.endless-bar-start'), step => Number(step.dataset.globalStep))).toEqual(starts);
+    }
+    expect(container.querySelector('.step-cell-bar-start')).toBeNull();
+  });
+
   it('toggles page 1, track 1, step 4 when editing the second track at step 20', () => {
     const props = fixture();
     const { container } = render(<EndlessGrid {...props} />);
