@@ -163,6 +163,7 @@ Last health scan: never
 | S83 | improvement | Tap pad labels in the dark theme are as weak as 1.23:1. #75 fixes only the light theme | 0035 return handoff, round 1; `src/styles/hardware.css` | S | readable labels in dark | 0035 | accepted: 0038 |
 
 ## Log
+2026-12-28 0037 implementer found that on main the rhythm plays on after a session ends, and Retry, or starting while the groove plays, runs with no rhythm (`src/state/usePluginSession.ts`). Lead widened the scope to fix it there, with a test for each case.
 2026-12-28 0025 [review r6](https://github.com/PepperHorn-Group/drumlet/pull/68#pullrequestreview-6529496763) at 159751ceea50a0d4f1f3e149a16b413a9f7b478c: approve, codex sol. Merges when CI is green on that head. No conflict with main after #74.
 2026-12-28 0034 [review r2](https://github.com/PepperHorn-Group/drumlet/pull/74#pullrequestreview-6529496336) at 15533a9: approve, codex sol. CI green. Squash merged as fab59357f504ed65f1d955dfb6a92a6500b1cf22 (PR #74) on the owner's "Go"; main matches the reviewed code. A 300,000-step groove opens but takes about 108 s to draw under load, and longer on the old code: not worth more work.
 2026-12-28 0037 dispatched to claudeAgent/claude-opus-5-6 high, clientRequestId 0037-impl-r1, taskId node:delegated-task:command%3Amcp%3A701fdebc-cd84-424d-936b-980d290e4bea%3Adelegate-task%3A0037-impl-r1, childThreadId thread:delegated-task:command%3Amcp%3A701fdebc-cd84-424d-936b-980d290e4bea%3Adelegate-task%3A0037-impl-r1. CI green on #74 at 15533a9.
