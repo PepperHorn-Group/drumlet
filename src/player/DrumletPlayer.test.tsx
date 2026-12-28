@@ -194,7 +194,7 @@ describe('DrumletPlayer', () => {
 
     rerender(element(invalid, updatedError));
     expect((await screen.findByRole('alert')).textContent).toBe('Invalid groove share code.');
-    expect(updatedError).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(updatedError).toHaveBeenCalledTimes(1));
     expect(onError).not.toHaveBeenCalled();
     rerender(element({ stock: groove }));
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(3));
@@ -210,7 +210,7 @@ describe('DrumletPlayer', () => {
     const { container } = render(<DrumletPlayer groove={input} onError={onError} />);
     await screen.findByRole('alert');
     expect(container.querySelector('.drumlet-player-empty')).not.toBeNull();
-    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(GrooveError));
+    await waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(GrooveError)));
     expect(onError.mock.calls[0]?.[0]).toMatchObject({ code });
     expect(useAudioEngine).not.toHaveBeenCalled();
   });
