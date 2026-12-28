@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { afterFrame } from './afterFrame.js';
 
+/** Each strip of pads, in Endless and in the app's paged grid. */
+const PAGE = '.endless-track-page, .track-row';
+
 function padPages(surface: HTMLElement) {
-  return Array.from(surface.querySelectorAll<HTMLElement>('.endless-track-row'), row =>
-    Array.from(row.querySelectorAll<HTMLElement>('.endless-track-page')));
+  return Array.from(surface.querySelectorAll<HTMLElement>('.endless-track-row, .grid-system'), row =>
+    Array.from(row.querySelectorAll<HTMLElement>(PAGE)));
 }
 
 /**
@@ -53,7 +56,7 @@ function showPads(pages: HTMLElement[]) {
 export function showPlayingPads(surface: HTMLElement) {
   let changed = false;
   for (const pad of surface.querySelectorAll('.step-cell.playhead-active')) {
-    const page = pad.closest<HTMLElement>('.endless-track-page');
+    const page = pad.closest<HTMLElement>(PAGE);
     if (page?.style.contentVisibility) {
       page.style.contentVisibility = '';
       changed = true;

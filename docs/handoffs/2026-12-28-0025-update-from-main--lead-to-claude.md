@@ -37,3 +37,4 @@ Push the branch, leave the PR as a draft, and report the full head SHA with the 
 
 ---
 ## Receiver ack
+Merge `origin/main` into `orch/0025-app-full-view` with no rebase or force-push, keep both `DESIGN.md` rows, check the app's full view against #70 to #73, make no edits of my own unless something is broken by a few lines, and leave #68 as a draft. No questions.
