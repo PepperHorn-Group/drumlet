@@ -14,7 +14,43 @@
 
 ![Before and after, Paged at 1280](2026-12-28-0035-cool-light-theme--claude-to-lead--paged-1280.png)
 
+### Fix round 2
+
+The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/75#pullrequestreview-6529431398), at 35b1825. Both findings were real. The cause was mine: round 1 picked the built-in label colour from the theme, and gave the key hint the pad's ink although it sits on its own badge.
+
+**The fix**, all in `hardware.css` and for light themes only:
+
+1. The name and icon use `--pad-ink`, the step pads' rule: black or white by the lightness of the pad under them. The built-in theme no longer has its own colour for them, so its labels go from `#1A1A2E` to black.
+2. The key hint is always black. Its badge is half white, so black reads on it over any colour.
+3. A pad dark enough for white ink loses its bright middle, as the step pads in registered themes lose their rim light. Without that, neither ink reads across a whole name. A pad only just light enough for black ink has less shading at its corners. Otherwise a long name on `#767676` fell to 4.12:1. No pad in the 8 track colours changes in built-in light.
+4. A browser without relative colours gets black ink on everything, and the name and icon get a half-white badge like the key hint's.
+
+**The sweep.** The 8 track colours plus navy `#172435`, black, white, `#808080`, `#767676`, `#FF0000`, `#0000FF` and `#FFFF00`. Each at rest, lit, pressed, lit while pressed, muted, and muted while pressed, at 1280 and 390, with the long name "Low Floor Tom". Themes: built-in light, and registered light with rubber `#E5DCC4` (pale), `#767676` (mid) and `#0A1422` (navy). Each figure is the lowest over every colour, state and width, against the worst pixel behind the letters.
+
+| Chromium | Name | Icon | Key hint |
+|---|---|---|---|
+| Built-in light | 4.62 | 5.89 | 5.32 |
+| Registered, pale | 4.62 | 6.65 | 5.32 |
+| Registered, mid | 4.62 | 5.00 | 5.32 |
+| Registered, navy | 4.62 | 4.68 | 5.32 |
+| No relative colours, all four themes | 5.25 | 8.33 | 5.32 |
+
+- The lowest name is always `#767676`, next to the point where the ink switches. For the 8 track colours alone in built-in light, the lowest are 6.57 for names, 9.77 for icons and 11.36 for key hints, all on `#FF6B6B`.
+- The icon figure without relative colours counts only the pixels the icon covers, at 390. The box round it also takes in the badge's rounded corners, where nothing is drawn.
+- WebKit, built-in light and navy: names 4.49, icons 4.71 in navy and 5.96 in built-in light, key hints 5.32. The one case under 4.5 is `#767676` lit while pressed at 390, where neither black nor white can reach higher.
+- The same sweep at 35b1825, in built-in light and navy, had 338 letters below 4.5:1, down to 1.00.
+
+**Dark matches `main`** at e8a4e0d: 0 pixels differ in 21 pictures of every view and in 12 of the tap pads.
+
+**Merged `main`** twice before pushing, first with #74 and then with #68. `DESIGN.md` keeps every row, in date order.
+
+**Checks** at the merged code: typecheck, lint (the 2 existing warnings), build, `build:lib` and `verify:lib` pass. The static entry is 30,637 of 30,716 bytes. I ran `npm test` after merging #74 and before #68: 455 of 456 passed. "Every stock groove" timed out again. It hasn't passed on this machine.
+
+**Pictures** in `shots-cool/`: `tap-pads-sweep-390.png`, `tap-pads-sweep-no-relative-colours-390.png` and `tap-pads-sweep-round-1-vs-2-390.png`, where each round 1 row has its round 2 row below it.
+
 ### Fix round 1
+
+Round 2 replaced the tap pad part of this.
 
 The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/75#pullrequestreview-6529017710), at 62fcf18. All three points were real and are fixed.
 
@@ -45,19 +81,19 @@ The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/75#pullreq
 
 ### For the owner
 
-- **Preview:** `~/.local/state/drumlet-0031-pads/build-cool/`, swapped in after fix round 1. It holds this branch with all three fixes, #68 at 5c71e2a and #74 at 18760b2. The only merge conflicts were in the `DESIGN.md` log. The merge was local and never pushed. Asset files from the previous build are still there, so a page that was already open keeps working.
+- **Preview:** `~/.local/state/drumlet-0031-pads/build-cool/`, built from this branch alone, with #68 and #74 in it from `main`. The files are identical to a build of the head's code. Asset files from earlier builds are still there, so a page that was already open keeps working.
 - **Pictures:** `~/.local/state/drumlet-0031-pads/shots-cool/`, before on the left and after on the right.
 
 ### What changed
 
-- `hardware.css`: the light block's neutrals, and one comment. The lip under a button has its own token, `--btn-lip`. Tap pad labels are dark in light themes.
+- `hardware.css`: the light block's neutrals, and one comment. The lip under a button has its own token, `--btn-lip`. In light themes, tap pad legends are black or white to suit what is under them.
 - `index.css`, `tailwind.css`, `builtin.ts`: `bg` and `inset` go from `#FAFBFC` to `#F9FCFE`. `builtin.ts` also has a new description.
 - `DESIGN.md`: wording, hex values and a decision row. `CHANGELOG.md`: one entry.
 - A scan of `src`, `packages`, `scripts`, `public` and `index.html` found no warm neutral outside `hardware.css`, apart from the dark theme's cream. No component changed, and there is nothing to list for the files #68 and 0034 own.
 
 ### Proof of done
 
-Fix round 1 replaced the tap pad, button lip and dark results. The other measurements are from 11cc672 or just before it.
+The fix rounds replaced the tap pad, button lip and dark results. The other measurements are from 11cc672 or just before it.
 
 Screenshots come from production builds in headless Chromium. "Before" is a47d188 with #68, and "after" is this branch with #68, so the app's full view is covered. Pads "under the playhead" had the playhead class added by hand. Nothing was played.
 
@@ -120,10 +156,10 @@ Screenshots come from production builds in headless Chromium. "Before" is a47d18
   - Registered light: its own colours are the same. Panel and button shadows, the pad edge and the off lights turn cool. A registered theme takes those from the light theme, as it did before. The button lip is now mixed from the theme's card, and tap pad labels are black or white. See `registered-light-paged-1280-before-after.png`.
   - Registered themes were set through the same attributes and variables as `registerTheme()`, not by calling it. The player has no registered themes of its own.
 - **Screenshots: pass.** 21 before and after pairs, and I looked at each view. That is what led to the bluer panels: in my first version the pale chips (Share, Import, Steps) vanished into them.
-- **`verify:lib`: pass.** The static entry is 30,619 bytes, the same as `main`. With #68 and 0034 it is 30,635 of 30,716, so 81 bytes are spare.
+- **`verify:lib`: pass.** The static entry is 30,637 of 30,716 bytes with #68 and #74 in, so 79 bytes are spare.
 - **Preview: done.** See "For the owner".
-- **Repo checks:** see fix round 1.
-- **Not run:** WebKit, Firefox, a real phone, and `check:embed`, which the brief leaves to CI.
+- **Repo checks:** see fix round 2.
+- **Not run:** WebKit beyond the tap pads, Firefox, a real phone, and `check:embed`, which the brief leaves to CI.
 
 ### Decisions made
 
@@ -136,7 +172,6 @@ Screenshots come from production builds in headless Chromium. "Before" is a47d18
 - On `main` too: the Plugins dialog stays open while a challenge runs, and its backdrop covers the tap pads. It says "Play the pads", but tapping one hits the backdrop, which closes the dialog. I read this from the code (`PluginModal.tsx:73`, `z-40` over the pads' `z-30`) and saw the pads dimmed. I did not try the tap.
 - In dark, tap pad names are as weak as they were in light: down to 1.23:1 when lit. The brief keeps dark as it is.
 - Tap pad names are 10 px and key hints 9 px. `DESIGN.md` sets a minimum of 12 px on desktop and 14 px on mobile.
-- #68 also adds a row at the end of the `DESIGN.md` log. The second to merge gets a small conflict: keep both rows.
 
 ### For GBrain
 
