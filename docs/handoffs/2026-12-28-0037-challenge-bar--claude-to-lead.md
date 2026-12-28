@@ -7,6 +7,53 @@
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
+## Fix round 3 (review of 9d97684, and the two-bar count-in)
+
+- **Outcome:** both P2 findings, the mute line and the count-in are done.
+- **Code tested:** `42a9378772786ad8861af029260ba2a404dfeaca`, with `origin/main` merged at f7cb692 (#78 and #79 included). Later commits touch only docs. Only CHANGELOG.md conflicted, and I kept both sides.
+
+### Findings
+
+- **Sample drops (P2).** `handleDrop` checked the lock only after decoding, so a file still decoding at Stop changed the track, and one whose decoding ended in the run vanished. A drop during a session is now refused at once with a message. If a session starts while a file is decoding, a message names the file and says to drop it again. I chose that over holding the file, because by the end the track or page may be gone and the person may not expect the change. The track is found by id, so a reorder or removal while decoding can't change another one, and a message says when the track has gone. The message stays until 6 s after the session ends.
+- **Errors before the run (P2).** Only the microphone and the sounds had a catch. Now everything from the moment the session takes the transport until the rhythm starts goes through the same path: unlock, stop timers and sound, bring back the window. The message is "The sound didn’t start. Start again, or reload the page if that doesn’t help."
+- **Mute.** Above Start, the window says "A track you mute during a run still counts towards the score."
+
+### Two-bar count-in
+
+- **One plan.** `planCountIn` in `src/plugins/countIn.ts` (new) returns the counts, their times and accents. `startCountIn` schedules the clicks from it and `useCount` (new) draws from it.
+- **Clock.** The number follows the audio clock minus the output delay that's used for scoring, so it changes when the click is heard. The rhythm starts exactly two bars after the first click.
+- **Picture.** `CountInNumber.tsx` (new) is a popover, so it also lies over the full view. It takes no taps and has no place in the layout.
+- **Bar.** The small number is gone. The bar has the mode, the time left and Stop.
+
+Pictures of "2" in its pause and of the last "4", at 390 and 1280 in both themes, are in `~/.local/state/drumlet-0037-preview/shots/count-*.png`.
+
+### Decisions
+
+- **The microphone and the sounds come before the count-in.** They used to come after it, which would have put a gap or a permission prompt between "4" and the first step. The bar shows no count while they load. This settles round 1's follow-up about the microphone prompt.
+- **A tap on the first beat counts even if the screen lags.** Taps were ignored until React had drawn the run. Under load the first tap was sometimes lost, here and on 9d97684. Taps still count from 0.1 s before the first beat, as before.
+- **5/4 and 7/8** say 1 for the whole first bar, then count every beat, as you described.
+
+### Files beyond the brief
+
+`src/plugins/audioFollowCore.ts`, `modePlugins.ts` and `runtime.ts` (one line, the unused `countInBars`), and the new `countIn.ts`, `CountInNumber.tsx` and `src/state/useCount.ts`. None of the count-in is in the player. Its static entry is 30,706 of 30,716 gzip bytes.
+
+### Evidence
+
+- **Tests that fail on 9d97684.** Dropped during a run, decoded during a run, track moved, track gone, sound that doesn't start (in the app, and in the hook at once and later), session that can't be made, mute line, rhythm two bars after the first click in 4/4, 3/4, 6/8 and 12/8, numbers with their clicks, Stop in a pause, and a tap on the first beat while the screen lags.
+- **Counts.** `countIn.test.ts` checks numbers, times, accents and length for all eight entries of `TIME_SIGNATURES` at two tempos.
+- **Browser, production build, headless Chromium 1248.**
+  - Count-in to score in 4/4, 3/4 and 12/8: every number is drawn within two frames of its click being heard. That took 3 to 65 ms in the last 4/4 run and up to 200 ms in earlier runs, with a load of about 55 on 12 cores.
+  - Stop and Escape in the pause after "2": silent (peak 0.0000), number gone, groove unlocked. After Stop, a new run and a Retry reached the score.
+  - Announcements: the start, "Last beat." and the score, once each.
+  - Nothing on the page moves between the settings, the count-in, the run and the score, at 390 and 1280.
+  - Pads sound under the number: 8 of 8 in the count-in and the run, all scored, in all 12 cases of mode, size and Play mode.
+  - It shows over a full view opened in the count-in. It pops, and doesn't under reduced motion.
+  - The drop cases, an error thrown by the first click, and the fake microphone pass.
+- **Checks that failed under load.** The scoring checks, which press a key as each note sounds, missed notes in some runs of both this branch and 9d97684. After the first-beat fix, 11 of 12 passed; the other missed the last note.
+- **Which build.** The mode, layout and full view checks ran on builds from just before the last edits (first-beat taps, or how the dropped file's page is looked up). On the tested commit I reran 4/4, Stop in a pause, the drops and the error, and all unit tests.
+- **Verify.** Typecheck and build pass. Lint has 0 errors and the same 2 warnings. 554 tests pass in 36 files. `build:lib`, `verify:lib` and `app-full-view.check.mjs --behaviour` pass.
+- **Not tested:** `check:embed` (its timing part can't pass at this load, so CI has to), a real phone, Bluetooth, a real microphone, a screen reader, WebKit and Firefox.
+
 ## Fix round 2 (review of 2b06dbd)
 
 - **Outcome:** all three items are fixed.
@@ -117,7 +164,6 @@ A run borrowed the groove's transport, guessed its start time, and used timers t
 
 - A challenge done on one page of several, without Chain, shares its result, but the link opens with Chain on, so the other person's Retry covers every page. Fixing it means adding the page plan to the link format.
 - A run that starts while sounds are still loading plays without those tracks, because `loadTrackInstrument` returns early for them.
-- The microphone is asked for after the count-in, so the prompt comes between it and the rhythm.
 
 ### Addition: mode cards in the dark theme
 
@@ -161,7 +207,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `08ed4803da803181fdc9d1d6b94b055087a654fd`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `42a9378772786ad8861af029260ba2a404dfeaca`: this branch with `main` at f7cb692. I made no merge worktree.
 
 ### Not tested
 
