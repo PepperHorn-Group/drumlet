@@ -114,15 +114,16 @@
 @supports (color: color(from red xyz-d65 y y y)) {
   /* A registered colour can be see-through or outside sRGB. The cap is solid and
      clipped to sRGB, so the ink is picked from the colour that is painted: black
-     or white, whichever reads better. The rim then goes the other way from the
-     ink. */
+     or white, whichever reads better. The huge factor leaves no colour near
+     enough to 0.18 for a grey, and a tie goes to white. The rim is the opposite
+     of the ink. */
   .latch-btn {
     --latch-face: color(from var(--latch-tint) srgb clamp(0, r, 1) clamp(0, g, 1) clamp(0, b, 1) / 1);
   }
   .latch-on,
   :root[data-theme-custom] .latch-btn {
-    --latch-ink: color(from var(--latch-face) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) / 1);
-    --latch-hot: color(from var(--latch-face) xyz-d65 clamp(0, (y - 0.18) * 1e6, 0.9505) clamp(0, (y - 0.18) * 1e6, 1) clamp(0, (y - 0.18) * 1e6, 1.0891));
+    --latch-ink: color(from var(--latch-face) xyz-d65 calc((0.18 - y) * 1e12 + 2) calc((0.18 - y) * 1e12 + 2) calc((0.18 - y) * 1e12 + 2) / 1);
+    --latch-hot: color(from var(--latch-ink) xyz-d65 clamp(0, 1 - y, 0.9505) clamp(0, 1 - y, 1) clamp(0, 1 - y, 1.0891));
   }
 }
 @supports not (color: color(from red xyz-d65 y y y)) {
