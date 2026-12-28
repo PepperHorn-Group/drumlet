@@ -47,7 +47,7 @@ describe('StackedGrid', () => {
 
   it.each([
     [320, 568, 13.9], [375, 812, 17.3], [390, 844, 18.3], [768, 1024, 18], [1280, 800, 33.6], [1920, 1080, 44],
-    // Too short for two rows of larger pads.
+    // A phone on its side.
     [812, 375, 18.9], [667, 375, 31.4],
   ])('draws square pads at %i x %i', (width, height, size) => {
     const { all } = show(groove(4, 4), width, height);
