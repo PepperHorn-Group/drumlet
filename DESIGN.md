@@ -58,7 +58,7 @@ Three-tier type stack. Each font has a clear job.
   - Text: `#1A1A2E` (navy, NOT pure black)
   - Panels (faceplate): `#F5FAFD` to `#EAF3F9`, border `#D0DEE8`
   - Wells: `#E0ECF4` to `#E8F2F8`
-  - Buttons: `#FFFFFF` to `#EDF5FA`, border and lip `#C6D5E0`
+  - Buttons: `#FFFFFF` to `#EDF5FA`, border `#C6D5E0`, lip `#CFDDE7`
   - Unlit step pads: `#DCE7EF` over a `#8AA2B3` wall
   - Every light neutral has at least as much blue as red. It should read as white first, not grey, lavender or baby blue.
 - **Challenge feedback colors:**
@@ -67,7 +67,7 @@ Three-tier type stack. Each font has a clear job.
   - OK hit: Muted `#94A3B8`
   - Miss: Stop red `#EF4444` + glow shadow
   - Weak timing: Amber `#FFB347`
-- **Dark mode:** Available as **Dark Studio** (toggle in app header). Grey-black canvas (`#0F1218`), dark-blue cards (`#1E2A47`), near-white text (`#F1F5F9`). Track palette stays identical — instrument identity does not flip with theme. The light theme remains the default and the brand differentiator.
+- **Dark mode:** Available as **Dark Studio** (toggle in app header). Indigo-black canvas (`#0E1220`), dark-blue cards (`#1E2A47`), ivory text (`#EDE6D3`). Track colours keep their hue but are softer (`TRACK_PALETTE_DARK` in `src/themes/builtin.ts`), so instrument identity does not flip with theme. The light theme remains the default and the brand differentiator.
 
 ## Theming System
 
@@ -189,4 +189,4 @@ Three-layer depth system creates physical presence. Each layer sits on top of th
 | 2026-11-28 | Unlayered, scoped package CSS | Keep selectors inside `.drumlet-player` so embeds do not restyle the host. Unlayered rules protect the controls from common host resets, and a low-specificity root reset leaves room for host layout via `className`. |
 | 2026-12-21 | Full view stacks the groove in rows | A phone shows about 14 steps of the sideways grid. The full view breaks the groove into whole bars, top to bottom, so the current and next rows stay in sight. Pads keep the silicone look but are drawings: each beat is one tap target across all tracks. Under 600 px, tracks use short labels and controls use icons. |
 | 2026-12-28 | Akai-style rubber step pads | Owner chose thick rubber pads from a design round and asked for warmer unlit pads than its grey. Unlit light pads are `#E3D9C5` over a `#AD9F84` wall. A registered theme's `cell` and `cellHover` set the rubber and its hover. Without them they are mixed from `card` and `text`, and either way the letters turn black or white to suit the rubber. An older browser without `color-mix()` gets flat pads, with the letters still readable. A lit pad glows hottest round its rim, and velocity sets how much colour it holds. Letters are black or white, whichever reads better on the pad, and sit in the middle of the top face. A bar start is a short printed line in the letter's ink. **Drawing rule:** a pad at rest has no `box-shadow`, `filter`, blurred `text-shadow` or border, because WebKit draws those slowly and a full view has a thousand pads. The edge is an `outline` and the depth is background gradients. Only a lit pad under the playhead blooms. MPC tap pads keep the 2026-11-27 silicone look. |
-| 2026-12-28 | Light theme goes from cream to cool white | Owner: "Can you take the golden ish tint off the light theme? Should be white with a hint of light blue." Replaces the warm neutrals of 2026-04-02 and 2026-11-27, and the `#E3D9C5` unlit pads of the row above, which suited cream panels. Panels, wells, buttons, knobs, borders, pads and shadows keep their order of lightness. Panels are a little bluer than the pale chips on them, so the chips still show. Dark Studio and the track colours are unchanged. A registered light theme keeps its own colours. The shadows and pad edges it takes from the light theme turn cool, and the lip under its buttons is now its own border colour. |
+| 2026-12-28 | Light theme goes from cream to cool white | Owner: "Can you take the golden ish tint off the light theme? Should be white with a hint of light blue." Replaces the warm neutrals of 2026-04-02 and 2026-11-27, and the `#E3D9C5` unlit pads of the row above, which suited cream panels. Panels, wells, buttons, knobs, borders, pads and shadows keep their order of lightness. Panels are a little bluer than the pale chips on them, so the chips still show. Dark Studio and the track colours are unchanged. A registered light theme keeps its own colours. The shadows and pad edges it takes from the light theme turn cool, and the lip under its buttons is a shade of its card colour. The labels on the challenge tap pads are dark in light themes, because white was about 1.4:1 on the track colours. |
