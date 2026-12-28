@@ -58,6 +58,8 @@
   --pad-gap: rgba(56, 44, 24, 0.62);
   --pad-gap-lit: #2E2514;
   --pad-sheen: rgba(255, 255, 255, 0.55);
+  /* the glow round a lit pad under the playhead */
+  --pad-flare: 0 1px 9px 2px;
   /* how much lighter the middle of an unlit top is */
   --pad-dome: 9%;
   /* the least track colour in a lit pad */
@@ -140,6 +142,9 @@
   /* A flat middle: on a mid-grey, neither black nor white reads on both the
      lighter and the darker part of a dome. */
   --pad-dome: 0%;
+  /* Tight enough to miss the letters on the pads beside it, which can be too
+     close to 4.5:1 to take any more light. */
+  --pad-flare: 0 0 4px 1px;
   /* see the end of the pad colours */
   --pad-plain-ink: #000;
   --pad-plain-veil: rgba(255, 255, 255, 0.48);
@@ -325,18 +330,13 @@
 .pad.playhead-active {
   z-index: 2;
 }
-/* Over the flare of a pad beside it, which could lighten a registered theme's
-   colours too much for white ink. */
-:root[data-theme-custom] .pad:not(.pad-on.playhead-active) {
-  z-index: 3;
-}
 .pad-off.playhead-active {
   --pad-edge: var(--color-accent);
   --pad-tone: var(--color-accent);
 }
 .pad-on.playhead-active {
   --pad-edge: white;
-  box-shadow: 0 1px 9px 2px var(--pad-color);
+  box-shadow: var(--pad-flare) var(--pad-color);
 }
 
 @supports (color: color-mix(in srgb, red, red)) {
@@ -373,7 +373,7 @@
     --pad-edge: color-mix(in srgb, white 35%, var(--pad-color));
     --pad-tone: color-mix(in srgb, black 10%, var(--pad-color));
     --pad-rim: color-mix(in srgb, white 70%, var(--pad-color));
-    box-shadow: 0 1px 9px 2px color-mix(in srgb, var(--pad-color) 72%, transparent);
+    box-shadow: var(--pad-flare) color-mix(in srgb, var(--pad-color) 72%, transparent);
   }
 }
 
