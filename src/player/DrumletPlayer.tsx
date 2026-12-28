@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
-  forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo,
+  forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo,
   useReducer, useRef, useState, type CSSProperties, type RefObject,
 } from 'react';
 import EndlessGrid from '../components/EndlessGrid.js';
@@ -68,10 +68,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   const [source, setSource] = useState({ key, groove });
   const [resolution, setResolution] = useState<{ source: typeof source; result: ResolvedGroove }>();
   const playbackRef = useRef<DrumletPlayerHandle>(null);
-  const reportResolution = useEffectEvent((result: ResolvedGroove) => {
-    if ('state' in result) onReady?.();
-    else onError?.(result.error);
-  });
+  const reported = useRef<ResolvedGroove>(undefined);
   if (!Object.is(source.key, key)) setSource({ key, groove });
 
   // On unmount, let the audio child run its usual cleanup.
@@ -98,8 +95,11 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
 
   const current = resolution?.source === source ? resolution.result : undefined;
   useEffect(() => {
-    if (current) reportResolution(current);
-  }, [current]);
+    if (!current || reported.current === current) return;
+    reported.current = current;
+    if ('state' in current) onReady?.();
+    else onError?.(current.error);
+  }, [current, onReady, onError]);
 
   return (
     <div className={`drumlet-player grid min-w-0 gap-2 text-text${className ? ` ${className}` : ''}`} data-theme={theme}>

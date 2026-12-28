@@ -178,8 +178,9 @@ describe('DrumletPlayer', () => {
   it('uses the last of two rapid groove changes and recovers from invalid input', async () => {
     const onReady = vi.fn();
     const onError = vi.fn();
-    const element = (input: GrooveInput) => (
-      <DrumletPlayer groove={input} chrome="none" onReady={onReady} onError={onError} />
+    const updatedError = vi.fn();
+    const element = (input: GrooveInput, reportError = onError) => (
+      <DrumletPlayer groove={input} chrome="none" onReady={onReady} onError={reportError} />
     );
     const { container, rerender } = render(element(groove));
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
@@ -191,9 +192,10 @@ describe('DrumletPlayer', () => {
     expect(container.querySelectorAll('.step-cell')).toHaveLength(48);
     expect(onError).not.toHaveBeenCalled();
 
-    rerender(element(invalid));
+    rerender(element(invalid, updatedError));
     expect((await screen.findByRole('alert')).textContent).toBe('Invalid groove share code.');
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(updatedError).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
     rerender(element({ stock: groove }));
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(3));
     expect(container.querySelectorAll('.step-cell')).toHaveLength(96);
