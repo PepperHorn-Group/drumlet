@@ -46,3 +46,5 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-28-0036-groove-
 
 ---
 ## Receiver ack
+
+I’ll reproduce direct groove changes from the host, then fix the player so a changed groove shows and plays the new pattern, stops the old transport, and reports the lifecycle callbacks. Equivalent groove objects and ordinary prop updates should keep the running player. I’ll verify full-view cleanup and the library size on this branch and combined with #68. No open questions.
