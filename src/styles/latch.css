@@ -112,11 +112,12 @@
 }
 
 @supports (color: color(from red xyz-d65 y y y)) {
-  /* A registered colour can be see-through. The cap is solid, so the ink is
-     picked from the colour that is painted: black or white, whichever reads
-     better. The rim then goes the other way from the ink. */
+  /* A registered colour can be see-through or outside sRGB. The cap is solid and
+     clipped to sRGB, so the ink is picked from the colour that is painted: black
+     or white, whichever reads better. The rim then goes the other way from the
+     ink. */
   .latch-btn {
-    --latch-face: color(from var(--latch-tint) srgb r g b / 1);
+    --latch-face: color(from var(--latch-tint) srgb clamp(0, r, 1) clamp(0, g, 1) clamp(0, b, 1) / 1);
   }
   .latch-on,
   :root[data-theme-custom] .latch-btn {
