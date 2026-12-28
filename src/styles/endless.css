@@ -12,12 +12,20 @@
 
 /* ---- bar lines ----------------------------------------------------------- */
 
-/* A line in the beat gap before a bar's first pads. It reaches over the row's padding to the
-   next row's line. Page joins are twice as wide and stand out more in every theme. */
-.endless-bar-start {
+/* A paged view keeps the tick on the pad. Elsewhere a line stands in the beat gap before a bar's
+   first pads. It reaches over the row's padding to the next row's line. Page joins are twice as
+   wide and stand out more in every theme. */
+.endless-view:not([data-paged="true"]) .endless-bar-start {
   position: relative;
 }
-.endless-bar-start::before {
+.endless-view:not([data-paged="true"]) .endless-bar-start .step-cell-bar-start {
+  --pad-bar: none;
+  padding-left: 0;
+}
+.endless-view:not([data-paged="true"]) .endless-bar-start .step-cell-split-wrap {
+  padding-left: 0;
+}
+.endless-view:not([data-paged="true"]) .endless-bar-start::before {
   content: "";
   position: absolute;
   inset: -4px auto -4px 1.5px;
@@ -25,12 +33,12 @@
   background: var(--color-muted);
 }
 @media (min-width: 768px) {
-  .endless-bar-start::before {
+  .endless-view:not([data-paged="true"]) .endless-bar-start::before {
     left: 2.5px;
   }
 }
 @supports (color: color-mix(in srgb, red, red)) {
-  .endless-bar-start::before {
+  .endless-view:not([data-paged="true"]) .endless-bar-start::before {
     background: color-mix(in srgb, var(--color-text) 35%, var(--color-card));
   }
   .endless-page-join,
@@ -41,6 +49,19 @@
 
 /* ---- bar marks ----------------------------------------------------------- */
 
+.endless-view {
+  --marks-height: 28px;
+  min-width: 0;
+}
+@media (pointer: coarse) {
+  .endless-view {
+    --marks-height: 44px;
+  }
+}
+/* Room for the marks while they load. */
+.endless-view:not([data-paged="true"]) > .endless-grid[data-overflow]:not([data-bar-marks]) {
+  margin-bottom: var(--marks-height);
+}
 .endless-grid[data-bar-marks] {
   scrollbar-width: none;
 }
@@ -53,18 +74,14 @@
   --mark-lit: var(--color-text);
   display: flex;
   justify-content: center;
-  height: 28px;
+  box-sizing: content-box;
+  height: var(--marks-height);
   border-radius: 8px;
   cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-}
-@media (pointer: coarse) {
-  .bar-marks {
-    height: 44px;
-  }
 }
 .bar-marks:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -93,10 +110,9 @@
 .bar-mark-lit {
   content: "";
   position: absolute;
-  inset: calc(50% - 8px) calc(50% - 2.5px);
-  border-radius: 2.5px;
+  inset: calc(50% - 4px);
+  border-radius: 50%;
   background: var(--mark);
-  transform: skewX(-20deg);
 }
 .bar-mark-lit {
   background: var(--mark-lit);
@@ -108,7 +124,7 @@
 }
 .bar-mark-playing::before,
 .bar-mark-playing > .bar-mark-lit {
-  inset: calc(50% - 11px) calc(50% - 3px);
+  inset: calc(50% - 6px);
 }
 
 @supports (color: color-mix(in srgb, red, red)) {

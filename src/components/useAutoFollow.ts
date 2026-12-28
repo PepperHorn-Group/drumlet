@@ -67,7 +67,7 @@ export function useMeasuredAutoFollow(
     if (!scrollEl) return;
 
     const doc = scrollEl.ownerDocument;
-    let pointer: { id: number; x: number; y: number } | null = null;
+    let pointer: PointerEvent | null = null;
     const pause = () => {
       // React can hold on to repeated updates and let them undo the one that Play makes.
       if (!followingRef.current) return;
@@ -88,16 +88,16 @@ export function useMeasuredAutoFollow(
     const pointerDown = (event: PointerEvent) => {
       if (onTransport(event)) return;
       dragged.current = false;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      pointer = event;
     };
     const pointerMove = (event: PointerEvent) => {
-      if (!pointer || pointer.id !== event.pointerId || dragged.current) return;
-      if (Math.max(Math.abs(event.clientX - pointer.x), Math.abs(event.clientY - pointer.y)) < DRAG_THRESHOLD) return;
+      if (pointer?.pointerId !== event.pointerId || dragged.current) return;
+      if (Math.max(Math.abs(event.clientX - pointer.clientX), Math.abs(event.clientY - pointer.clientY)) < DRAG_THRESHOLD) return;
       dragged.current = true;
       pause();
     };
     const pointerEnd = (event: PointerEvent) => {
-      if (pointer?.id === event.pointerId) pointer = null;
+      if (pointer?.pointerId === event.pointerId) pointer = null;
     };
     const onScroll = () => {
       if (axis === 'y') {

@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNewPatternState, type Page } from '../state/sequencerReducer.js';
@@ -63,7 +63,20 @@ describe('EndlessGrid', () => {
     for (const row of container.querySelectorAll('.endless-track-row')) {
       expect(Array.from(row.querySelectorAll<HTMLElement>('.endless-bar-start'), step => Number(step.dataset.globalStep))).toEqual(starts);
     }
-    expect(container.querySelector('.step-cell-bar-start')).toBeNull();
+  });
+
+  it('has bar marks, but not in a paged view', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(2000);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const { container, rerender } = render(<EndlessGrid {...fixture()} />);
+    const grid = container.querySelector('.endless-grid')!;
+    expect(grid.hasAttribute('data-overflow')).toBe(true);
+    await waitFor(() => expect(container.querySelector('.bar-marks')).not.toBeNull());
+    expect(grid.hasAttribute('data-overflow')).toBe(false);
+    rerender(<EndlessGrid {...fixture()} paged />);
+    expect(container.querySelector('.bar-marks')).toBeNull();
+    expect(grid.hasAttribute('data-bar-marks')).toBe(false);
+    expect(container.querySelector('.endless-view')!.getAttribute('data-paged')).toBe('true');
   });
 
   it('toggles page 1, track 1, step 4 when editing the second track at step 20', () => {

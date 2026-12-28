@@ -5,6 +5,10 @@ import { barAt, layoutBarMarks, shareInView } from './barMarkLayout.js';
 /** How long the marks stay after the last action while playing, in ms. */
 const LINGER = 2500;
 const DRAG_THRESHOLD = 4;
+/** How far from its target a scroll can stop on a zoomed page, in px. */
+const ROUNDING = 3;
+/** What a wheel's line is worth, in px. */
+const LINE = 40;
 /** Space at each side of the row, in px. */
 const INSET = 12;
 
@@ -25,25 +29,33 @@ interface Strip {
   view: number;
   /** The width of the marks' row. */
   row: number;
+  /** How far the strip scrolls. */
+  max: number;
 }
 
-/** Reads one box per page. The bars in a page are the same width. */
+/**
+ * Reads the first pad of each bar, in one track. Offsets are in the same px as `scrollLeft`, also when the
+ * host page has a CSS `zoom` or `transform`. Client rects aren't.
+ */
 function measure(scrollEl: HTMLElement, stepsPerPage: number, stepsPerBar: number): Strip | null {
-  const strip = scrollEl.querySelector('.endless-grid-strip');
   const row = scrollEl.clientWidth;
-  if (!strip || strip.getBoundingClientRect().width <= row + 1) return null;
-  const label = scrollEl.querySelector('.endless-label-spacer')!.getBoundingClientRect().width;
-  const origin = strip.getBoundingClientRect().left + label;
-  const starts: number[] = [];
-  let end = 0;
-  for (const heading of scrollEl.querySelectorAll('.endless-page-heading')) {
-    const { left, width } = heading.getBoundingClientRect();
-    for (let step = 0; step < stepsPerPage; step += stepsPerBar) {
-      starts.push(left - origin + width * step / stepsPerPage);
+  if (scrollEl.scrollWidth <= row + 1) return null;
+  const headings = [...scrollEl.querySelectorAll<HTMLElement>('.endless-page-heading')];
+  const starts = headings.flatMap((heading, page) => {
+    const bars = [heading.offsetLeft];
+    for (let step = stepsPerBar; step < stepsPerPage; step += stepsPerBar) {
+      bars.push(scrollEl.querySelector<HTMLElement>(`[data-global-step="${page * stepsPerPage + step}"]`)!.offsetLeft);
     }
-    end = left - origin + width;
-  }
-  return { starts: [...starts, end], view: row - label, row };
+    return bars;
+  });
+  const last = headings.at(-1)!;
+  const label = scrollEl.querySelector<HTMLElement>('.endless-label-spacer')!.offsetWidth;
+  return {
+    starts: [...starts, last.offsetLeft + last.offsetWidth].map(start => start - starts[0]!),
+    view: row - label,
+    row,
+    max: scrollEl.scrollWidth - row,
+  };
 }
 
 /**
@@ -58,11 +70,13 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
   const barsPerPage = Math.ceil(stepsPerPage / stepsPerBar);
   const layout = useMemo(() => strip && layoutBarMarks(pageCount, barsPerPage, strip.row - 2 * INSET), [strip, pageCount, barsPerPage]);
   const hideTimer = useRef<ReturnType<typeof setInterval>>(undefined);
-  const press = useRef<{ id: number; x: number; index: number; from: number; moved: boolean } | null>(null);
+  const press = useRef<{ id: number; x: number; lit: boolean; from: number; moved: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const update = () => {
       const next = measure(scrollEl, stepsPerPage, stepsPerBar);
+      // The marks take the room that the grid kept for them.
+      scrollEl.removeAttribute('data-overflow');
       setStrip(last => JSON.stringify(last) === JSON.stringify(next) ? last : next);
     };
     update();
@@ -75,15 +89,14 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
 
   const isIdle = () => row.current!.hasAttribute('data-idle');
 
-  const marksLeft = () => row.current!.querySelector('.bar-marks-list')!.getBoundingClientRect().left;
-
   const share = (bar: number, bars: number) => {
     const { starts, view } = strip!;
     const left = scrollEl.scrollLeft;
     return shareInView(starts[bar]!, starts[bar + bars]!, left, left + view);
   };
 
-  const paint = useEffectEvent(() => {
+  /** Following would make a screen reader speak every bar, so the value then waits for `speak`. */
+  const paintNow = (speak: boolean) => {
     const slider = row.current;
     if (!strip || !layout || !slider) return;
     if (!isIdle()) {
@@ -93,17 +106,21 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
         if (style.opacity !== lit) style.opacity = lit;
       });
     }
-    // Following would make a screen reader speak every bar.
-    if (isPlaying && following && slider === slider.ownerDocument.activeElement) return;
+    if (!speak && isPlaying && following && slider === slider.ownerDocument.activeElement) return;
     const total = strip.starts.length - 1;
-    const inView = Array.from({ length: total }, (_, bar) => bar).filter(bar => share(bar, 1) > 0);
-    const first = (inView[0] ?? 0) + 1;
-    const last = (inView.at(-1) ?? 0) + 1;
-    const text = `${first === last ? `Bar ${first}` : `Bars ${first} to ${last}`} of ${total}`;
-    if (slider.getAttribute('aria-valuetext') === text) return;
-    slider.setAttribute('aria-valuenow', String(first));
-    slider.setAttribute('aria-valuetext', text);
-  });
+    const inView = Array.from({ length: total }, (_, bar) => bar + 1).filter(bar => share(bar - 1, 1) > 0);
+    const first = inView[0]!;
+    const last = inView.at(-1)!;
+    // The number is how far along the strip is, as in a scroll bar. The text names the bars.
+    const values = {
+      'aria-valuenow': `${Math.round(100 * Math.min(1, scrollEl.scrollLeft / strip.max))}`,
+      'aria-valuetext': `${first === last ? `Bar ${first}` : `Bars ${first} to ${last}`} of ${total}`,
+    };
+    for (const [name, value] of Object.entries(values)) {
+      if (slider.getAttribute(name) !== value) slider.setAttribute(name, value);
+    }
+  };
+  const paint = useEffectEvent((speak = false) => paintNow(speak));
 
   const hide = useEffectEvent(() => {
     clearInterval(hideTimer.current);
@@ -127,6 +144,7 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     // The strip's signal for a manual scroll. The next step could otherwise scroll back first.
     scrollEl.dispatchEvent(new WheelEvent('wheel', { deltaX: 1 }));
     scrollEl.scrollTo({ left, behavior: 'instant' });
+    paintNow(true);
   };
 
   const onScroll = useEffectEvent(() => {
@@ -134,53 +152,85 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     paint();
   });
 
-  const onPointerDown = useEffectEvent((event: PointerEvent) => {
-    // The first tap on hidden marks only shows them.
-    if (!layout || !strip || press.current || event.button || isIdle()) return;
-    const { index } = barAt(layout, event.clientX - marksLeft());
-    const { bar, bars } = layout.marks[index]!;
-    // Pressing a lit mark may be the start of a drag, so it waits.
-    if (!share(bar, bars)) scrollTo(strip.starts[bar]!);
-    row.current!.setPointerCapture?.(event.pointerId);
-    press.current = { id: event.pointerId, x: event.clientX, index, from: scrollEl.scrollLeft, moved: false };
-  });
+  /** How far along the marks a point is, in the layout's px. The host page can be scaled. */
+  const along = (clientX: number) => {
+    const { left, width } = row.current!.querySelector('.bar-marks-list')!.getBoundingClientRect();
+    return (clientX - left) * layout!.width / width;
+  };
 
   /** Where a point on the marks is on the strip. */
-  const place = (clientX: number) => {
-    const { bar } = barAt(layout!, clientX - marksLeft());
+  const place = (x: number) => {
     const { starts } = strip!;
+    const { bar } = barAt(layout!, x);
     const whole = Math.min(Math.floor(bar), starts.length - 2);
     return starts[whole]! + (bar - whole) * (starts[whole + 1]! - starts[whole]!);
   };
 
+  /** To the start of the bar at a point. The outer half of the last bar goes to the end of the strip. */
+  const jump = (x: number) => {
+    const { starts, max } = strip!;
+    const { bar } = barAt(layout!, x);
+    scrollTo(bar > starts.length - 1.5 ? max : starts[Math.floor(bar)]!);
+  };
+
+  const onPointerDown = useEffectEvent((event: PointerEvent) => {
+    // The first tap on hidden marks only shows them.
+    if (!layout || !strip || press.current || event.button || isIdle()) return;
+    const x = along(event.clientX);
+    const { bar, bars } = layout.marks[barAt(layout, x).index]!;
+    // Pressing a lit mark may be the start of a drag, so it waits.
+    const lit = share(bar, bars) > 0;
+    if (!lit) jump(x);
+    row.current!.setPointerCapture?.(event.pointerId);
+    press.current = { id: event.pointerId, x, lit, from: scrollEl.scrollLeft, moved: false };
+  });
+
+  /** Moves with the pointer, and reaches the ends of the strip at the first and last marks. */
   const onPointerMove = useEffectEvent((event: PointerEvent) => {
     const held = press.current;
     if (held?.id !== event.pointerId || !layout || !strip) return;
-    if (!held.moved && Math.abs(event.clientX - held.x) < DRAG_THRESHOLD) return;
+    const x = along(event.clientX);
+    if (!held.moved && Math.abs(x - held.x) < DRAG_THRESHOLD) return;
     held.moved = true;
-    scrollTo(held.from + place(event.clientX) - place(held.x));
+    const half = layout.pitch / 2;
+    const at = place(held.x);
+    const by = place(x) - at;
+    if (x > held.x) {
+      const rest = strip.starts.at(-1)! - at;
+      scrollTo(x >= layout.width - half ? strip.max : held.from + by * (strip.max - held.from) / rest);
+    } else {
+      scrollTo(x <= half ? 0 : held.from + by * held.from / at);
+    }
   });
 
   const onPointerUp = useEffectEvent((event: PointerEvent) => {
     const held = press.current;
     if (held?.id !== event.pointerId) return;
     press.current = null;
-    const mark = layout?.marks[held.index];
-    if (event.type === 'pointerup' && !held.moved && mark) scrollTo(strip!.starts[mark.bar]!);
+    if (event.type === 'pointerup' && held.lit && !held.moved && layout) jump(held.x);
+  });
+
+  /** As over the strip: sideways, or with Shift. Up and down still scrolls the page. */
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    const { deltaX, deltaY, deltaMode, shiftKey, ctrlKey } = event;
+    const by = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : shiftKey ? deltaY : 0;
+    if (!strip || !by || ctrlKey) return;
+    event.preventDefault();
+    scrollTo(scrollEl.scrollLeft + by * [1, LINE, strip.view][deltaMode]!);
   });
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (!strip || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const { starts, view } = strip;
+    const { starts, view, max } = strip;
     const left = scrollEl.scrollLeft;
     let next: number;
     switch (event.key) {
-      case 'ArrowLeft': case 'ArrowDown': next = starts.filter(start => start < left - 1).at(-1) ?? 0; break;
-      case 'ArrowRight': case 'ArrowUp': next = starts.find(start => start > left + 1) ?? left; break;
+      case 'ArrowLeft': case 'ArrowDown': next = starts.filter(start => start < left - ROUNDING).at(-1) ?? 0; break;
+      case 'ArrowRight': case 'ArrowUp': next = starts.find(start => start > left + ROUNDING) ?? left; break;
       case 'PageDown': next = left - view; break;
       case 'PageUp': next = left + view; break;
       case 'Home': next = 0; break;
-      case 'End': next = starts.at(-1)!; break;
+      case 'End': next = max; break;
       default: return;
     }
     event.preventDefault();
@@ -198,6 +248,8 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     slider.addEventListener('pointerup', event => onPointerUp(event), options);
     slider.addEventListener('pointercancel', event => onPointerUp(event), options);
     slider.addEventListener('keydown', event => onKeyDown(event), { signal: listeners.signal });
+    slider.addEventListener('wheel', event => onWheel(event), { signal: listeners.signal });
+    slider.addEventListener('focus', () => paint(true), options);
 
     // Chromium also sends moves when the strip scrolls under a still mouse.
     let mouse = '';
@@ -210,7 +262,10 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
       for (const type of ['pointerdown', 'focusin', 'keydown']) element.addEventListener(type, () => show(), options);
     }
     scrollEl.addEventListener('scroll', () => onScroll(), options);
+    // Keep the height of the scroll bar that goes, so that nothing below moves.
+    const { offsetHeight } = scrollEl;
     scrollEl.setAttribute('data-bar-marks', '');
+    slider.style.setProperty('padding-bottom', `${offsetHeight - scrollEl.offsetHeight}px`);
     return () => {
       listeners.abort();
       press.current = null;
@@ -226,6 +281,7 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
   }, [isPlaying, visible]);
 
   useLayoutEffect(() => { if (!following) show(); }, [following]);
+  useLayoutEffect(() => paint(), [isPlaying, following]);
   useLayoutEffect(() => paint(), [strip, layout]);
 
   return layout;

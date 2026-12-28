@@ -18,6 +18,8 @@ interface EndlessGridProps {
   currentGlobalStep: number;
   isPlaying: boolean;
   editable: boolean;
+  /** One page of a paged view. It keeps the ticks and the scroll bar, not bar lines and marks. */
+  paged?: boolean;
   onToggleStep?(page: number, track: number, step: number): void;
   onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
@@ -49,8 +51,7 @@ const EndlessStep = memo(function EndlessStep({
         color={color}
         isPlayhead={isPlayhead}
         isBeatStart={isBeatStart}
-        // The line marks the bar. A tick would also push split pads out of line.
-        isBarStart={false}
+        isBarStart={isBarStart}
         splitData={isSplit(effective) ? effective : null}
       />
     </div>
@@ -90,43 +91,32 @@ const EndlessTrackPage = memo(function EndlessTrackPage({
   );
 });
 
-function getPad(target: EventTarget | null) {
-  return target instanceof Element ? target.closest<HTMLButtonElement>('button.step-cell') : null;
-}
-
-function getRow(pad: HTMLButtonElement | null) {
-  return pad?.closest<HTMLDivElement>('.endless-track-row');
-}
-
-function getStep(pad: HTMLButtonElement) {
-  return Number(pad.closest<HTMLElement>('.endless-step')!.dataset.globalStep);
+/** The pad that an event is on, its track's row and its step in the groove. */
+function locate({ target }: { target: EventTarget }) {
+  const pad = (target as Element).closest<HTMLButtonElement>('button.step-cell');
+  return pad && {
+    pad,
+    row: pad.closest<HTMLElement>('.endless-track-row')!,
+    globalStep: Number(pad.closest<HTMLElement>('.endless-step')!.dataset.globalStep),
+  };
 }
 
 function activatePad(event: FocusEvent) {
-  const pad = getPad(event.target);
-  const row = getRow(pad);
-  if (!row || !pad) return;
-  const previous = row.querySelector<HTMLButtonElement>('.step-cell[tabindex="0"]');
-  if (previous && previous !== pad) previous.tabIndex = -1;
-  pad.tabIndex = 0;
-  row.dataset.focusStep = `${getStep(pad)}`;
+  const at = locate(event);
+  if (!at) return;
+  at.row.querySelector<HTMLButtonElement>('.step-cell[tabindex="0"]')!.tabIndex = -1;
+  at.pad.tabIndex = 0;
+  at.row.dataset.focusStep = `${at.globalStep}`;
 }
 
 function movePadFocus(event: KeyboardEvent<HTMLDivElement>) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const pad = getPad(event.target);
-  const row = getRow(pad);
-  if (!row || !pad) return;
-  const pads = Array.from(row.querySelectorAll<HTMLButtonElement>('.step-cell'));
-  const index = pads.indexOf(pad);
-  let next: number;
-  switch (event.key) {
-    case 'ArrowLeft': next = index - 1; break;
-    case 'ArrowRight': next = index + 1; break;
-    case 'Home': next = 0; break;
-    case 'End': next = pads.length - 1; break;
-    default: return;
-  }
+  const at = locate(event);
+  if (!at) return;
+  const pads = [...at.row.querySelectorAll<HTMLButtonElement>('.step-cell')];
+  const index = pads.indexOf(at.pad);
+  const next = new Map([['ArrowLeft', index - 1], ['ArrowRight', index + 1], ['Home', 0], ['End', pads.length - 1]]).get(event.key);
+  if (next === undefined) return;
   event.preventDefault();
   const target = pads[next];
   if (!target) return;
@@ -143,6 +133,7 @@ export default function EndlessGrid({
   currentGlobalStep,
   isPlaying,
   editable,
+  paged,
   onToggleStep,
   onSetSticking,
   onSeek,
@@ -155,7 +146,7 @@ export default function EndlessGrid({
 
     const { left, width } = cell.getBoundingClientRect();
     const viewportLeft = element.getBoundingClientRect().left + element.clientLeft;
-    const labelWidth = element.querySelector('.endless-track-label')?.getBoundingClientRect().width ?? 0;
+    const labelWidth = element.querySelector('.endless-track-label')!.getBoundingClientRect().width;
     return {
       x: left + width / 2 - viewportLeft + element.scrollLeft,
       margin: Math.max(element.clientWidth / 4, labelWidth + width / 2),
@@ -163,10 +154,12 @@ export default function EndlessGrid({
   }
   const { following, resume, isTap } = useMeasuredAutoFollow(scrollEl, isPlaying, getTarget);
 
-  // The grid has a scroll bar until the marks load, and keeps it if they can't.
+  // Until the marks load, the grid has a scroll bar and leaves room for them, so that nothing below moves.
+  // It keeps the scroll bar if they can't load.
   useLayoutEffect(() => {
+    scrollEl?.toggleAttribute('data-overflow', scrollEl.scrollWidth > scrollEl.clientWidth);
     import('./BarMarks.js').then(module => setBarMarks(() => module.default), () => {});
-  }, []);
+  }, [scrollEl]);
 
   // Cell owns the buttons. Update tab stops only when the groove can change the DOM.
   useLayoutEffect(() => {
@@ -178,17 +171,15 @@ export default function EndlessGrid({
   }, [scrollEl, pages, stepsPerPage]);
 
   function handleClick(event: MouseEvent<HTMLDivElement>) {
-    const pad = getPad(event.target);
-    const row = getRow(pad);
-    if (!row || !pad || !isTap(event.detail)) return;
-    const globalStep = getStep(pad);
-    if (pad.classList.contains('playhead-active')) resume();
+    const at = locate(event);
+    if (!at || !isTap(event.detail)) return;
+    if (at.pad.classList.contains('playhead-active')) resume();
     if (!editable) {
-      onSeek?.(globalStep);
+      onSeek?.(at.globalStep);
       return;
     }
-    const { page, step } = fromGlobalStep(globalStep, stepsPerPage);
-    onToggleStep?.(page, Number(row.dataset.trackIndex), step);
+    const { page, step } = fromGlobalStep(at.globalStep, stepsPerPage);
+    onToggleStep?.(page, Number(at.row.dataset.trackIndex), step);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -197,13 +188,12 @@ export default function EndlessGrid({
       movePadFocus(event);
       return;
     }
-    const pad = getPad(event.target);
-    const row = getRow(pad);
-    if (!row || !pad) return;
+    const at = locate(event);
+    if (!at) return;
     event.preventDefault();
     event.stopPropagation();
-    const { page, step } = fromGlobalStep(getStep(pad), stepsPerPage);
-    onSetSticking(page, Number(row.dataset.trackIndex), step, symbol);
+    const { page, step } = fromGlobalStep(at.globalStep, stepsPerPage);
+    onSetSticking(page, Number(at.row.dataset.trackIndex), step, symbol);
   }
 
   const tracks = pages[0]?.tracks ?? [];
@@ -262,11 +252,11 @@ export default function EndlessGrid({
       </div>
     </div>
   );
-  // Beside the grid, so that scrolling it doesn't draw the marks again.
+  // The marks are beside the grid, so that scrolling it doesn't draw them again.
   return (
-    <>
+    <div className="endless-view" data-paged={paged}>
       {grid}
-      {BarMarks && scrollEl && (
+      {!paged && BarMarks && scrollEl && (
         <BarMarks
           scrollEl={scrollEl}
           pages={pages}
@@ -277,6 +267,6 @@ export default function EndlessGrid({
           following={following}
         />
       )}
-    </>
+    </div>
   );
 }

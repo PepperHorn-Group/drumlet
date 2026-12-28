@@ -8,38 +8,42 @@ const LABEL = 100;
 /** Two bars to a page. */
 const PAGE = 400;
 
-function box(left: number, width: number) {
-  return new DOMRect(left, 0, width, 40);
-}
-
 let scrollEl: HTMLDivElement;
 
-function mount({ pageCount = 6, isPlaying = false, following = true, step = -1 } = {}) {
+/**
+ * `scale` is the host page's zoom. Client rects are in its px, offsets and `scrollLeft` aren't. `short` is how
+ * far a scroll stops before its target, as WebKit's do when zoomed.
+ */
+function mount({ pageCount = 6, isPlaying = false, following = true, step = -1, view = VIEW, scale = 1, short = 0 } = {}) {
   scrollEl = document.createElement('div');
   const strip = document.createElement('div');
   strip.className = 'endless-grid-strip';
-  strip.innerHTML = '<i class="endless-label-spacer"></i>' + '<i class="endless-page-heading"></i>'.repeat(pageCount);
+  strip.innerHTML = '<i class="endless-label-spacer"></i>' + '<i class="endless-page-heading"></i>'.repeat(pageCount)
+    + Array.from({ length: pageCount }, (_, page) => `<i data-global-step="${page * 32 + 16}"></i>`).join('');
   const host = document.createElement('div');
   scrollEl.append(strip);
   document.body.append(scrollEl, host);
   let left = 0;
-  const max = LABEL + pageCount * PAGE - VIEW;
+  const max = LABEL + pageCount * PAGE - view;
   Object.defineProperties(scrollEl, {
-    clientWidth: { value: VIEW },
-    scrollLeft: { get: () => left, set: (value: number) => { left = Math.max(0, Math.min(max, value)); } },
+    clientWidth: { value: view },
+    scrollWidth: { value: LABEL + pageCount * PAGE },
+    scrollLeft: { get: () => left, set: (value: number) => { left = Math.max(0, Math.min(max, value) - short); } },
     scrollTo: { value: (options: ScrollToOptions) => {
       scrollEl.scrollLeft = options.left!;
       fireEvent.scroll(scrollEl);
     } },
   });
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this === strip) return box(-left, LABEL + pageCount * PAGE);
-    if (this.className === 'endless-label-spacer') return box(0, LABEL);
-    if (this.className === 'endless-page-heading') {
-      return box(LABEL - left + [...strip.children].slice(1).indexOf(this) * PAGE, PAGE);
-    }
-    return box(0, 0);
+  const headings = [...strip.querySelectorAll('.endless-page-heading')];
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.globalStep) return LABEL + Number(this.dataset.globalStep) * PAGE / 32;
+    return LABEL + headings.indexOf(this) * PAGE;
   });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.className === 'endless-label-spacer' ? LABEL : PAGE;
+  });
+  const layout = layoutBarMarks(pageCount, 2, view - 24);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, layout.width * scale, 28));
   const node = (props: { isPlaying: boolean; following: boolean; step?: number }) => (
     <BarMarks
       scrollEl={scrollEl} pages={Array(pageCount).fill(null)} stepsPerPage={32} stepsPerBar={16}
@@ -55,10 +59,10 @@ function mount({ pageCount = 6, isPlaying = false, following = true, step = -1 }
     update: (props: { isPlaying: boolean; following: boolean; step?: number }) => rerender(node(props)),
     lit: () => Array.from(host.querySelectorAll<HTMLElement>('.bar-mark-lit'), mark => Number(mark.style.opacity)),
     hidden: () => slider().hasAttribute('data-idle'),
-    markX: (index: number) => {
-      const { marks, pitch } = layoutBarMarks(pageCount, 2, VIEW - 24);
-      return marks[index]!.x + pitch / 2;
-    },
+    markX: (index: number) => (layout.marks.at(index)!.x + layout.pitch / 2) * scale,
+    text: () => slider().getAttribute('aria-valuetext'),
+    max,
+    end: layout.width * scale,
   };
 }
 
@@ -88,7 +92,122 @@ describe('BarMarks', () => {
     scrollBy(400);
     expect(lit().slice(0, 5)).toEqual([0, 0, 1, 0.5, 0]);
     expect(slider().getAttribute('aria-valuetext')).toBe('Bars 3 to 4 of 12');
-    expect(slider().getAttribute('aria-valuenow')).toBe('3');
+    expect(slider().getAttribute('aria-valuenow')).toBe('19');
+  });
+
+  it('says what is in view at both ends, and everywhere between', () => {
+    const { slider, text, max } = mount();
+    const now = () => slider().getAttribute('aria-valuenow');
+    expect([text(), now()]).toEqual(['Bars 1 to 2 of 12', '0']);
+    fireEvent.keyDown(slider(), { key: 'End' });
+    expect([scrollEl.scrollLeft, text(), now()]).toEqual([max, 'Bars 11 to 12 of 12', '100']);
+    fireEvent.keyDown(slider(), { key: 'Home' });
+    expect([scrollEl.scrollLeft, text(), now()]).toEqual([0, 'Bars 1 to 2 of 12', '0']);
+    const said = Array.from({ length: 11 }, (_, i) => {
+      scrollBy(200 * i);
+      return text();
+    });
+    expect(said).toEqual([...Array.from({ length: 10 }, (_, i) => `Bars ${i + 1} to ${i + 2} of 12`), 'Bars 11 to 12 of 12']);
+  });
+
+  it('says what is in view when a focused slider moves the strip during playback', () => {
+    const { slider, text, update } = mount();
+    slider().focus();
+    update({ isPlaying: true, following: true });
+    scrollBy(1200);
+    expect(text()).toBe('Bars 1 to 2 of 12');
+    // Before React has heard that following stopped.
+    fireEvent.keyDown(slider(), { key: 'End' });
+    expect(text()).toBe('Bars 11 to 12 of 12');
+  });
+
+  it.each([
+    ['following stops', { isPlaying: true, following: false }],
+    ['playback stops', { isPlaying: false, following: true }],
+  ])('says what is in view when %s', (_name, next) => {
+    const { slider, text, update } = mount();
+    slider().focus();
+    update({ isPlaying: true, following: true });
+    scrollBy(1200);
+    update(next);
+    expect(text()).toBe('Bars 7 to 8 of 12');
+  });
+
+  it('says what is in view when it gets focus', () => {
+    const { slider, text, update } = mount();
+    update({ isPlaying: true, following: true });
+    slider().focus();
+    scrollBy(1200);
+    slider().blur();
+    expect(text()).toBe('Bars 1 to 2 of 12');
+    slider().focus();
+    expect(text()).toBe('Bars 7 to 8 of 12');
+  });
+
+  it.each([0.67, 0.8, 0.9, 1.1, 1.25, 1.5])('taps, drags and lights the right marks in a page scaled by %d', scale => {
+    const { slider, lit, markX, max, end } = mount({ scale });
+    fireEvent.pointerDown(slider(), { pointerId: 1, clientX: markX(4) });
+    fireEvent.pointerUp(slider(), { pointerId: 1, clientX: markX(4) });
+    expect(scrollEl.scrollLeft).toBe(800);
+    expect(lit().slice(3, 7)).toEqual([0, 1, 0.5, 0]);
+    fireEvent.pointerDown(slider(), { pointerId: 1, clientX: markX(4) });
+    fireEvent.pointerMove(slider(), { pointerId: 1, clientX: end - 1 });
+    expect(scrollEl.scrollLeft).toBe(max);
+    expect(lit().at(-1)).toBe(1);
+  });
+
+  describe('with two bars to a mark', () => {
+    // 24 pages of two bars in a 390 px view.
+    const grouped = () => mount({ pageCount: 24, view: 390 });
+
+    it('taps either bar of a mark, and both ends', () => {
+      const { slider, lit, markX, text, end, max } = grouped();
+      expect(lit()).toHaveLength(24);
+      const tap = (clientX: number) => {
+        fireEvent.pointerDown(slider(), { pointerId: 1, clientX });
+        fireEvent.pointerUp(slider(), { pointerId: 1, clientX });
+        return scrollEl.scrollLeft;
+      };
+      expect(tap(markX(10) - 3)).toBe(20 * 200);
+      expect(tap(markX(12) + 3)).toBe(25 * 200);
+      expect(tap(end - 1)).toBe(max);
+      expect(text()).toBe('Bars 47 to 48 of 48');
+      expect(tap(1)).toBe(0);
+    });
+
+    it('drags to both ends from any point of a mark', () => {
+      for (const at of [-5, 0, 5]) {
+        const { slider, markX, max } = grouped();
+        const drag = (from: number, to: number) => {
+          fireEvent.pointerDown(slider(), { pointerId: 1, clientX: from });
+          fireEvent.pointerMove(slider(), { pointerId: 1, clientX: (from + to) / 2 });
+          fireEvent.pointerMove(slider(), { pointerId: 1, clientX: to });
+          fireEvent.pointerUp(slider(), { pointerId: 1, clientX: to });
+          return scrollEl.scrollLeft;
+        };
+        expect(drag(markX(0) + at, markX(-1))).toBe(max);
+        expect(drag(markX(-1) + at, markX(0))).toBe(0);
+      }
+    });
+  });
+
+  it('scrolls the strip from a sideways wheel, and leaves up and down to the page', () => {
+    const { slider } = mount();
+    expect(fireEvent.wheel(slider(), { deltaX: 120 })).toBe(false);
+    expect(scrollEl.scrollLeft).toBe(120);
+    expect(fireEvent.wheel(slider(), { deltaY: 100, shiftKey: true })).toBe(false);
+    expect(scrollEl.scrollLeft).toBe(220);
+    expect(fireEvent.wheel(slider(), { deltaY: 100 })).toBe(true);
+    expect(scrollEl.scrollLeft).toBe(220);
+  });
+
+  it("takes over the room that the grid kept, and the scroll bar's height", () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-bar-marks') ? 200 : 206;
+    });
+    const { slider } = mount();
+    expect(slider().style.paddingBottom).toBe('6px');
+    expect(scrollEl.hasAttribute('data-overflow')).toBe(false);
   });
 
   it('moves by a bar, by a view and to the ends from the keyboard', () => {
@@ -101,6 +220,16 @@ describe('BarMarks', () => {
       .toEqual([200, 400, 200, 500, 200, 2100, 2100, 0]);
     expect(fireEvent.keyDown(slider(), { key: 'ArrowRight', shiftKey: true })).toBe(true);
     expect(scrollEl.scrollLeft).toBe(0);
+  });
+
+  it('moves by a bar when a zoomed page rounds the scroll offset', () => {
+    const { slider, text } = mount({ short: 2 });
+    const press = (key: string) => {
+      fireEvent.keyDown(slider(), { key });
+      return scrollEl.scrollLeft;
+    };
+    expect(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'].map(press)).toEqual([198, 398, 598, 398]);
+    expect(text()).toBe('Bars 3 to 4 of 12');
   });
 
   it('jumps to an unlit mark at once, and to a lit one when the press ends', () => {
