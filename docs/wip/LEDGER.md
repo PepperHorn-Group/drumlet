@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0037
+Next ID: 0039
 
 ## Active
 
@@ -30,6 +30,8 @@ Next ID: 0037
 | 0034 | [quick] Square pads in the full view | in-review | review 0034-review-r2 | claudeAgent/claude-opus-5-6 high | orch/0034-square-full-view-pads | [#74](https://github.com/PepperHorn-Group/drumlet/pull/74) | created by T3 | 0034-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0034-square-full-view-pads--lead-to-claude.md) | 2026-12-28 |
 | 0035 | [quick] Light theme: white with a hint of light blue | changes-requested | child 0035-fix-r2 | claudeAgent/claude-opus-5-6 high | orch/0035-cool-light-theme | [#75](https://github.com/PepperHorn-Group/drumlet/pull/75) | created by T3 | 0035-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0035-cool-light-theme--lead-to-claude.md) | 2026-12-28 |
 | 0036 | [quick] Changing the player's groove shows the new one (S81) | dispatched | child 0036-impl-r1 | codex/gpt-6.2-sol high | orch/0036-groove-swap | — | created by T3 | 0036-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0036-groove-swap--lead-to-codex.md) | 2026-12-28 |
+| 0037 | [quick] Play a challenge by tapping the pads: a slim bar while it runs (S82) | dispatched | child 0037-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0037-challenge-bar | — | created by T3 | 0037-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0037-challenge-bar--lead-to-claude.md) | 2026-12-28 |
+| 0038 | [quick] Readable tap pad names in the dark theme (S83) | proposed | deps: 0035 merged | — | — | — | — | — | — | — | — | 2026-12-28 |
 
 ## Done / closed
 
@@ -157,10 +159,11 @@ Last health scan: never
 | S79 | improvement | A registered theme with see-through pad colours gets see-through letters (1.09:1). Force full opacity in the letter colour. Also use `cellHover` in the fallback for browsers without relative colours | PR #73 review r3; `src/styles/hardware.css:396`, `:400` | S | readable letters in any theme | 0031 review r3 | do with 0029, if the owner agrees |
 | S80 | improvement | 12/8 in sixteenths at 390 px breaks into rows of 22 and 2 steps, which forces 12 px pads. An even split allows about 24 px | 0034 return handoff; `src/player/rowLayout.ts` | S | readable pads for long bars on a phone | 0034 | done in 0034 (#74) |
 | S81 | risk | Changing the player's `groove` prop from one groove to another leaves the old one showing. Confirmed on main by 0034 review r1; the cause isn't known | 0034 return handoff | S | the right groove for any host. BeCreative is safe: it gives each groove its own `key` (`DrumletEmbed.tsx:99`) | 0034 | accepted: 0036 |
-| S82 | risk | The Rhythm Challenge dialog stays open over the tap pads while a challenge runs, so tapping a pad hits the backdrop and closes it, and the pad doesn't play. Confirmed on main by 0035 review r2 (`src/components/PluginModal.tsx:73`) | 0035 return handoff, round 1 | S | a challenge people can play by touch | 0035 | asked the owner 2026-12-28, with S83 |
-| S83 | improvement | Tap pad labels in the dark theme are as weak as 1.23:1. #75 fixes only the light theme | 0035 return handoff, round 1; `src/styles/hardware.css` | S | readable labels in dark | 0035 | asked the owner 2026-12-28 |
+| S82 | risk | The Rhythm Challenge dialog stays open over the tap pads while a challenge runs, so tapping a pad hits the backdrop and closes it, and the pad doesn't play. Confirmed on main by 0035 review r2 (`src/components/PluginModal.tsx:73`) | 0035 return handoff, round 1 | S | a challenge people can play by touch | 0035 | accepted: 0037 |
+| S83 | improvement | Tap pad labels in the dark theme are as weak as 1.23:1. #75 fixes only the light theme | 0035 return handoff, round 1; `src/styles/hardware.css` | S | readable labels in dark | 0035 | accepted: 0038 |
 
 ## Log
+2026-12-28 Owner: "Go" to the slim bar during challenges and to readable tap pad names in the dark theme. Opened as 0037 (now) and 0038 (after 0035, same file). The owner sees a preview of 0037 before it merges.
 2026-12-28 0025 guard back at 159751ceea50a0d4f1f3e149a16b413a9f7b478c: no flushSync when nothing waits, and page removal settles first. 451 of 451 tests. Follow-up review: 0025-review-r6.
 2026-12-28 0035 [review r2](https://github.com/PepperHorn-Group/drumlet/pull/75#pullrequestreview-6529431398) at 35b1825: changes-requested. The palette is accepted. Tap pad labels lose contrast on unusual colours (an imported navy track, a registered theme with navy rubber). 0035-fix-r2 asks for ink that picks black or white by its surface, as on the step pads. S82 confirmed: a challenge can't be played by tapping the pads.
 2026-12-28 0025 [review r5](https://github.com/PepperHorn-Group/drumlet/pull/68#pullrequestreview-6529364375) at 58880a4: the taps now stick, but the new helper calls flushSync on every tap, even with nothing to restore. One-line guard, plus removing a page right after closing: 0025-fix-r5.
