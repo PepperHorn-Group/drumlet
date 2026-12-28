@@ -48,3 +48,22 @@ All on `2a27e1e`, on the shared dev machine at load 80 to 100 (12 cores).
 ### Other places
 - **Other tests in the file:** no same gap. Their next steps are React handlers, which run pending effects first, or read what App's layout effect has already set. Opening is safe because the controls arrive in a later render.
 - **`app-full-view.check.mjs`, `Paged with chaining: closing`:** not this gap, since no `window` key handler is involved. Its `firstPad` reads whichever pad is lit at the next frame. An 800 ms stall after Play made it read `bar 3 beat 1, step 2` instead of `step 1`, which would fail that assertion. That this caused the earlier miss is likely, not proven: the log didn't record the pad. Not changed.
+
+## Review round 3 fixes (2026-12-28)
+
+All three findings of review 6528821770 are fixed. This replaces "Not a reason to change the app" above. `src/player` is unchanged.
+
+1. **Shortcuts after the dialog closes.** The key handler now asks whether `dialog.full-view[open]` exists instead of reading `fullViewOpen`. A key that arrives after the close but before React removes the view first puts the place back and forgets it, so the later restore can't undo a page change.
+2. **A late second tap.** `AppFullView` passes the click event to `full.close`.
+3. **`firstPad` in the browser check.** It holds the audio clock just past the first step's time, so a late frame still paints that step. Failures now name the pad read.
+
+### Proof of done
+- **Before, on `f075b45`'s app code:** both new tests in `appViewMode.test.tsx` failed: Ctrl+Z right after `dialog.close()` left the steps unchanged, and a second tap stamped 60 ms later but handled 1 s late had closed the dialog.
+- **After:** the file passes 10 of 10, with the `rerender` workaround removed. With only `placeBeforeView.current = null` deleted, the shortcut test fails (page 0, expected 1).
+- **Check script, before and after:** with an 800 ms stall injected right after Play, `Paged with chaining: closing` failed with the old `firstPad` and passed with the new one.
+- **Gates:** `typecheck`, `build`, `build:lib` and `verify:lib` pass; `lint` has 0 errors and the same 2 warnings; `npm test` 446 of 446; static entry 30,637 gzip bytes (limit 30,716).
+- **`app-full-view.check.mjs --behaviour`:** 17 of 17 in one run, at load 63 to 75. No reruns needed.
+- **Not run:** note timing, WebKit, real devices.
+
+### Follow-ups
+- A pointer press in the same frame or so after the dialog closes can still be undone by the later restore, if it changes the page. Not part of the findings, and not changed.

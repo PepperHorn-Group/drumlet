@@ -457,11 +457,26 @@ async function checkReturn(browser, origin, mode) {
   /** Plays in the app, and returns the first pad to light up. */
   const firstPad = async page => {
     const pad = await page.evaluate(() => new Promise(done => {
+      // The playhead is painted from the audio clock, so a late frame can miss the first step. Hold the clock
+      // until Play has set the first step's time, then just past that time and before the second step's.
+      const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime');
+      let time;
+      let started = false;
+      Object.defineProperty(BaseAudioContext.prototype, 'currentTime', {
+        configurable: true,
+        get() { return time ??= clock.get.call(this); },
+      });
       const button = document.querySelector('.mobile-play-btn');
       button.click();
       const look = () => {
+        // The first step is due 0.1 s after Play.
+        if (!started && button.getAttribute('aria-label') === 'Stop') {
+          started = true;
+          time += 0.11;
+        }
         const name = document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label');
         if (!name) return requestAnimationFrame(look);
+        Object.defineProperty(BaseAudioContext.prototype, 'currentTime', clock);
         button.click();
         done(name);
       };
@@ -506,7 +521,11 @@ async function checkReturn(browser, origin, mode) {
       assert.deepEqual(await place(page), before, `${way}, after tapping a beat`);
     }
     const start = new RegExp(`bar ${mode === 'Endless' ? 1 : 3} beat 1, step 1\\b`);
-    assert.match(await firstPad(page), start, 'Play starts where it did before');
+    const assertStart = async message => {
+      const pad = await firstPad(page);
+      assert.match(pad, start, `${message}, got ${pad}`);
+    };
+    await assertStart('Play starts where it did before');
     await setPlace();
 
     // The same after playing in the view for a while, which can move the page.
@@ -517,7 +536,7 @@ async function checkReturn(browser, origin, mode) {
     await press(view(page), 'Stop');
     await close(page, 'Close');
     assert.deepEqual(await place(page), before, 'after playing and stopping in the view');
-    assert.match(await firstPad(page), start, 'after playing and stopping in the view');
+    await assertStart('after playing and stopping in the view');
 
     if (mode === 'Endless') {
       // With Pads on, a tap picks where Play starts.
@@ -532,7 +551,8 @@ async function checkReturn(browser, origin, mode) {
         await openView(page);
         if (tap) await tapLastBeat();
         await close(page, way);
-        assert.equal(await firstPad(page), picked, `${way}: Play starts on the pad picked before${tap ? ', not the beat tapped in the view' : ''}`);
+        const pad = await firstPad(page);
+        assert.equal(pad, picked, `${way}: Play starts on the pad picked before${tap ? ', not the beat tapped in the view' : ''}, got ${pad}`);
       }
       await pads.click();
     }

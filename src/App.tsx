@@ -265,7 +265,10 @@ function Drumlet() {
   };
   const handleFullViewChange = useEffectEvent((open: boolean) => {
     if (open) placeBeforeView.current = { pageId: currentPage?.id, step: isPlaying ? -1 : currentGlobalStep };
-    else restorePlace();
+    else {
+      restorePlace();
+      placeBeforeView.current = null;
+    }
   });
   // Runs before the browser draws, however the view went.
   useLayoutEffect(() => handleFullViewChange(fullViewOpen), [fullViewOpen]);
@@ -743,8 +746,13 @@ function Drumlet() {
         return;
       }
 
+      // The view stays mounted for a moment after its dialog has closed, so go by the dialog.
+      const inFullView = !!document.querySelector('dialog.full-view[open]');
+      // Put the place back first, or that would later undo what this key does.
+      if (!inFullView) handleFullViewChange(false);
+
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && !fullViewOpen) {
+      if (mod && !inFullView) {
         const key = e.key.toLowerCase();
         if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
@@ -783,7 +791,7 @@ function Drumlet() {
       if (e.code === 'ArrowRight' && e.shiftKey) {
         dispatch({ type: 'SET_BPM', bpm: state.bpm + 1 });
       }
-      if (!fullViewOpen && !mod && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= state.pages.length) {
+      if (!inFullView && !mod && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= state.pages.length) {
         handleSetPage(Number(e.key) - 1);
       }
     };
@@ -806,7 +814,6 @@ function Drumlet() {
   }, [
     currentPage?.tracks,
     dispatch,
-    fullViewOpen,
     handleMpcTrigger,
     playMode,
     pluginInputMode,

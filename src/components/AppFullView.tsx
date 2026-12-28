@@ -127,7 +127,7 @@ export default function AppFullView({
           setLoop={setLoop}
           onSeek={target => onSeek(firstStep + target)}
           onDrawn={full.drawInMessage}
-          onClose={() => { onClosing(); full.close(); }}
+          onClose={event => { onClosing(); full.close(event); }}
           onDismiss={full.dismiss}
           onClosed={full.closed}
         />

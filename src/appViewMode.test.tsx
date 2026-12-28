@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.js';
 import { createInitialState, type SequencerState } from './state/sequencerReducer.js';
@@ -199,7 +199,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
   const steps = () => transport.state!.pages.map(page => page.tracks.map(track => track.steps));
 
   it('ignores shortcuts that edit or change page, and keeps the ones for playback', async () => {
-    const app = render(<App />);
+    render(<App />);
     press('Endless');
     fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
     const before = steps();
@@ -220,11 +220,52 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
-    // The dialog can go a frame before App's key handler catches up. React runs pending effects before it renders again.
-    app.rerender(<App />);
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(steps()).not.toEqual(before);
+  });
+
+  it('takes shortcuts from the moment the dialog closes, and keeps what they did', async () => {
+    render(<App />);
+    press('Endless');
+    fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
+    const edited = steps();
+    await openFullView();
+    const dialog = document.querySelector('dialog')!;
+    const close = dialog.close;
+    dialog.close = () => {
+      if (!dialog.open) return;
+      close.call(dialog);
+      // The dialog has gone, but React hasn't taken the view away yet.
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+      fireEvent.keyDown(window, { key: '2' });
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    expect(steps()).not.toEqual(edited);
+    expect(transport.state?.currentPageIndex).toBe(1);
+  });
+
+  it('goes by when Close was tapped, not when the app got round to it', async () => {
+    render(<App />);
+    await openFullView();
+    const button = screen.getByRole('button', { name: 'Close full view' });
+    const tappedAt = performance.now();
+    const tap = (timeStamp: number) => {
+      const click = createEvent.click(button);
+      Object.defineProperty(click, 'timeStamp', { value: timeStamp });
+      fireEvent(button, click);
+    };
+
+    tap(tappedAt);
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 1000);
+    // The second half of a double tap, handled a second late.
+    tap(tappedAt + 60);
+    expect(document.querySelector('dialog')?.open).toBe(true);
+    vi.mocked(performance.now).mockRestore();
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
   });
 
   it('shows and seeks in what will play: one page without chaining, the whole groove with it', async () => {
