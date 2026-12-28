@@ -532,7 +532,7 @@
      enough for it needs the ends no darker. */
   :root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad {
     --shine: clamp(0, (y - 0.18) * 1e6, 1);
-    --ease: clamp(0, min((y - 0.18) * 1e6, (0.24 - y) / 0.06), 1);
+    --ease: clamp(0, min((y - 0.18) * 1e6, (0.3 - y) / 0.06), 1);
     --pad-shine: color(from var(--pad-lit) xyz-d65
       calc(x + var(--shine) * (0.9505 - x)) calc(y + var(--shine) * (1 - y)) calc(z + var(--shine) * (1.0891 - z)));
     --pad-shade: color(from var(--pad-lit) xyz-d65
