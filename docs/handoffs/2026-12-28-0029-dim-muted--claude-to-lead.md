@@ -24,7 +24,7 @@ The lead asked for 30 bytes or less, a trial merge with #77, and a clear differe
 
 ### What changed
 
-- `hardware.css`: the class `track-muted` lays a 60% veil in the panel's colour over the pads and fades the name to 55%. Letters are drawn above the veil at 85% of the text colour.
+- `hardware.css`: the class `track-muted` lays a 60% veil in the panel's colour over the pads and fades the name to 55%. Letters are drawn above the veil at 85% of the text colour. In registered themes, a split pad's hand letter sits on a chip in the card's colour.
 - `EndlessGrid.tsx`: each page takes its own mute. The name fades once every page is muted. A muted pad reads "Snare (muted), bar 1 beat 1, …".
 - `StackedGrid.tsx`: each pad takes the mute of its own page (S71). When a row's pages differ, the screen reader text says "muted" after each hit on a muted page.
 - `app-full-view.check.mjs`: with the lead's permission, the muted check looks for the class on the pads, not 40% opacity. `--behaviour` passes 17 of 17.
@@ -35,7 +35,7 @@ The lead asked for 30 bytes or less, a trial merge with #77, and a clear differe
 
 ### Proof of done
 
-Browser checks ran in headless Chromium on production builds. "Before" is 3261980. Muting while playing, contrast, the `●` and the double tap were measured at 4f9be1e, before the size changes above.
+Browser checks ran in headless Chromium on production builds. "Before" is 3261980. Muting while playing, the main contrast table, the `●` and the double tap were measured at 4f9be1e, before the size changes and the fix round.
 
 - **Pictures: pass.** 28 files in `~/.local/state/drumlet-0031-pads/shots-muted/`: before and after for each grid, light and dark, at 390 and 1280. `all-grids-after-{light,dark}-1280.png` puts the grids together. `mixed*` shows a groove whose pages differ.
 - **Muting while playing: pass in Paged.** Six toggles at 140 bpm, at 1280 and 390: the look changes by the next frame, no row or pad moves, and 0 of 99 and 0 of 98 notes were late. A muted pad under the playhead has a full-strength edge, and a hit also glows.
@@ -75,14 +75,15 @@ Browser checks ran in headless Chromium on production builds. "Before" is 326198
 
 - **`cellHover` without relative colours: pass.** Hovering an unlit pad now takes the theme's hover colour. Before, it didn't change. The fallbacks were simulated by turning off those rules in the served CSS.
 - **Repo checks: pass.** Typecheck, lint (0 errors, the 2 existing `AuthModal` warnings), build, `build:lib`, `verify:lib`, and 471 of 471 tests.
-- **Not run:** the full `check:embed`, left to CI. A real phone, a real screen reader, WebKit and Firefox.
+- **Not run:** the full `check:embed`, left to CI. A real phone, a real screen reader, Safari and Firefox. WebKit was run for timing only.
 
 ### Decisions made
 
-- **A veil instead of opacity.** Opacity on the row fades the letters with the pads. The veil is one more background layer, so a pad at rest still has no shadow or filter. I didn't measure drawing speed in WebKit.
+- **A veil instead of opacity.** Opacity on the row fades the letters with the pads. The veil is one more background layer, so a pad at rest still has no shadow or filter.
+- **Endless names fade by colour, not opacity.** Opacity in those sticky labels slows every scrolled frame in WebKit.
 - **All of a muted track's controls keep their full strength**, volume included.
 - **Paged has its own veil colour**, because its panel isn't the card's colour.
-- **A muted split pad loses the light chip behind its hand letter.** The veil makes its parts even enough to read across.
+- **A muted split pad loses the light chip behind its hand letter in the built-in themes.** The veil makes its parts even enough to read across. In a registered theme the chip stays, in the card's colour.
 - **The `●` moved for unmuted tracks as well**, or the dots in neighbouring rows would not line up.
 
 ### Follow-ups

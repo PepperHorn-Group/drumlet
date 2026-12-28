@@ -500,11 +500,18 @@
 .sequencer-grid {
   --mute-veil: var(--mute-veil-face);
 }
-/* The veil evens out a split pad's parts, so its letter needs no chip. */
+/* The veil evens out a split pad's parts, so its letter needs no chip. A registered
+   theme's parts can stay too far apart for one ink: there the chip takes the card's
+   colour, which the theme's text reads on. */
 .track-muted :is(.split-sticking-letter, .full-view-pad-letter),
 .track-muted > .full-view-pad-letter {
   color: inherit;
   background: none;
+}
+:root[data-theme-custom] .track-muted .split-sticking-letter,
+:root[data-theme-custom] .track-muted > .full-view-split ~ .full-view-pad-letter {
+  color: var(--color-text);
+  background: linear-gradient(var(--color-card), var(--color-card)) center / 1.6ch 1.2em no-repeat;
 }
 @supports (color: color-mix(in srgb, red, red)) {
   .pad:where(.track-muted, .track-muted *):where(:not(.playhead-active)) {
@@ -534,17 +541,18 @@
 .full-view-track-label.track-muted {
   opacity: 0.55;
 }
-/* Endless has one name for all its pages, so it fades once they are all muted. */
+/* Endless has one name for all its pages, so it fades once they are all muted.
+   It fades by colour: opacity in these sticky labels makes WebKit draw every
+   scrolled frame about a sixth slower. */
 .endless-track-label:not(:has(~ .endless-track-page:not(.track-muted))) > .endless-track-name {
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
 }
 /* This label covers the pads that scroll under it, so only its stripe fades. */
 .endless-track-label:not(:has(~ .endless-track-page:not(.track-muted)))::before {
   content: "";
   position: absolute;
   inset: 0 100% 0 -3px;
-  background: var(--color-card);
-  opacity: 0.45;
+  background: color-mix(in srgb, var(--color-card) 45%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
