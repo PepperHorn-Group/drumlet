@@ -131,14 +131,6 @@ body {
   transform: scale(1.15);
 }
 
-/* Playhead glow — themed via accent so plugin themes flow through */
-.playhead-active {
-  box-shadow:
-    0 0 10px 3px color-mix(in srgb, var(--color-accent) 50%, transparent),
-    0 0 4px 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
-  z-index: 2;
-}
-
 /* Safe area for fixed bottom elements (MPC pads) */
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0);

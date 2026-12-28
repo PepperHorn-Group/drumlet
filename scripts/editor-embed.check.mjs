@@ -105,6 +105,40 @@ async function exerciseAudio(page, hosted) {
   assert.equal(await page.evaluate(() => window.contexts), 1);
 }
 
+/** The pad's letter is drawn, and has at least 4.5:1 contrast with the pixels behind it. */
+async function checkLetter(page, root, letter) {
+  const label = root.locator('.step-cell-label:not(.step-cell-spin *), .step-cell-sticking').getByText(letter, { exact: true }).first();
+  const pad = label.locator('xpath=ancestor::button[1]');
+  await pad.scrollIntoViewIfNeeded();
+  const shot = async () => 'data:image/png;base64,' + (await pad.screenshot({ animations: 'disabled' })).toString('base64');
+  const drawn = await shot();
+  await label.evaluate(el => { el.style.visibility = 'hidden'; });
+  const blank = await shot();
+  await label.evaluate(el => { el.style.visibility = ''; });
+  const contrast = await page.evaluate(async images => {
+    const [ink, behind] = await Promise.all(images.map(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      canvas.drawImage(image, 0, 0);
+      return canvas.getImageData(0, 0, image.width, image.height).data;
+    }));
+    const luminance = (data, i) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, channel) => {
+      const value = data[i + channel] / 255;
+      return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    }, 0.05);
+    // The strongest pixel is inside a stroke. The others are its soft edges.
+    let best = 1;
+    for (let i = 0; i < ink.length; i += 4) {
+      const [a, b] = [luminance(ink, i), luminance(behind, i)];
+      best = Math.max(best, a / b, b / a);
+    }
+    return best;
+  }, [drawn, blank]);
+  assert(contrast >= 4.5, `${letter} has ${contrast.toFixed(2)}:1 contrast with its pad`);
+}
+
 async function exerciseEdits(page, touch, dir) {
   const root = page.locator('.drumlet-editor');
   const session = await page.context().newCDPSession(page);
@@ -190,12 +224,7 @@ async function exerciseEdits(page, touch, dir) {
     await press(pad);
     assert.equal(((await get()).pg[0].k[0] || '--')[1], symbol);
     if (symbol === 'L') {
-      const labels = await root.locator('.step-cell-label, .step-cell-sticking').evaluateAll(elements =>
-        elements.filter(el => {
-          const style = getComputedStyle(el);
-          return parseFloat(style.paddingInlineStart) >= 3 && style.lineHeight === style.fontSize;
-        }).map(el => el.textContent));
-      assert(labels.includes('L') && labels.includes('M') && labels.includes('H'));
+      for (const letter of ['L', 'M', 'H']) await checkLetter(page, root, letter);
     }
   }
   await press(button('Hits'));

@@ -35,6 +35,9 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- Step pads look like thick rubber drum-machine pads in the app, the player and
+  the editor. Unlit pads are warm rubber, and hits glow in the track colour.
+  Letters turn black or white to suit the pad.
 - Notation is engraved in a web worker, so notes keep going while a score is
   drawn. If the worker can't run, the score is engraved in the page as before.
 - Standard iframe embeds use the React player. Plugin and challenge embeds

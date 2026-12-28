@@ -2,7 +2,7 @@
 /* ---------------------------------------------------------------------------
    Hardware materials — ported from the Module (JV/Polysix-style) instrument.
    Faceplate texture, recessed wells, moulded keycap buttons, domed knobs and
-   Launchpad / MPK-style silicone step pads. Every material is a CSS variable
+   MPC-style rubber step pads. Every material is a CSS variable
    so light (warm cream faceplate) and dark (brushed navy aluminium) share the
    same component rules. Track accent colours are untouched — the pads only
    change HOW a colour is lit, never WHICH colour.
@@ -51,16 +51,22 @@
     0 3px 7px rgba(50, 45, 35, 0.2);
   --knob-pointer: #3B3A36;
 
-  /* silicone step pads — unlit: frosted milky rubber */
+  /* step pads: the unlit top, the wall under it, the slot round it */
+  --pad-rubber: #E3D9C5;
+  --pad-rubber-hover: color-mix(in srgb, var(--color-accent) 14%, color-mix(in srgb, white var(--mat-lift), var(--pad-rubber)));
+  --pad-wall: #AD9F84;
+  --pad-gap: rgba(56, 44, 24, 0.62);
+  --pad-gap-lit: #2E2514;
+  --pad-sheen: rgba(255, 255, 255, 0.55);
+  /* the glow round a lit pad under the playhead */
+  --pad-flare: 0 1px 9px 2px;
+  /* how much lighter the middle of an unlit top is */
+  --pad-dome: 9%;
+  /* the least track colour in a lit pad */
+  --pad-floor: 20%;
+
+  /* MPC tap pads */
   --pad-off-solid: #F3F1EA;
-  --pad-off-bg:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, #FBFAF6 0%, #E9E6DC 100%);
-  --pad-off-border: rgba(40, 36, 28, 0.14);
-  --pad-off-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -2px 3px rgba(50, 45, 35, 0.10),
-    0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 3px rgba(50, 45, 35, 0.14);
-  --pad-off-hover: color-mix(in srgb, var(--color-accent) 10%, #FBFAF6);
-  /* how hard a lit pad blooms onto the faceplate */
   --pad-bloom-strength: 45%;
 }
 
@@ -99,15 +105,15 @@
     0 3px 7px rgba(0, 0, 0, 0.55);
   --knob-pointer: #EAECF2;
 
-  /* unlit: smoky translucent rubber, like a Launchpad with the LEDs off */
+  --pad-rubber: #3B4151;
+  --pad-wall: #191D28;
+  --pad-gap: rgba(0, 0, 0, 0.86);
+  --pad-gap-lit: #020305;
+  --pad-sheen: rgba(255, 255, 255, 0.11);
+  /* enough for dark letters to read on the quietest pad */
+  --pad-floor: 40%;
+
   --pad-off-solid: #2A3142;
-  --pad-off-bg:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, #343C50 0%, #252C3B 100%);
-  --pad-off-border: rgba(0, 0, 0, 0.6);
-  --pad-off-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -2px 3px rgba(0, 0, 0, 0.35),
-    0 2px 3px rgba(0, 0, 0, 0.5);
-  --pad-off-hover: color-mix(in srgb, var(--color-accent) 14%, #2E3547);
   --pad-bloom-strength: 70%;
 }
 
@@ -125,9 +131,35 @@
   --knob-bg: radial-gradient(circle at 50% 30%, color-mix(in srgb, white var(--mat-lift), var(--color-card-elevated)) 0%, var(--color-card-elevated) 100%);
   --knob-skirt-bg: radial-gradient(circle at 50% 28%, var(--color-card-elevated) 0%, color-mix(in srgb, black 35%, var(--color-card)) 100%);
   --knob-pointer: var(--color-text);
-  --pad-off-solid: var(--color-cell);
-  --pad-off-bg: linear-gradient(180deg, color-mix(in srgb, white 35%, var(--color-cell)) 0%, var(--color-cell) 100%);
-  --pad-off-hover: var(--color-cell-hover);
+  /* The step pad colours are optional. Clearing the defaults leaves only what
+     the theme sets on the element itself. Without them the rubber comes from the
+     card and the text on it. */
+  --color-cell: initial;
+  --color-cell-hover: initial;
+  --pad-off-solid: var(--color-cell, #FFFFFF);
+  --pad-rubber: var(--color-cell, var(--color-card));
+  --pad-wall: var(--color-border);
+  /* A flat middle: on a mid-grey, neither black nor white reads on both the
+     lighter and the darker part of a dome. */
+  --pad-dome: 0%;
+  /* Tight enough to miss the letters on the pads beside it, which can be too
+     close to 4.5:1 to take any more light. */
+  --pad-flare: 0 0 4px 1px;
+  /* see the end of the pad colours */
+  --pad-plain-ink: #000;
+  --pad-plain-veil: rgba(255, 255, 255, 0.48);
+}
+:root[data-theme-custom][data-theme-mode="dark"],
+.drumlet-player[data-theme-custom][data-theme="dark"] {
+  --pad-plain-ink: #FFF;
+  --pad-plain-veil: rgba(0, 0, 0, 0.55);
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  :root[data-theme-custom] {
+    --pad-rubber: var(--color-cell, color-mix(in srgb, var(--color-text) 14%, var(--color-card)));
+    --pad-rubber-hover: var(--color-cell-hover, color-mix(in srgb, var(--color-text) 9.3%, var(--pad-rubber)));
+    --pad-wall: color-mix(in srgb, black 42%, var(--pad-rubber));
+  }
 }
 
 /* ---- room + faceplate ---------------------------------------------------- */
@@ -213,41 +245,246 @@
   color: var(--color-muted);
 }
 
-/* ---- silicone step pads -------------------------------------------------- */
+/* ---- rubber step pads ---------------------------------------------------- */
 
-/* Base pad geometry + spring press. Set on every step cell. */
+/* A pad at rest has no box-shadow, text-shadow, filter or border. WebKit draws
+   those slowly, and a full view has a thousand pads. The outline is the pad's
+   edge and background layers give it depth: two corner pieces and a strip draw
+   the wall and the slot under the round top face. Padding keeps the legend on
+   that face. Only a lit pad under the playhead blooms. */
 .pad {
-  border-radius: 7px;
-  transition:
-    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.14s ease,
-    background 0.14s ease,
-    filter 0.14s ease;
+  --pad-side: 3px;
+  --pad-slot: 2px;
+  --pad-corner: 8px;
+  --pad-press: 0px;
+  --pad-foot: calc(var(--pad-slot) + var(--pad-side) - var(--pad-press));
+  --pad-middle: calc(50% - var(--pad-foot) / 2 + var(--pad-press) / 2);
+  border-radius: 9px;
+  padding: var(--pad-press) 0 var(--pad-foot);
+  outline: 1px solid var(--pad-edge);
+  outline-offset: -1px;
+  color: var(--pad-ink);
+  background:
+    var(--pad-bar, none),
+    radial-gradient(farthest-side at 100% 0, transparent 100%, var(--pad-tone) calc(100% + 0.5px))
+      left 1px bottom var(--pad-foot) / var(--pad-corner) var(--pad-corner) no-repeat,
+    radial-gradient(farthest-side at 0 0, transparent 100%, var(--pad-tone) calc(100% + 0.5px))
+      right 1px bottom var(--pad-foot) / var(--pad-corner) var(--pad-corner) no-repeat,
+    linear-gradient(180deg,
+      var(--pad-edge) var(--pad-press),
+      var(--pad-light) var(--pad-press),
+      transparent 26% calc(100% - var(--pad-foot)),
+      var(--pad-tone) calc(100% - var(--pad-foot)) calc(100% - var(--pad-slot)),
+      var(--pad-edge) calc(100% - var(--pad-slot))),
+    var(--pad-top);
   -webkit-tap-highlight-color: transparent;
 }
+@media (max-width: 767px) {
+  .pad {
+    --pad-side: 2px;
+    --pad-corner: 6px;
+    border-radius: 7px;
+  }
+}
+.full-view-pad {
+  --pad-side: 2px;
+  --pad-slot: 1px;
+  --pad-corner: min(6px, 25%);
+}
+/* Pressed: the wall sinks into the slot and the top face drops by its height. */
 .pad:active {
-  transform: translateY(1px) scale(0.92);
+  --pad-press: var(--pad-side);
+}
+.pad:focus-visible {
+  outline-offset: 3px;
 }
 
-/* Unlit: frosted rubber. */
-.pad-off {
-  background: var(--pad-off-bg);
-  border: 1px solid var(--pad-off-border);
-  box-shadow: var(--pad-off-shadow);
-}
-.pad-off:hover {
-  background: var(--pad-off-hover);
-}
-.pad-off:active {
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
-}
-
-/* Lit: LED glowing up through the silicone. Driven by inline vars:
+/* The colours come in three steps, so letters stay readable in an older browser:
+   flat pads, then rubber where color-mix() works, then ink picked by the pad's
+   luminance where relative colours work.
+   Inline vars drive a lit pad:
      --pad-color  track hex
-     --pad-mix    velocity as a % (how much colour vs unlit rubber)
-     --pad-glow   velocity 0–1 (bloom size)                                  */
+     --pad-mix    velocity as a % (how much colour, on top of --pad-floor, which
+                  keeps the quietest pad apart from an unlit one)
+     --pad-glow   velocity 0–1 (how hot the rim and the edge are)            */
+.pad-off {
+  --pad-ink: var(--color-text);
+  --pad-face: var(--pad-rubber);
+  --pad-edge: var(--pad-gap);
+  --pad-tone: var(--pad-wall);
+  --pad-light: var(--pad-sheen);
+  --pad-top: linear-gradient(var(--pad-face), var(--pad-face));
+}
+.pad-on,
+.split-segment-on {
+  --pad-lit: var(--pad-color);
+}
 .pad-on {
+  --pad-ink: #000;
+  --pad-edge: var(--pad-gap-lit);
+  --pad-tone: var(--pad-gap-lit);
+  --pad-light: rgba(255, 255, 255, 0.24);
+  --pad-top: linear-gradient(var(--pad-lit), var(--pad-lit));
+}
+/* Playhead: the accent runs round an unlit pad. A lit pad flares. */
+.pad.playhead-active {
+  z-index: 2;
+}
+.pad-off.playhead-active {
+  --pad-edge: var(--color-accent);
+  --pad-tone: var(--color-accent);
+}
+.pad-on.playhead-active {
+  --pad-edge: white;
+  box-shadow: var(--pad-flare) var(--pad-color);
+}
+
+@supports (color: color-mix(in srgb, red, red)) {
+  /* Unlit: matt rubber, lighter where the top shoulder turns to the room. */
+  .pad-off {
+    --pad-top: radial-gradient(farthest-corner at 50% 36%,
+      color-mix(in srgb, white var(--pad-dome), var(--pad-face)) 0%,
+      var(--pad-face) 55%,
+      color-mix(in srgb, black 9%, var(--pad-face)) 100%);
+  }
+  /* Lit: the colour glows through the rubber, hottest round the rim where it is
+     thin. */
+  .pad-on,
+  .split-segment-on {
+    --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%),
+      color-mix(in srgb, var(--pad-color) var(--pad-floor), var(--pad-rubber)));
+  }
+  .pad-on {
+    --pad-edge: color-mix(in srgb, var(--pad-color) calc(20% + var(--pad-glow, 1) * 70%), var(--pad-gap-lit));
+    --pad-tone: color-mix(in srgb, black 22%, var(--pad-lit));
+    --pad-rim: color-mix(in srgb, var(--pad-hot, white) calc(var(--pad-glow, 1) * 40%), var(--pad-lit));
+    --pad-top: radial-gradient(closest-side at 50% var(--pad-middle), var(--pad-lit) 62%, var(--pad-rim) 100%);
+  }
+  @media (hover: hover) {
+    .pad-on:hover {
+      --pad-rim: color-mix(in srgb, var(--pad-hot, white) calc(var(--pad-glow, 1) * 62%), var(--pad-lit));
+    }
+  }
+  .pad-off.playhead-active {
+    --pad-tone: color-mix(in srgb, black 30%, var(--color-accent));
+  }
+  .pad-on.playhead-active {
+    --pad-lit: color-mix(in srgb, white 22%, var(--pad-color));
+    --pad-edge: color-mix(in srgb, white 35%, var(--pad-color));
+    --pad-tone: color-mix(in srgb, black 10%, var(--pad-color));
+    --pad-rim: color-mix(in srgb, white 70%, var(--pad-color));
+    box-shadow: var(--pad-flare) color-mix(in srgb, var(--pad-color) 72%, transparent);
+  }
+}
+
+@supports (color: color(from red xyz-d65 y y y)) {
+  /* Black or white, whichever reads better on the pad. */
+  .pad-on {
+    --pad-ink: color(from var(--pad-lit) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6));
+  }
+  /* On a registered theme's dark rubber a quiet pad can take white ink. The
+     light on its rim and shoulder then goes, so the letters read right across. */
+  :root[data-theme-custom] .pad-on {
+    --pad-hot: color(from var(--pad-lit) xyz-d65 clamp(0, (y - 0.18) * 1e6, 0.9505) clamp(0, (y - 0.18) * 1e6, 1) clamp(0, (y - 0.18) * 1e6, 1.0891));
+    --pad-light: color(from var(--pad-lit) xyz-d65 0.9505 1 1.0891 / clamp(0, (y - 0.18) * 1e6, 0.24));
+  }
+  /* Hover and the playhead lift the rubber, too light for a dark theme's own ink.
+     A registered theme can pick any rubber. The legend sits by the brightest
+     part of the face. */
+  .pad-off:is(.playhead-active, :hover),
+  :root[data-theme-custom] .pad-off {
+    --pad-ink: color(from color-mix(in srgb, white var(--pad-dome), var(--pad-face)) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6));
+  }
+  @media (hover: hover) {
+    .pad-off:hover {
+      --pad-face: var(--pad-rubber-hover);
+    }
+  }
+  .pad-off.playhead-active {
+    --pad-face: color-mix(in srgb, var(--color-accent) 22%, var(--pad-rubber-hover));
+  }
+}
+@supports not (color: color(from red xyz-d65 y y y)) {
+  /* Always black ink, so the quietest pads take more colour. */
+  .pad-on {
+    --pad-floor: 55%;
+  }
+  /* A registered theme's rubber is pushed far enough from its ink to read,
+     whatever colour it is. */
+  :root[data-theme-custom] .pad-off {
+    --pad-ink: var(--pad-plain-ink);
+    --pad-top: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil)), linear-gradient(var(--pad-face), var(--pad-face));
+  }
+}
+
+/* A short line printed on the left of the top face marks a bar start. */
+.step-cell-bar-start {
+  --pad-bar: linear-gradient(currentColor, currentColor)
+    left 4px top var(--pad-middle) / 2px 45% no-repeat;
+}
+.step-cell-bar-start:is(.step-cell-split, .step-cell-split-master) {
+  padding-left: 9px;
+}
+
+/* Split pads cut the top face into segments. */
+.split-segment-on {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 26%), var(--pad-lit);
+}
+.full-view-split + .full-view-split {
+  margin-left: 1px;
+}
+:is(.split-segment, .full-view-split):first-child {
+  border-bottom-left-radius: var(--pad-corner);
+}
+:nth-last-child(1 of .split-segment, .full-view-split) {
+  border-bottom-right-radius: var(--pad-corner);
+}
+
+/* Copy/cut target and expanded split master: a ring round the top face, which
+   leaves the pad's own outline free for its edge and keyboard focus. */
+.pad.cell-active::after,
+.pad.step-cell-split-master::after {
+  content: "";
+  position: absolute;
+  inset: var(--pad-press) 0 var(--pad-foot);
+  border-radius: inherit;
+  outline: 2px solid color-mix(in srgb, var(--pad-select) 80%, transparent);
+  outline-offset: -2px;
+  pointer-events: none;
+}
+.pad.step-cell-split-master::after {
+  outline-width: 1.5px;
+  outline-color: color-mix(in srgb, var(--pad-select) 55%, transparent);
+}
+
+/* Legends laid over the pad stay on the top face too. */
+.pad > :is(.step-cell-spin, .step-cell-sticking, .full-view-pad-letter) {
+  inset: var(--pad-press) 0 var(--pad-foot);
+}
+.pad > .full-view-pad-letter {
+  color: var(--pad-ink);
+}
+/* The full view writes a split pad's hand across its segments. */
+.full-view-split ~ .full-view-pad-letter {
+  color: #0F172A;
+  background: linear-gradient(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.8)) center / 1.6ch 1.2em no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell-spin-in {
+    animation: none;
+  }
+  .cell-spin-out {
+    display: none;
+  }
+}
+
+/* MPC tap pads (mobile challenge mode) keep their silicone look: an LED glowing
+   up through a frosted pad. Few enough to afford the shadows. */
+.mpc-pad.pad-on {
   --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%), var(--pad-off-solid));
+  border-radius: 12px;
+  padding: 0;
+  outline: none;
   background:
     radial-gradient(circle at 50% 42%,
       color-mix(in srgb, white 55%, var(--pad-lit)) 0%,
@@ -260,83 +497,21 @@
     inset 0 -2px 3px rgba(0, 0, 0, 0.18),
     0 0 calc(4px + var(--pad-glow, 1) * 12px) calc(var(--pad-glow, 1) * 1px)
       color-mix(in srgb, var(--pad-color) var(--pad-bloom-strength), transparent);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.14s ease,
+    background 0.14s ease;
 }
-.pad-on:active {
+.mpc-pad.pad-on:active {
+  transform: translateY(1px) scale(0.92);
   box-shadow:
     inset 0 2px 5px rgba(0, 0, 0, 0.28),
     0 0 calc(2px + var(--pad-glow, 1) * 6px) 0
       color-mix(in srgb, var(--pad-color) var(--pad-bloom-strength), transparent);
 }
-
-/* Split-cell segments inherit the pad lighting at segment scale. */
-.split-segment-on {
-  background: radial-gradient(circle at 50% 42%,
-    color-mix(in srgb, white 45%, var(--pad-lit)) 0%, var(--pad-lit) 60%);
-  --pad-lit: color-mix(in srgb, var(--pad-color) var(--pad-mix, 100%), var(--pad-off-solid));
-}
-.split-segment-off {
-  background: var(--pad-off-solid);
-}
-
-/* Apply the glow as a held animation so it clears without a transition
-   when the playhead moves on. Pad presses and toggles still transition. */
-.pad.playhead-active {
-  z-index: 2;
-  transition-property: transform;
-}
-.pad-off.playhead-active {
-  animation: pad-off-playhead 0s both;
-  border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
-}
-.pad-on.playhead-active {
-  animation: pad-on-playhead 0s both;
-}
-@keyframes pad-off-playhead {
-  to {
-    background:
-      radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--color-accent) 45%, transparent) 0%, transparent 75%),
-      var(--pad-off-bg);
-    box-shadow: var(--pad-off-shadow), 0 0 10px 1px color-mix(in srgb, var(--color-accent) 40%, transparent);
-  }
-}
-@keyframes pad-on-playhead {
-  to {
-    filter: brightness(1.18) saturate(1.1);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.7),
-      inset 0 0 8px rgba(255, 255, 255, 0.6),
-      0 0 18px 3px color-mix(in srgb, var(--pad-color) 80%, transparent),
-      0 0 0 2px color-mix(in srgb, white 50%, var(--pad-color));
-  }
-}
-
-/* Copy/cut target and expanded split master. Persistent markers are an inset
-   ring on ::after, so they survive the lit/playhead box-shadows and leave the
-   outer outline free for keyboard focus (see .pad:focus-visible). */
-.pad.cell-active::after,
-.pad.step-cell-split-master::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.pad.cell-active::after {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pad-select) 80%, transparent);
-}
-.pad.step-cell-split-master::after {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pad-select) 55%, transparent);
-}
-
-/* Pad legend — velocity glyph sits like a printed mark under the silicone. */
-.pad .step-cell-label {
-  color: #fff;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.25);
-}
-
-/* MPC finger pads (mobile challenge mode) share the silicone lighting. */
-.mpc-pad.pad-on {
-  border-radius: 12px;
+.mpc-pad.pad-on:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 /* ---- silkscreen legends -------------------------------------------------- */
