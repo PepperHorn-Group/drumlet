@@ -157,9 +157,9 @@ export default function EndlessGrid({
   // Until the marks load, the grid has a scroll bar and leaves room for them, so that nothing below moves.
   // It keeps the scroll bar if they can't load.
   useLayoutEffect(() => {
-    scrollEl?.toggleAttribute('data-overflow', scrollEl.scrollWidth > scrollEl.clientWidth);
-    import('./BarMarks.js').then(module => setBarMarks(() => module.default), () => {});
-  }, [scrollEl]);
+    scrollEl?.toggleAttribute('data-overflow', scrollEl.scrollWidth > scrollEl.clientWidth + 1);
+    if (!paged) import('./BarMarks.js').then(module => setBarMarks(() => module.default), () => {});
+  }, [scrollEl, paged]);
 
   // Cell owns the buttons. Update tab stops only when the groove can change the DOM.
   useLayoutEffect(() => {

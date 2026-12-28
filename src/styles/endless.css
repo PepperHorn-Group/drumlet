@@ -129,12 +129,12 @@
 
 @supports (color: color-mix(in srgb, red, red)) {
   .bar-marks {
-    --mark: color-mix(in srgb, var(--color-muted) 65%, var(--color-card));
-    --mark-lit: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+    --mark: color-mix(in srgb, var(--color-text) 48%, var(--color-card));
+    --mark-lit: color-mix(in srgb, var(--color-accent) 50%, var(--color-text));
   }
   .bar-mark-playing {
-    --mark: color-mix(in srgb, var(--color-play) 55%, var(--color-card));
-    --mark-lit: color-mix(in srgb, var(--color-play) 80%, var(--color-text));
+    --mark: color-mix(in srgb, var(--color-play) 50%, color-mix(in srgb, var(--color-text) 60%, var(--color-card)));
+    --mark-lit: color-mix(in srgb, var(--color-play) 50%, var(--color-text));
   }
 }
 

@@ -28,7 +28,7 @@ function mount({ pageCount = 6, isPlaying = false, following = true, step = -1, 
   Object.defineProperties(scrollEl, {
     clientWidth: { value: view },
     scrollWidth: { value: LABEL + pageCount * PAGE },
-    scrollLeft: { get: () => left, set: (value: number) => { left = Math.max(0, Math.min(max, value) - short); } },
+    scrollLeft: { configurable: true, get: () => left, set: (value: number) => { left = Math.max(0, Math.min(max, value) - short); } },
     scrollTo: { value: (options: ScrollToOptions) => {
       scrollEl.scrollLeft = options.left!;
       fireEvent.scroll(scrollEl);
@@ -46,7 +46,7 @@ function mount({ pageCount = 6, isPlaying = false, following = true, step = -1, 
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, layout.width * scale, 28));
   const node = (props: { isPlaying: boolean; following: boolean; step?: number }) => (
     <BarMarks
-      scrollEl={scrollEl} pages={Array(pageCount).fill(null)} stepsPerPage={32} stepsPerBar={16}
+      scrollEl={scrollEl} pages={Array(pageCount).fill({ tracks: [{}] })} stepsPerPage={32} stepsPerBar={16}
       playhead={{ page: Math.floor((props.step ?? step) / 32), step: (props.step ?? step) % 32 }}
       isPlaying={props.isPlaying} following={props.following}
     />
@@ -331,15 +331,49 @@ describe('BarMarks', () => {
     expect(document.activeElement).toBe(slider());
     scrollBy(800);
     expect(slider().getAttribute('aria-valuetext')).toBe('Bars 1 to 2 of 12');
-    slider().blur();
-    scrollBy(1000);
-    expect(slider().getAttribute('aria-valuetext')).toBe('Bars 6 to 7 of 12');
+    update({ isPlaying: false, following: true });
+    expect(slider().getAttribute('aria-valuetext')).toBe('Bars 5 to 6 of 12');
+  });
+
+  it('does nothing for the steps and scrolls that go by while hidden', async () => {
+    const { host, text, lit, update } = mount();
+    update({ isPlaying: true, following: true, step: 0 });
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver(records => changes.push(...records));
+    observer.observe(host, { attributes: true, childList: true, subtree: true, characterData: true });
+    const reads = vi.spyOn(scrollEl, 'scrollLeft', 'get');
+    for (let step = 1; step < 100; step++) {
+      update({ isPlaying: true, following: true, step });
+      fireEvent.scroll(scrollEl);
+    }
+    changes.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(changes).toHaveLength(0);
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+
+    scrollBy(1200);
+    fireEvent.pointerDown(scrollEl);
+    expect(text()).toBe('Bars 7 to 8 of 12');
+    expect(lit().slice(5, 9)).toEqual([0, 1, 0.5, 0]);
+    expect(host.querySelectorAll('.bar-mark')[6]!.classList.contains('bar-mark-playing')).toBe(true);
+  });
+
+  it('gives the scroll bar back when a listener fails', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { host, slider } = mount();
+    vi.spyOn(scrollEl, 'scrollLeft', 'get').mockImplementation(() => { throw new Error('No layout'); });
+    fireEvent.scroll(scrollEl);
+    expect(slider()).toBeNull();
+    expect(host.childElementCount).toBe(0);
+    expect(scrollEl.hasAttribute('data-bar-marks')).toBe(false);
   });
 
   it('marks the bar that is playing', () => {
     const { host, update } = mount();
     expect(host.querySelector('.bar-mark-playing')).toBeNull();
     update({ isPlaying: true, following: true, step: 55 });
+    fireEvent.pointerDown(scrollEl);
     expect(Array.from(host.querySelectorAll('.bar-mark'), mark => mark.classList.contains('bar-mark-playing')).indexOf(true)).toBe(3);
   });
 });

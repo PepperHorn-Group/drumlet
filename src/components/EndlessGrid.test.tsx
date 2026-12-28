@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNewPatternState, type Page } from '../state/sequencerReducer.js';
@@ -77,6 +77,52 @@ describe('EndlessGrid', () => {
     expect(container.querySelector('.bar-marks')).toBeNull();
     expect(grid.hasAttribute('data-bar-marks')).toBe(false);
     expect(container.querySelector('.endless-view')!.getAttribute('data-paged')).toBe('true');
+  });
+
+  describe('on pages that are not full', () => {
+    const empty = (page: Page) => { page.tracks = []; };
+    const oneTrack = (page: Page) => { page.tracks.length = 1; };
+    const short = (page: Page) => { for (const track of page.tracks) track.steps.length = 5; };
+    it.each([
+      ['no tracks, in the middle', 1, empty],
+      ['no tracks, at the end', 2, empty],
+      ['fewer tracks, at the start', 0, oneTrack],
+      ['fewer tracks, in the middle', 1, oneTrack],
+      ['fewer tracks, at the end', 2, oneTrack],
+      ['fewer steps, at the start', 0, short],
+      ['fewer steps, in the middle', 1, short],
+      ['fewer steps, at the end', 2, short],
+    ])('keeps the grid and the marks with %s', async (_name, index, change) => {
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(2000);
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+      const props = { ...fixture(), stepsPerPage: 32 };
+      change(props.pages[index]!);
+      const { container } = render(<EndlessGrid {...props} />);
+      await waitFor(() => expect(container.querySelectorAll('.bar-mark')).toHaveLength(6));
+      expect(container.querySelectorAll('.endless-page-heading')).toHaveLength(3);
+    });
+
+    it('draws nothing when the first page has no tracks', async () => {
+      const props = fixture();
+      empty(props.pages[0]!);
+      const { container } = render(<EndlessGrid {...props} />);
+      await act(async () => { await import('./BarMarks.js'); });
+      expect(container.querySelector('.endless-grid, .bar-marks')).toBeNull();
+    });
+  });
+
+  it('keeps the grid and its scroll bar when the marks fail', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(2000);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() => { throw new Error('No layout'); });
+    const { container } = render(<EndlessGrid {...fixture()} />);
+    const grid = container.querySelector('.endless-grid')!;
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(container.contains(grid)).toBe(true);
+    expect(container.querySelector('.bar-marks')).toBeNull();
+    expect(grid.hasAttribute('data-bar-marks')).toBe(false);
+    expect(grid.hasAttribute('data-overflow')).toBe(false);
   });
 
   it('toggles page 1, track 1, step 4 when editing the second track at step 20', () => {

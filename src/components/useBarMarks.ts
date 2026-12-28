@@ -12,12 +12,13 @@ const LINE = 40;
 /** Space at each side of the row, in px. */
 const INSET = 12;
 
-export interface BarMarksProps {
+export interface MarksProps {
   scrollEl: HTMLElement;
-  pages: readonly unknown[];
+  pages: readonly { tracks: readonly unknown[] }[];
   stepsPerPage: number;
   stepsPerBar: number;
-  playhead: { page: number; step: number };
+  /** The bar that is playing, counted from 0. Negative for none. */
+  playing: number;
   isPlaying: boolean;
   following: boolean;
 }
@@ -35,7 +36,8 @@ interface Strip {
 
 /**
  * Reads the first pad of each bar, in one track. Offsets are in the same px as `scrollLeft`, also when the
- * host page has a CSS `zoom` or `transform`. Client rects aren't.
+ * host page has a CSS `zoom` or `transform`. Client rects aren't. A page without tracks has no pads, so its
+ * bars share its width.
  */
 function measure(scrollEl: HTMLElement, stepsPerPage: number, stepsPerBar: number): Strip | null {
   const row = scrollEl.clientWidth;
@@ -44,7 +46,8 @@ function measure(scrollEl: HTMLElement, stepsPerPage: number, stepsPerBar: numbe
   const starts = headings.flatMap((heading, page) => {
     const bars = [heading.offsetLeft];
     for (let step = stepsPerBar; step < stepsPerPage; step += stepsPerBar) {
-      bars.push(scrollEl.querySelector<HTMLElement>(`[data-global-step="${page * stepsPerPage + step}"]`)!.offsetLeft);
+      const pad = scrollEl.querySelector<HTMLElement>(`[data-global-step="${page * stepsPerPage + step}"]`);
+      bars.push(pad ? pad.offsetLeft : heading.offsetLeft + heading.offsetWidth * step / stepsPerPage);
     }
     return bars;
   });
@@ -58,19 +61,36 @@ function measure(scrollEl: HTMLElement, stepsPerPage: number, stepsPerBar: numbe
   };
 }
 
+/** Runs a listener. React only catches faults in renders and effects. */
+type Guard = <A extends unknown[]>(run: (...args: A) => void) => (...args: A) => void;
+
 /**
  * The marks work as the strip's scroll bar. Scrolling changes their DOM directly, because it goes on during
- * playback, when a render can make notes late.
+ * playback, when a render can make notes late. While they are hidden and the strip follows the playhead, a
+ * scroll does nothing here.
  */
 export function useBarMarks(row: RefObject<HTMLElement | null>, {
-  scrollEl, pages, stepsPerPage, stepsPerBar, isPlaying, following,
-}: BarMarksProps) {
+  scrollEl, pages, stepsPerPage, stepsPerBar, playing, isPlaying, following,
+}: MarksProps) {
   const [strip, setStrip] = useState<Strip | null>(null);
+  const [fault, setFault] = useState<{ error: unknown }>();
+  if (fault) throw fault.error;
   const pageCount = pages.length;
+  // Pages can trade widths without a change to the strip's.
+  const widths = pages.map(page => page.tracks.length > 0).join();
   const barsPerPage = Math.ceil(stepsPerPage / stepsPerBar);
   const layout = useMemo(() => strip && layoutBarMarks(pageCount, barsPerPage, strip.row - 2 * INSET), [strip, pageCount, barsPerPage]);
   const hideTimer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const idle = useRef(false);
   const press = useRef<{ id: number; x: number; lit: boolean; from: number; moved: boolean } | null>(null);
+
+  const guard: Guard = run => (...args) => {
+    try {
+      run(...args);
+    } catch (error) {
+      setFault({ error });
+    }
+  };
 
   useLayoutEffect(() => {
     const update = () => {
@@ -81,39 +101,48 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     };
     update();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(guard(update));
     observer.observe(scrollEl);
     observer.observe(scrollEl.firstElementChild!);
     return () => observer.disconnect();
-  }, [scrollEl, pageCount, stepsPerPage, stepsPerBar]);
+  }, [scrollEl, widths, stepsPerPage, stepsPerBar]);
 
-  const isIdle = () => row.current!.hasAttribute('data-idle');
-
-  const share = (bar: number, bars: number) => {
+  const share = (bar: number, bars: number, left: number) => {
     const { starts, view } = strip!;
-    const left = scrollEl.scrollLeft;
     return shareInView(starts[bar]!, starts[bar + bars]!, left, left + view);
   };
 
-  /** Following would make a screen reader speak every bar, so the value then waits for `speak`. */
+  /**
+   * Lights the marks and says which bars are in view. Following would make a screen reader speak every bar,
+   * so the value then waits for `speak`.
+   */
   const paintNow = (speak: boolean) => {
     const slider = row.current;
-    if (!strip || !layout || !slider) return;
-    if (!isIdle()) {
+    const quiet = !speak && isPlaying && following;
+    if (!strip || !layout || !slider || (quiet && idle.current)) return;
+    const left = scrollEl.scrollLeft;
+    if (!idle.current) {
+      const { children } = slider.firstElementChild!;
       layout.marks.forEach(({ bar, bars }, index) => {
-        const { style } = slider.querySelector('.bar-marks-list')!.children[index]!.firstElementChild as HTMLElement;
-        const lit = String(share(bar, bars));
+        const mark = children[index]!;
+        const { style } = mark.firstElementChild as HTMLElement;
+        const lit = String(share(bar, bars, left));
         if (style.opacity !== lit) style.opacity = lit;
+        mark.classList.toggle('bar-mark-playing', playing >= bar && playing < bar + bars);
       });
     }
-    if (!speak && isPlaying && following && slider === slider.ownerDocument.activeElement) return;
+    if (quiet) return;
     const total = strip.starts.length - 1;
-    const inView = Array.from({ length: total }, (_, bar) => bar + 1).filter(bar => share(bar - 1, 1) > 0);
-    const first = inView[0]!;
-    const last = inView.at(-1)!;
+    let first = 0;
+    let last = 0;
+    for (let bar = 1; bar <= total; bar++) {
+      if (!share(bar - 1, 1, left)) continue;
+      first ||= bar;
+      last = bar;
+    }
     // The number is how far along the strip is, as in a scroll bar. The text names the bars.
     const values = {
-      'aria-valuenow': `${Math.round(100 * Math.min(1, scrollEl.scrollLeft / strip.max))}`,
+      'aria-valuenow': `${Math.round(100 * Math.min(1, left / strip.max))}`,
       'aria-valuetext': `${first === last ? `Bar ${first}` : `Bars ${first} to ${last}`} of ${total}`,
     };
     for (const [name, value] of Object.entries(values)) {
@@ -124,6 +153,7 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
 
   const hide = useEffectEvent(() => {
     clearInterval(hideTimer.current);
+    idle.current = true;
     row.current?.setAttribute('data-idle', '');
   });
 
@@ -135,9 +165,10 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
         if (!press.current) hide();
       }, LINGER);
     }
-    if (!row.current || !isIdle()) return;
-    row.current.removeAttribute('data-idle');
-    paint();
+    if (!idle.current) return;
+    idle.current = false;
+    row.current?.removeAttribute('data-idle');
+    paint(true);
   });
 
   const scrollTo = (left: number) => {
@@ -175,11 +206,11 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
 
   const onPointerDown = useEffectEvent((event: PointerEvent) => {
     // The first tap on hidden marks only shows them.
-    if (!layout || !strip || press.current || event.button || isIdle()) return;
+    if (!layout || !strip || press.current || event.button || idle.current) return;
     const x = along(event.clientX);
     const { bar, bars } = layout.marks[barAt(layout, x).index]!;
     // Pressing a lit mark may be the start of a drag, so it waits.
-    const lit = share(bar, bars) > 0;
+    const lit = share(bar, bars, scrollEl.scrollLeft) > 0;
     if (!lit) jump(x);
     row.current!.setPointerCapture?.(event.pointerId);
     press.current = { id: event.pointerId, x, lit, from: scrollEl.scrollLeft, moved: false };
@@ -243,25 +274,25 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     if (!visible || !slider) return;
     const listeners = new AbortController();
     const options = { passive: true, signal: listeners.signal };
-    slider.addEventListener('pointerdown', event => onPointerDown(event), options);
-    slider.addEventListener('pointermove', event => onPointerMove(event), options);
-    slider.addEventListener('pointerup', event => onPointerUp(event), options);
-    slider.addEventListener('pointercancel', event => onPointerUp(event), options);
-    slider.addEventListener('keydown', event => onKeyDown(event), { signal: listeners.signal });
-    slider.addEventListener('wheel', event => onWheel(event), { signal: listeners.signal });
-    slider.addEventListener('focus', () => paint(true), options);
+    slider.addEventListener('pointerdown', guard(event => onPointerDown(event)), options);
+    slider.addEventListener('pointermove', guard(event => onPointerMove(event)), options);
+    slider.addEventListener('pointerup', guard(event => onPointerUp(event)), options);
+    slider.addEventListener('pointercancel', guard(event => onPointerUp(event)), options);
+    slider.addEventListener('keydown', guard(event => onKeyDown(event)), { signal: listeners.signal });
+    slider.addEventListener('wheel', guard(event => onWheel(event)), { signal: listeners.signal });
+    slider.addEventListener('focus', guard(() => paint(true)), options);
 
     // Chromium also sends moves when the strip scrolls under a still mouse.
     let mouse = '';
     for (const element of [scrollEl, slider]) {
-      element.addEventListener('pointermove', ({ clientX, clientY }) => {
+      element.addEventListener('pointermove', guard(({ clientX, clientY }) => {
         const at = `${clientX} ${clientY}`;
         if (at !== mouse) show();
         mouse = at;
-      }, options);
-      for (const type of ['pointerdown', 'focusin', 'keydown']) element.addEventListener(type, () => show(), options);
+      }), options);
+      for (const type of ['pointerdown', 'focusin', 'keydown']) element.addEventListener(type, guard(() => show()), options);
     }
-    scrollEl.addEventListener('scroll', () => onScroll(), options);
+    scrollEl.addEventListener('scroll', guard(() => onScroll()), options);
     // Keep the height of the scroll bar that goes, so that nothing below moves.
     const { offsetHeight } = scrollEl;
     scrollEl.setAttribute('data-bar-marks', '');
@@ -281,8 +312,7 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
   }, [isPlaying, visible]);
 
   useLayoutEffect(() => { if (!following) show(); }, [following]);
-  useLayoutEffect(() => paint(), [isPlaying, following]);
-  useLayoutEffect(() => paint(), [strip, layout]);
+  useLayoutEffect(() => paint(), [strip, layout, playing, isPlaying, following]);
 
   return layout;
 }
