@@ -4,7 +4,7 @@
 - **Type:** dispatch (quick item)
 - **Ledger:** 0037 (from S82) · **Spec:** none; this brief defines it
 - **Branch:** orch/0037-challenge-bar, from `main` · **Worktree:** created by T3 · **Port:** 5570
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -51,3 +51,11 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-28-0037-challen
 
 ---
 ## Receiver ack
+
+**Acked 2026-12-28 by claude (claude-opus-5-6), on `orch/0037-challenge-bar` from 54720df.**
+
+While a session counts in or runs, a slim bar at the top replaces the plugin window and its backdrop, so pads and grid can be pressed. The bar has the mode's name, the count or the time left, and Stop. Stop and Escape end the session with no score, silence the rhythm, the count-in and the microphone, and bring back the window with the person's settings. A session that ends by itself brings back the window with the score.
+
+How I read two points:
+- With pads as input, focus goes to the bar itself, because Space would press a focused Stop. With audio as input, it goes to Stop.
+- `usePluginSession.ts` is mine only for Stop, and `audioFollowCore.ts` isn't mine. Other faults I find there go in the return handoff.
