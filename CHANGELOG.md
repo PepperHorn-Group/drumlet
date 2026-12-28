@@ -62,6 +62,8 @@ All notable changes to Drumlet are documented here.
   about 0.1 s before it, so playing with the rhythm scored as late.
 - A long share link no longer pushes a challenge's score and buttons off the
   screen.
+- Changing the player's `groove` prop loads the new pattern, stops the previous
+  groove if it was playing, and closes its full view.
 - Package smoke tests reject builds older than shared source and data files.
 
 ## [0.1.4.0] - 2026-10-22
