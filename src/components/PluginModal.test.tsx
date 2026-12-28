@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { modePlugins, PRACTICE_PLUGIN_ID } from '../plugins/modePlugins.js';
+import { planCountIn } from '../plugins/countIn.js';
 import PluginModal from './PluginModal.js';
 
 const result = { accuracy: 85, totalScore: 850, maxScore: 1000, matches: [], misses: [], extras: [] };
@@ -9,7 +10,7 @@ const result = { accuracy: 85, totalScore: 850, maxScore: 1000, matches: [], mis
 function setup(props: Partial<ComponentProps<typeof PluginModal>> = {}) {
   const all: ComponentProps<typeof PluginModal> = {
     isOpen: true, modePlugins, selectedModeId: PRACTICE_PLUGIN_ID, inputMode: 'pads', loops: 1, targetScore: 85,
-    performerName: '', turnLengthSteps: 32, status: 'setup', count: null, result: null, runSeconds: null,
+    performerName: '', turnLengthSteps: 32, status: 'setup', countIn: null, inFullView: false, result: null, runSeconds: null,
     onClose: vi.fn(), onSelectMode: vi.fn(), onSetInputMode: vi.fn(), onSetLoops: vi.fn(), onSetTargetScore: vi.fn(),
     onSetPerformerName: vi.fn(), onSetTurnLengthSteps: vi.fn(), onStart: vi.fn(), onRetry: vi.fn(), onStop: vi.fn(),
     ...props,
@@ -23,6 +24,7 @@ function setup(props: Partial<ComponentProps<typeof PluginModal>> = {}) {
 }
 
 const bar = () => screen.queryByRole('group', { name: 'Practice Follow' });
+const number = () => document.querySelector('.count-in-number')?.textContent;
 const backdrop = () => document.querySelector('.plugin-modal-backdrop');
 
 describe('PluginModal', () => {
@@ -38,7 +40,7 @@ describe('PluginModal', () => {
     app.update({ runSeconds: 64 });
     expect(bar()?.textContent).toContain('1:04 left');
 
-    app.update({ status: 'results', count: null, result });
+    app.update({ status: 'results', result });
     expect(bar()).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Plugins' }).textContent).toContain('85%');
   });
@@ -48,15 +50,22 @@ describe('PluginModal', () => {
     expect(app.announced()).toBe('');
     app.update({ status: 'countdown' });
     expect(app.announced()).toBe('');
-    for (const index of [0, 1, 2]) {
-      for (const resting of [false, true]) app.update({ count: { index, number: 1, resting, last: false } });
+    const plan = planCountIn({ bpm: 60, beatsPerBar: 4, noteValue: '1/4' });
+    const at = (time: number) => app.update({ countIn: { ...plan, getTime: () => time } });
+    at(-0.1);
+    expect(app.announced()).toBe('');
+    for (const [time, shown] of [[0, '1'], [1, '1'], [2, '2'], [3, '2'], [4, '1'], [5, '2'], [6, '3']] as const) {
+      at(time);
+      expect(number()).toBe(shown);
       expect(app.announced()).toBe('Practice Follow is starting. Count-in.');
     }
-    app.update({ count: { index: 3, number: 2, resting: false, last: true } });
+    at(7);
+    expect(number()).toBe('4');
     expect(app.announced()).toBe('Last beat.');
-    app.update({ status: 'running', count: null });
+    app.update({ status: 'running', countIn: null });
+    expect(number()).toBeUndefined();
     expect(app.announced()).toBe('Last beat.');
-    app.update({ status: 'results', count: null, result });
+    app.update({ status: 'results', result });
     expect(app.announced()).toBe('Practice Follow finished. 85%.');
   });
 

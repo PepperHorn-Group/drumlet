@@ -10,7 +10,6 @@ import { exportToFile, importFromFile, loadDottlFromHash } from './state/project
 import { exportMidi } from './state/midiExport.js';
 import { maxLevel } from './audio/velocityConfig.js';
 import { isSplit, isMulti, effectiveStep } from './util/stepHelpers.js';
-import CountInNumber from './components/CountInNumber.js';
 import Grid from './components/Grid.js';
 import GrooveLock from './components/GrooveLock.js';
 import EndlessGrid from './components/EndlessGrid.js';
@@ -527,7 +526,7 @@ function Drumlet() {
     isPlaying, stop, run, loadInstruments, activePreset, setPlayMode,
   });
   const {
-    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCount,
+    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCountIn,
     pluginResult, pluginError, pluginRunSeconds, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
@@ -567,7 +566,7 @@ function Drumlet() {
       setLoadingTracks((prev) => new Set([...prev, `drop-${trackIndex}`]));
       const audioBuffer = await audioEngine.loadCustomSample(file);
       // The page, the tracks and their order can change while the file is decoded.
-      const tracks = stateRef.current.pages.map((page) => page.tracks).find((row) => row.some(({ id }) => id === trackId));
+      const tracks = stateRef.current.pages.find((page) => page.tracks.some(({ id }) => id === trackId))?.tracks;
       const track = tracks?.find(({ id }) => id === trackId);
       if (!tracks || !track || run.isClaimed()) {
         setDropNotice(track
@@ -1560,7 +1559,7 @@ function Drumlet() {
         </div>
       )}
 
-      <div className="drop-notice-region pointer-events-none fixed inset-x-3 top-16 z-50 flex justify-center" role="status">
+      <div className="drop-notice-region pointer-events-none fixed inset-x-3 top-16 z-60 flex justify-center" role="status">
         {dropNotice && (
           <p className="drop-notice rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-text shadow-lg">{dropNotice}</p>
         )}
@@ -1651,7 +1650,8 @@ function Drumlet() {
         turnLengthSteps={pluginTurnLengthSteps}
         onSetTurnLengthSteps={setPluginTurnLengthSteps}
         status={pluginStatus}
-        count={pluginCount}
+        countIn={pluginCountIn}
+        inFullView={fullViewOpen}
         result={pluginResult as never}
         sourceLabel={pluginSourceItem?.title ?? activePreset?.name ?? 'Current pattern'}
         onStart={handleStartPlugin}
@@ -1662,8 +1662,6 @@ function Drumlet() {
         shareUrl={pluginShareUrl}
         audioDisclaimer="Audio mode currently uses basic onset detection and loose alignment scoring. Pads and keyboard are the more reliable input path."
       />
-
-      {pluginCount && <CountInNumber count={pluginCount} inFullView={fullViewOpen} />}
 
       {pendingDeleteTrackIndex != null && !locked && currentPage && (() => {
         const track = currentPage.tracks[pendingDeleteTrackIndex];

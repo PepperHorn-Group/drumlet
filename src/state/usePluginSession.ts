@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeSequencerState } from './normalizeSequencerState.js';
 import { buildShareUrl } from './shareCodec.js';
 import { getModePlugin, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
-import { countAt, type Count, type CountIn } from '../plugins/countIn.js';
+import type { CountIn } from '../plugins/countIn.js';
 import { DEFAULT_SCORE_POLICY, planPages, type ExpectedHit } from '../plugins/timeline.js';
 import type { AudioEngineApi } from '../audio/useAudioEngine.js';
 import type { SequencerState, Track } from './sequencerReducer.js';
+import type { RunningCountIn } from './useCount.js';
 import type { ActivePreset } from './useLibraryActions.js';
 import type { RunControls } from './useRunTransport.js';
 
@@ -157,8 +158,7 @@ export function usePluginSession({
   const [pluginSourceItem, setPluginSourceItem] = useState<{ title?: string } | null>(null);
   const [pluginStatus, setPluginStatus] = useState<PluginStatus>('setup');
   /** The count-in, once its clicks are scheduled. */
-  const [countIn, setCountIn] = useState<CountIn & { startsAt: number } | null>(null);
-  const [pluginCount, setPluginCount] = useState<Count | null>(null);
+  const [pluginCountIn, setPluginCountIn] = useState<RunningCountIn | null>(null);
   const [pluginResult, setPluginResult] = useState<unknown>(null);
   const [pluginError, setPluginError] = useState('');
   /** How long the rhythm of the run lasts, once it plays. */
@@ -218,8 +218,7 @@ export function usePluginSession({
     sessionIdRef.current += 1;
     run.release();
     setPluginRunSeconds(null);
-    setCountIn(null);
-    setPluginCount(null);
+    setPluginCountIn(null);
     clearPluginTimers();
     muteCountInRef.current?.();
     muteCountInRef.current = null;
@@ -228,23 +227,6 @@ export function usePluginSession({
     pluginSessionRef.current = null;
     pluginReferenceTimeRef.current = null;
   }, [clearPluginTimers, run]);
-
-  // The number changes when its click is heard, whatever the timers and the speaker do.
-  useEffect(() => {
-    if (!countIn) return;
-    const ctx = audioEngine.getContext();
-    let frame = 0;
-    const draw = () => {
-      const heard = ctx.currentTime - getOutputDelay(ctx) - countIn.startsAt;
-      const count = countAt(countIn, heard);
-      setPluginCount((previous) => (
-        previous?.index === count?.index && previous?.resting === count?.resting ? previous : count
-      ));
-      if (heard < countIn.duration) frame = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [audioEngine, countIn]);
 
   const stopPluginSession = useCallback(() => {
     endSession();
@@ -373,18 +355,18 @@ export function usePluginSession({
       }
       if (ended()) return;
 
-      const nextCountIn = await session.startCountIn();
+      const countIn = await session.startCountIn();
       if (ended()) return;
-      setCountIn(nextCountIn);
-
       const ctx = audioEngine.getContext();
+      setPluginCountIn({ ...countIn, getTime: () => ctx.currentTime - getOutputDelay(ctx) - countIn.startsAt });
+
       // Timers can run ahead of the sound on a busy device, so ask the audio clock.
       const waitUntil = (time: number, action: () => void) => {
         const left = time - ctx.currentTime;
         if (left <= 0) action();
         else pluginTimerRefs.current.push(window.setTimeout(() => waitUntil(time, action), left * 1000));
       };
-      const startsAt = nextCountIn.startsAt + nextCountIn.duration;
+      const startsAt = countIn.startsAt + countIn.duration;
       const startRun = () => {
         const outputDelay = getOutputDelay(ctx);
         const duration = session.getDurationSeconds();
@@ -430,8 +412,9 @@ export function usePluginSession({
   }, [handleStartPlugin]);
 
   const recordPadEvent = useCallback((trackId: string) => {
+    // Set only while a run plays. The status can still say count-in on the first beat if the screen lags.
     const referenceTime = pluginReferenceTimeRef.current;
-    if (pluginStatus !== 'running' || pluginInputMode !== 'pads' || !pluginSessionRef.current || referenceTime === null) return;
+    if (pluginInputMode !== 'pads' || !pluginSessionRef.current || referenceTime === null) return;
     const ctx = audioEngine.getContext();
     pluginSessionRef.current.recordEvent({
       source: 'pad',
@@ -439,7 +422,7 @@ export function usePluginSession({
       timeSec: ctx.currentTime - referenceTime,
       confidence: 1,
     });
-  }, [audioEngine, pluginInputMode, pluginStatus]);
+  }, [audioEngine, pluginInputMode]);
 
   const initFromSharedPayload = useCallback((pluginMeta: PluginMeta) => {
     const sharedMode = getModePluginFn(pluginMeta.modeId);
@@ -464,7 +447,7 @@ export function usePluginSession({
     selectedModeId,
     pluginSourceItem,
     pluginStatus,
-    pluginCount,
+    pluginCountIn,
     pluginResult,
     pluginError,
     pluginRunSeconds,

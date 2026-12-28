@@ -1,8 +1,9 @@
 import { memo, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import ChallengeBar from './ChallengeBar.js';
+import CountInNumber from './CountInNumber.js';
 import { TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
-import type { Count } from '../plugins/countIn.js';
 import type { ModePlugin } from '../plugins/runtime.js';
+import { useCount, type RunningCountIn } from '../state/useCount.js';
 
 interface PluginResult {
   accuracy: number;
@@ -33,8 +34,9 @@ interface PluginModalProps {
   turnLengthSteps: number;
   onSetTurnLengthSteps: (steps: number) => void;
   status: string;
-  /** Where the count-in is, while it's heard. */
-  count: Count | null;
+  countIn: RunningCountIn | null;
+  /** Whether the full view covers the app. */
+  inFullView: boolean;
   result: PluginResult | null;
   sourceLabel?: string;
   onStart: () => void;
@@ -68,7 +70,8 @@ function PluginSession({
   turnLengthSteps,
   onSetTurnLengthSteps,
   status,
-  count,
+  countIn,
+  inFullView,
   result,
   sourceLabel,
   onStart,
@@ -91,6 +94,7 @@ function PluginSession({
     setWasRunning(isRunning);
     setHasStopped(status === 'setup');
   }
+  const count = useCount(countIn);
   let announcement = error || (hasStopped ? `${modeName} stopped.` : '');
   if (isRunning) {
     if (count) announcement = count.last ? 'Last beat.' : `${modeName} is starting. Count-in.`;
@@ -117,6 +121,7 @@ function PluginSession({
   return (
     <>
       <div className="plugin-announcer sr-only" role="status">{announcement}</div>
+      {count && <CountInNumber count={count} inFullView={inFullView} />}
       {isRunning ? (
         <ChallengeBar
           modeName={modeName}

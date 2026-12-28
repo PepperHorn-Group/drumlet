@@ -6,6 +6,7 @@ import { audioFollowCorePlugin, type AudioFollowSession, type CreateSessionOptio
 import { CHALLENGE_PLUGIN_ID, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
 import type { ScoreResult } from '../plugins/timeline.js';
 import { createInitialState, type SequencerState } from './sequencerReducer.js';
+import { useCount } from './useCount.js';
 import { usePluginSession } from './usePluginSession.js';
 import { useRunTransport } from './useRunTransport.js';
 
@@ -111,7 +112,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
       isPlaying: transport.isPlaying, stop: transport.stop, run: transport.run, loadInstruments,
       activePreset: null, setPlayMode: vi.fn(),
     });
-    return { transport, session, state };
+    return { transport, session, state, count: useCount(session.pluginCountIn) };
   });
   act(() => hook.result.current.session.openPluginModal(PRACTICE_PLUGIN_ID));
   const heard = (since: number) => submitted
@@ -238,16 +239,16 @@ describe('the count-in', () => {
       .toEqual([[0, true], [1, false], [2, true], [2.5, false], [3, false], [3.5, false]]);
     // The first click is scheduled a little ahead, and the speaker plays it 0.3 s later.
     await wait(350);
-    expect(app.view().session.pluginCount).toBeNull();
+    expect(app.view().count).toBeNull();
     const seen: string[] = [];
     for (let half = 0; half < 8; half += 1) {
       await wait(half === 0 ? 100 : 500);
-      const { number, resting, last } = app.view().session.pluginCount!;
+      const { number, resting, last } = app.view().count!;
       seen.push(`${number}${resting ? ' rests' : ''}${last ? ' last' : ''}`);
     }
     expect(seen).toEqual(['1', '1 rests', '2', '2 rests', '1', '2', '3', '4 last']);
     await wait(500);
-    expect(app.view().session.pluginCount).toBeNull();
+    expect(app.view().count).toBeNull();
   });
 });
 
@@ -316,6 +317,17 @@ describe('scoring', () => {
     }
     await wait(100);
     expect(result(app).accuracy).toBe(100);
+  });
+
+  it('counts a tap on the first beat even if the screen still shows the count-in', async () => {
+    const app = setup();
+    await app.start();
+    await wait(COUNT_IN - 100);
+    const { recordPadEvent } = app.view().session;
+    await wait(200);
+    act(() => recordPadEvent(TRACK));
+    await wait(RUN + 500);
+    expect(result(app).matches).toHaveLength(1);
   });
 
   /** Taps the pad of the current page as each note is heard. */
@@ -463,7 +475,7 @@ describe('a run that can\'t start', () => {
     await app.startFailing();
     await wait(COUNT_IN + RUN);
     expect(create).toHaveBeenCalledOnce();
-    expect(app.view().session).toMatchObject({ pluginOpen: true, pluginStatus: 'setup', pluginCount: null, pluginError: expect.stringMatching(/sound didn’t start/) });
+    expect(app.view().session).toMatchObject({ pluginOpen: true, pluginStatus: 'setup', pluginCountIn: null, pluginError: expect.stringMatching(/sound didn’t start/) });
     expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
     expect(app.heard(0)).toEqual([]);
     await app.start();
@@ -522,11 +534,11 @@ describe('Stop', () => {
     });
     await app.start();
     await wait(ms);
-    if (ms === 1_800) expect(app.view().session.pluginCount).toMatchObject({ number: 2, resting: true });
+    if (ms === 1_800) expect(app.view().count).toMatchObject({ number: 2, resting: true });
     act(() => app.view().session.stopPluginSession());
     const stopped = app.now();
     expect(app.countInAudible()).toBe(false);
-    expect(app.view().session.pluginCount).toBeNull();
+    expect(app.view().count).toBeNull();
     expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
     await wait(15_000);
     expect(app.heard(stopped)).toEqual([]);
