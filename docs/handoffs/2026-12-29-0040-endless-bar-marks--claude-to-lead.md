@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0040 · **Brief:** `docs/handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md`
 - **Branch:** orch/0040-endless-bar-marks · **Base:** 2341364
-- **PR:** PR_URL
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/81 (draft)
 - **Outcome:** partial. Everything is built. Two proofs are incomplete: the frame rate criterion (the machine was too busy to settle 10%) and a real touch swipe in WebKit.
 
 ## What changed
