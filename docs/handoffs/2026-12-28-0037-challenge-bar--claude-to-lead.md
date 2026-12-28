@@ -7,6 +7,47 @@
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
+## Fix round 5 (review of c4bd5ad)
+
+- **Outcome:** both points are fixed. #80 hasn't merged, so `main` isn't merged again.
+- **Code tested:** `268ebac85f7034daa17765589ad48dbc7dd57b6a`. Later commits touch only docs.
+
+### What changed
+
+- **First-beat window.** Pads tapped before the rhythm's timer fires are kept with their time on the audio clock, and judged once the start is known. The start is the count-in's planned one. A tap up to 100 ms before the first beat is heard counts and an earlier one doesn't, however late the timer is.
+- **Late rhythm.** If the timer comes after the planned start, the whole rhythm now starts then, and the scoring moves with it. Before, only the first note was late and the scoring stayed on the plan.
+- **`waitForSounds`.** The session has an `AbortController`, which replaces the session number. When the session ends, the pending pause is cleared and the wait settles. The signal is also checked before every load and after every answer, so nothing loads after Stop, Escape, the timeout or an unmount.
+
+### Every other await and timer in `usePluginSession.ts`
+
+I read each one for work that carries on after the session has ended. None needed a change.
+
+| Where | After the session ends |
+|---|---|
+| `startAudioCapture` | A microphone that opens late is stopped at once. An error is ignored. |
+| `waitForSounds`, its pause and 20 s timer | Fixed above. The 20 s timer is cleared when the wait settles. |
+| `startCountIn` | It can still schedule its clicks if Stop comes while the audio context resumes. They go to the session's own output, which Stop has disconnected, so they're silent. The session check after it stops the rest. |
+| "Getting ready…" timer | Cleared by `endSession`. |
+| `waitUntil` timers: rhythm start and score | Cleared by `endSession`. `finalizePluginRun` also needs a live session. |
+| `silence`, 40 ms after Stop or Start | Runs on by design. It stops notes that are still sounding and resets the volume. It loads and starts nothing. |
+| `createMutableEngine.ensureRunning` | Only resumes the audio context. |
+| `fail` | Does nothing if the session has ended. |
+| `handleRetryPlugin` | Starts a new session, which ends the previous one first. |
+| Unmount | Runs `endSession`, so all of the above applies. |
+
+### Evidence
+
+- **Tests that fail on c4bd5ad.** Taps at −110 and −90 ms with the timer 95 ms late, with 0 and 80 ms of delay: only the second counts. The rhythm 200 ms late: all four notes play and score 100%. No request after Stop in a pause or after an unmount. With the real audio engine, Stop in a pause and then a dropped sample: the pad plays the new sample. A test for Stop while a request is out passes on both.
+- **Browser, production build, headless Chromium 1248.** A key handled before the rhythm's timer and stamped 90 ms early counts, and one stamped 110 ms early doesn't, with 0 and 80 ms of delay, twice each. On c4bd5ad the 90 ms ones are lost. A 4/4 challenge from the count-in to the score, Stop and Escape in a pause, Retry, the held sound file and the fake microphone pass.
+- **Verify.** Typecheck, build, `build:lib` and `verify:lib` (30,706 of 30,716 bytes) pass. Lint has 0 errors and the same 2 warnings. 573 tests pass in 37 files.
+- **Not tested:** as in round 3.
+
+### Follow-ups, from reading other files
+
+- `useAudioEngine.ts`: a sample dropped while the track's old sound is still loading isn't loaded, because the engine skips a track that's loading. The pad plays the old sound until the next Play. This can happen without a challenge, as on `main`.
+- `audioFollowCore.ts`: if the microphone opens and the audio context then fails to resume, nothing stops the microphone.
+- The microphone is still listened to only from the rhythm's timer, so a late timer can miss an early first hit there.
+
 ## Fix round 4 (review of dca6483)
 
 - **Outcome:** both items are done. #80 hasn't merged, so `main` isn't merged again.
@@ -234,7 +275,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `80628644110dcff7d28276c1dd6d825dcacca831`: this branch with `main` at f7cb692. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `268ebac85f7034daa17765589ad48dbc7dd57b6a`: this branch with `main` at f7cb692. I made no merge worktree.
 
 ### Not tested
 
