@@ -4,7 +4,7 @@ import type { V4Payload } from '../state/shareCodec'
 
 // Binary QR. Only page setup crosses the paper boundary. No steps, hands,
 // headings, account information, share URL, or arbitrary plugin metadata.
-const version = 1
+const version = 2
 const maxSize = 16384
 const fields = ['n', 'st', 'i', 'g', 'sf', 'ki', 'ks', 'vm', 'vo', 'rv'] as const
 
@@ -25,10 +25,11 @@ export async function pack({ paper, id, page, total, groove: g }: Setup) {
 const validName = (name: unknown) => typeof name === 'string' && name.length <= 512
 const noteValues = ['1/32', '1/16', '1/8', '1/4', 'd1/4', '1/2']
 
-export async function unpack(bytes: Uint8Array): Promise<Setup | 'newer' | null> {
+export async function unpack(bytes: Uint8Array): Promise<{ setup: Setup, version: 1 | 2 } | 'newer' | null> {
   if (bytes[0] !== 68 || bytes[1] !== 76) return null
   if (bytes[2]! > version) return 'newer'
-  if (bytes[2] !== version) return null
+  const format = bytes[2]
+  if (format !== 1 && format !== version) return null
   try {
     const reader = new Blob([bytes.slice(3)]).stream().pipeThrough(new DecompressionStream('deflate')).getReader()
     const raw = new Uint8Array(maxSize)
@@ -49,7 +50,7 @@ export async function unpack(bytes: Uint8Array): Promise<Setup | 'newer' | null>
         ![page, total, bb].every(Number.isSafeInteger) || page < 1 || page > total || bb < 1 ||
         ![sw, hu, b].every(Number.isFinite) || b <= 0 || !['8th', '16th'].includes(st) ||
         !noteValues.includes(nv) || !noteValues.includes(sv) || !Array.isArray(tracks)) return null
-    layout(paper, tracks.length, sp)
+    layout(paper, tracks.length, sp, format)
     const t = tracks.map(row => {
       if (!Array.isArray(row) || !validName(row[0]) || row.length > fields.length ||
           (row[1] != null && !['dm', 'k', 'sf'].includes(row[1])) ||
@@ -58,9 +59,10 @@ export async function unpack(bytes: Uint8Array): Promise<Setup | 'newer' | null>
           row.slice(8).some(x => x != null && !Number.isFinite(x))) throw new Error('Bad track')
       return Object.fromEntries(row.flatMap((x, i) => x == null ? [] : [[fields[i], x]])) as V4Payload['t'][number]
     })
-    return { paper, id, page, total, groove: {
+    const setup: Setup = { paper, id, page, total, groove: {
       v: 4, b, sw, st, hu, sp, nv, bb, sv, pm: null, t, pg: [{ n, s: t.map(() => 0) }],
     } }
+    return { version: format, setup }
   } catch {
     return null
   }

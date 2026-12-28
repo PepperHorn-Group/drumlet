@@ -9,7 +9,7 @@ const mm = 72 / 25.4
 
 export async function printSheets(groove: V4Payload, paper: Paper, title: string, id = crypto.randomUUID().slice(0, 13)) {
   const grid = layout(paper, groove.t.length, groove.sp)
-  const { width, height, left, right, top, bottom, dx, dy, qr } = grid
+  const { width, height, left, top, dx, dy, gap, qr } = grid
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -70,18 +70,30 @@ export async function printSheets(groove: V4Payload, paper: Paper, title: string
     await label('TRACK', 16, top - 3, 10, 30, true)
     for (const [i, step] of steps.entries()) {
       await label(step.label, left + dx * (i + .5), top - 3, 11, dx - 1, step.beat, true)
-      const weight = step.bar ? .68 : step.beat ? .42 : .19
-      rect(left + i * dx - weight / 2, top, weight, bottom - top, grayscale(step.beat ? .1 : .47))
     }
-    rect(right - .25, top, .5, bottom - top)
+    // SVG coordinates run down from the top left. Stroke inside the
+    // prescribed outer square so beat accents never close the gap.
+    const outlines = steps.map(step => {
+      const weight = step.bar ? .25 : step.beat ? .22 : .16
+      const side = dx - gap - weight
+      const r = Math.min(1.6, side * .16), end = side - r
+      const path = `M ${r} 0 H ${end} Q ${side} 0 ${side} ${r} V ${end} Q ${side} ${side} ${end} ${side}
+        H ${r} Q 0 ${side} 0 ${end} V ${r} Q 0 0 ${r} 0 Z`
+      return { path, weight, color: grayscale(step.bar ? 0 : step.beat ? .16 : .48) }
+    })
     for (const [i, track] of state.pages[0]!.tracks.entries()) {
       const y = top + (i + .5) * dy
       const color = parseInt(track.color.slice(1), 16)
       rect(15, y - 1.6, 2, 3.2, rgb((color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255))
       await label(track.name, 19, y + 1.25, 11, left - 21, true)
-      rect(left, top + i * dy - .12, right - left, .24, grayscale(i ? .32 : .05))
+      outlines.forEach(({ path, weight, color }, col) => {
+        const margin = (gap + weight) / 2
+        page.drawSvgPath(path, {
+          x: (left + col * dx + margin) * mm, y: (height - top - i * dy - margin) * mm,
+          scale: mm, borderWidth: weight, borderColor: color,
+        })
+      })
     }
-    rect(left, bottom - .15, right - left, .3)
     await label('Use a dark pen or pencil. Keep all four rings and the code in the photo.', 27, height - 14, 10, width - 60)
   }
   return doc.save()

@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { relative } from 'node:path'
 import { createServer } from 'vite'
 import { encode } from 'uqr'
 
 const dir = process.argv[2]
 mkdirSync(dir, { recursive: true })
-const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true } })
+// Render the original PDFs with the actual round 1 printer, including
+// its QR header and layout. Keep that code out of the browser bundle.
+const ruled = process.argv[3] === 'ruled'
+const original = {
+  name: 'round-one', enforce: 'pre',
+  load(id) {
+    const path = relative(process.cwd(), id)
+    if (/^src\/sheet\/\w+\.ts$/.test(path))
+      return execFileSync('git', ['show', '03f566209b3b6b2928c377ad73be8e49beff9d4e:' + path], { encoding: 'utf8' })
+  },
+}
+const vite = await createServer({
+  plugins: ruled ? [original] : [], configFile: false,
+  server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true },
+})
 try {
   const { example } = await vite.ssrLoadModule('/src/sheet/examples.ts')
   const { printSheets } = await vite.ssrLoadModule('/src/sheet/print.ts')
@@ -28,10 +43,20 @@ try {
     const id = '64dea85c-c108'
     const setup = { paper, id, page: 1, total: groove.pg.length, groove: { ...groove, pg: [groove.pg[0]] } }
     const data = await pack(setup)
-    assert.deepEqual(await unpack(Uint8Array.from(data)), setup)
-    assert.equal(await unpack(new Uint8Array([68,76,2])), 'newer')
+    assert.deepEqual(await unpack(Uint8Array.from(data)), ruled ? setup : { version: 2, setup })
+    assert.equal(await unpack(new Uint8Array([68,76,3])), 'newer')
     const code = encode(data, { ecc: 'M', border: 0 })
     assert.ok(grid.dx >= 6 && grid.dy >= 6)
+    if (!ruled) {
+      assert.equal(grid.dx, grid.dy)
+      assert.ok(grid.gap >= .5 && grid.dx - grid.gap >= 6.5)
+      for (const [rows, cols] of [[17, paper === 'A4' ? 34 : 32], [1, 16]]) {
+        const limit = layout(paper, rows, cols)
+        assert.ok(limit.dx === limit.dy && limit.dx - limit.gap >= 6.5)
+      }
+      assert.throws(() => layout(paper, 18, 16))
+      assert.throws(() => layout(paper, 4, paper === 'A4' ? 35 : 33))
+    }
     assert.equal(counts(groove).length, grid.cols)
     const title = i === 3 ? stock.name : 'Paper grooves'
     writeFileSync(path + '.pdf', await printSheets(groove, paper, title, id))
@@ -45,7 +70,7 @@ try {
     execFileSync('pdftoppm', ['-scale-to', '3000', '-gray', path + '.pdf', path])
     if (i < 3) {
       const scored = path + '-score'
-      const freshId = (paper === 'A4' ? 'f518b348-5cd' : 'baf885e1-f21') + i
+      const freshId = (paper === 'A4' ? '45c7a591-2ca' : '17f3bec8-310') + i
       writeFileSync(scored + '.pdf', await printSheets(groove, paper, title, freshId))
       execFileSync('pdftoppm', ['-scale-to', '3000', '-gray', scored + '.pdf', scored])
     }

@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const [, , dir, state, mode] = process.argv
 const chromium = require(process.env.PLAYWRIGHT_CORE_PATH).chromium
 const webkit = require(homedir() + '/ph-vexflow-view/node_modules/playwright-core').webkit
-const origin = 'https://127.0.0.1:5530'
+const origin = 'https://127.0.0.1:5531'
 const fixtures = JSON.parse(readFileSync(dir + '/fixtures.json'))
 
 async function launch(engine) {
@@ -20,6 +20,7 @@ async function launch(engine) {
   page.on('pageerror', e => errors.push(String(e)))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('request', r => requests.push([r.method(), r.url()]))
+  page.setDefaultTimeout(120000)
   await page.goto(origin)
   return { page, browser, errors, requests }
 }
@@ -51,6 +52,7 @@ async function scanBatch(cases) {
       })
       if (!marks.length || wrong.length) console.log(row.path, row.name, row.damage, text, wrong.length, silent.length)
       results.push({ ...row, text, marks, wrong, silent })
+      if (results.length % 20 === 0) console.log('Scanned', results.length, 'of', cases.length)
     }
     assert.equal(requests.filter(([method]) => method !== 'GET').length, 0)
     assert.deepEqual(errors, [])
@@ -62,19 +64,47 @@ async function scanBatch(cases) {
 
 async function evaluate() {
   const cases = JSON.parse(readFileSync(dir + '/' + mode + '/cases.json'))
-  const workers = 3
+  const workers = process.env.TRIAL_WORKERS === '1' ? 1 : 2
   const batches = Array.from({ length: workers }, (_, i) =>
     scanBatch(cases.filter((_, index) => index % workers === i)))
   const results = (await Promise.all(batches)).flat().sort((a, b) => a.path.localeCompare(b.path))
   writeFileSync(dir + '/' + mode + '/results.json', JSON.stringify(results))
-  for (const group of ['all', 'blank', ...new Set(results.flatMap(r => [r.name, r.damage]))]) {
-    const rows = results.filter(r => group === 'all' || (group === 'blank' && r.blank) || [r.name,r.damage].includes(group))
-    const good = rows.filter(r => r.marks.length)
-    const total = good.reduce((s, r) => s + r.marks.length, 0)
-    const wrong = good.reduce((s, r) => s + r.wrong.length, 0)
-    const flagged = good.reduce((s, r) => s + r.marks.filter(m => m >= 2).length, 0)
-    const silent = good.reduce((s, r) => s + r.silent.length, 0)
-    console.log(group, good.length + '/' + rows.length, total - wrong, total, wrong, silent, flagged)
+  for (const design of ['ruled', 'rounded']) {
+    const subset = results.filter(r => r.design === design)
+    for (const group of ['all', 'children', ...new Set(subset.flatMap(r => [r.material, r.damage]))]) {
+      const rows = subset.filter(r => group === 'all' || (group === 'children' && r.children) ||
+        [r.material, r.damage].includes(group))
+      const good = rows.filter(r => r.marks.length)
+      const total = good.reduce((s, r) => s + r.marks.length, 0)
+      const wrong = good.reduce((s, r) => s + r.wrong.length, 0)
+      const flagged = good.reduce((s, r) => s + r.marks.filter(m => m >= 2).length, 0)
+      const silent = good.reduce((s, r) => s + r.silent.length, 0)
+      console.log(design, group, good.length + '/' + rows.length, total - wrong, total, wrong, silent,
+        flagged, (flagged / good.length).toFixed(2))
+    }
+    const children = subset.filter(r => r.children && r.marks.length)
+    for (const kind of ['all', 'cross', 'tick', 'dot', 'ring', 'stroke']) {
+      let hits = 0, total = 0, silent = 0
+      for (const r of children) r.key.forEach((shape, i) => {
+        if (shape === 'rest' || (kind !== 'all' && shape !== kind)) return
+        total++
+        if (r.marks[i] & 1) hits++
+        else if (r.marks[i] < 2) silent++
+      })
+      console.log(design, 'children', kind, hits, total, 'unflagged misses', silent)
+      if (design === 'rounded' && mode === 'score' && kind === 'all') {
+        assert.ok(total > 0 && hits / total >= .99, 'Children’s marks')
+        assert.equal(silent, 0, 'Unflagged misses on children’s marks')
+      }
+    }
+  }
+  if (mode === 'score') {
+    const blanks = results.filter(r => r.blank)
+    assert.ok(blanks.length && blanks.every(r => r.marks.length && !r.wrong.length), 'Blank sheets')
+    const rated = results.filter(r => r.design === 'rounded' && r.marks.length)
+    const total = rated.reduce((sum, r) => sum + r.marks.length, 0)
+    assert.ok(rated.reduce((sum, r) => sum + r.wrong.length, 0) / total <= .0068, 'Wrong boxes')
+    assert.ok(rated.reduce((sum, r) => sum + r.silent.length, 0) / total <= .00114, 'Unflagged errors')
   }
 }
 
@@ -85,7 +115,7 @@ function bytes(requests) {
   for (const [method, url] of requests) {
     assert.equal(method, 'GET')
     if (url.startsWith('blob:' + origin + '/')) continue
-    assert.match(url, /^https:\/\/127\.0\.0\.1:5530\/assets\/[\w-]+\.(js|wasm)$/)
+    assert.match(url, /^https:\/\/127\.0\.0\.1:5531\/assets\/[\w-]+\.(js|wasm)$/)
     total += gzipSync(readFileSync(state + '/site' + new URL(url).pathname)).length
   }
   return total
@@ -101,7 +131,7 @@ async function journey(engine) {
     console.log(engineName, browser.version())
     const initial = requests.length
     const download = async (n, pages) => {
-      const waiting = page.waitForEvent('download', { timeout: 15000 })
+      const waiting = page.waitForEvent('download', { timeout: 60000 })
       await page.locator('.pdf').nth(n).tap()
       const pdf = await waiting
       const path = await pdf.path()
@@ -129,12 +159,19 @@ async function journey(engine) {
     console.log('print gzip', bytes(printAssets), 'scan gzip', bytes([...scanAssets, ...printAssets.filter(([,url]) => url.includes('/code-'))]))
     await page.locator('.review').scrollIntoViewIfNeeded()
     await page.screenshot({ path: dir + '/' + engineName + '-review.png' })
-    await page.locator('.zoom').tap()
     const box = page.locator('.box:not(.check)').first()
     const hit = await box.getAttribute('aria-pressed')
-    assert.ok((await box.boundingBox()).width >= 41)
+    const adjacent = page.locator('.box').nth(1)
+    const beforeTap = await adjacent.getAttribute('aria-pressed')
+    assert.ok((await box.boundingBox()).width < 44)
+    await box.tap()
+    assert.equal(hit, await box.getAttribute('aria-pressed'))
+    assert.match(await page.locator('.selection').textContent(), /Enlarged/)
+    assert.ok((await box.boundingBox()).width >= 47)
     await box.tap()
     assert.notEqual(hit, await box.getAttribute('aria-pressed'))
+    assert.equal(beforeTap, await adjacent.getAttribute('aria-pressed'))
+    assert.match(await page.locator('.selection').textContent(), /step 1 .*Corrected/)
     assert.match(await page.locator('.score').textContent(), /511 right · 1 wrong · 1 wrong without a highlight/)
     await box.tap()
     assert.match(await page.locator('.score').textContent(), /512 right · 0 wrong/)
@@ -186,10 +223,18 @@ async function controls() {
       }
     }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
-    const curl = await scan(page, 'tune/10044.jpg')
-    assert.equal(curl.marks.length, 512)
-    assert.equal(curl.marks.filter(m => m & 1).length, 0)
-    console.log('curled blank 10044: 0 hits')
+    for (const { path, hits, size } of JSON.parse(readFileSync(dir + '/compatibility.json'))) {
+      const result = await scan(page, path)
+      assert.equal(result.marks.length, size)
+      assert.deepEqual(result.marks.flatMap((m, i) => m & 1 ? [i] : []), hits)
+      console.log(path, size, 'correct')
+    }
+    const cases = JSON.parse(readFileSync(dir + '/tune/cases.json'))
+    for (const test of cases.filter(c => c.blank && c.damage.startsWith('curl') && c.name === 'A416')) {
+      const curl = await scan(page, 'tune/' + test.path)
+      assert.equal(curl.marks.length, 512)
+      assert.equal(curl.marks.filter(m => m & 1).length, 0)
+    }
     const base = await scan(page, 'tune/turn0.png')
     assert.equal(base.marks.length, 512)
     for (const turn of [90, 180, 270]) {

@@ -17,21 +17,29 @@ export const inset = 15
 export const ringRadius = 5
 export const qrSize = 44
 
-export function layout(paper: Paper, rows: number, cols: number) {
+export function layout(paper: Paper, rows: number, cols: number, version: 1 | 2 = 2) {
   const [width, height] = paper === 'A4' ? [297, 210] : [279.4, 215.9]
   const corners = [
     { x: inset, y: inset }, { x: width - inset, y: inset },
     { x: width - inset, y: height - inset }, { x: inset, y: height - inset },
   ]
-  const left = 50, top = 70
-  const right = width - inset, bottom = height - 25
-  const dx = (right - left) / cols, dy = (bottom - top) / rows
-  const maxRows = Math.floor((bottom - top) / 6)
+  // Keep the original ruled grid for QR version 1. Version 2 reserves
+  // at least 6 mm of clear paper inside even the heaviest outline.
+  const rounded = version === 2
+  const left = rounded ? 44 : 50, top = rounded ? 68 : 70
+  const availableWidth = width - left - (rounded ? 10 : inset)
+  const availableHeight = height - top - (rounded ? 22 : 25)
+  const minPitch = rounded ? 7 : 6
+  const maxRows = Math.floor(availableHeight / minPitch)
+  const maxCols = Math.floor(availableWidth / minPitch)
   if (!Number.isInteger(rows) || rows < 1 || rows > maxRows)
     throw new Error(`Choose a page with 1 to ${maxRows} tracks for ${paper}.`)
-  if (!Number.isInteger(cols) || cols < 1 || dx < 6)
-    throw new Error(`Choose 1 to ${Math.floor((right - left) / 6)} steps for ${paper}.`)
-  return { width, height, corners, qr: { x: width - 73, y: 13 }, left, top, right, bottom, rows, cols, dx, dy }
+  if (!Number.isInteger(cols) || cols < 1 || cols > maxCols)
+    throw new Error(`Choose 1 to ${maxCols} steps for ${paper}.`)
+  const pitch = Math.min(availableWidth / cols, availableHeight / rows)
+  const dx = rounded ? pitch : availableWidth / cols, dy = rounded ? pitch : availableHeight / rows
+  const gap = rounded ? Math.min(2, pitch - 6.5) : 0
+  return { width, height, corners, qr: { x: width - 73, y: 13 }, left, top, rows, cols, dx, dy, gap }
 }
 
 export type Layout = ReturnType<typeof layout>

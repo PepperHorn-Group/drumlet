@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { inset, type Point } from './layout'
 
-export interface Gray {
-  width: number
-  height: number
-  pixels: Uint8Array
-}
-
-export function grayscale({ width, height, data }: ImageData): Gray {
-  const pixels = new Uint8Array(width * height)
-  for (let i = 0, j = 0; i < pixels.length; i++, j += 4)
-    pixels[i] = (data[j]! + 2 * data[j + 1]! + data[j + 2]!) >> 2
-  return { width, height, pixels }
+function gray(data: Uint8ClampedArray, index: number) {
+  const i = index * 4
+  return (data[i]! + 2 * data[i + 1]! + data[i + 2]!) >> 2
 }
 
 // Find isolated dark components with a white centre. A tile's brightest
 // pixels estimate paper white even when two corners are in shade.
-export function rings(image: Gray) {
+export function rings(image: ImageData) {
   const stride = Math.ceil(Math.max(image.width, image.height) / 1400)
   const w = Math.floor(image.width / stride), h = Math.floor(image.height / stride)
   const mask = new Uint8Array(w * h)
@@ -27,7 +19,7 @@ export function rings(image: Gray) {
     let white = 0
     const bottom = Math.min(y + tile, h), right = Math.min(x + tile, w)
     for (let j = y; j < bottom; j++) for (let i = x; i < right; i++) {
-      const v = image.pixels[(j * image.width + i) * stride]!
+      const v = gray(image.data, (j * image.width + i) * stride)
       if (v > white) white = v
       mask[j * w + i] = v
     }
@@ -68,8 +60,8 @@ export function rings(image: Gray) {
     let light = 0, dark = 0
     for (let j = 0; j < 16; j++) {
       const a = j * Math.PI / 8
-      const at = (r: number) => image.pixels[Math.round(y + dy * stride * r * Math.sin(a)) * image.width +
-        Math.round(x + dx * stride * r * Math.cos(a))]!
+      const at = (r: number) => gray(image.data, Math.round(y + dy * stride * r * Math.sin(a)) * image.width +
+        Math.round(x + dx * stride * r * Math.cos(a)))
       light += at(.13)
       dark += at(.38)
     }
@@ -88,8 +80,8 @@ export function orderCorners(points: Point[]) {
 
 // Project the unit square between the ring centres into the photograph.
 // Sample at pixel centres, including outside the square for the page edges.
-export function warp(image: Gray, corners: Point[], width: number, height: number,
-                     x0: number, y0: number, dx: number, dy: number): Gray {
+export function warp(image: ImageData, corners: Point[], width: number, height: number,
+                     x0: number, y0: number, dx: number, dy: number) {
   const a = corners[0]!, b = corners[1]!, c = corners[2]!, d = corners[3]!
   const rx = a.x - b.x + c.x - d.x, ry = a.y - b.y + c.y - d.y
   const det = (b.x - c.x) * (d.y - c.y) - (d.x - c.x) * (b.y - c.y)
@@ -97,33 +89,32 @@ export function warp(image: Gray, corners: Point[], width: number, height: numbe
   const h = ((b.x - c.x) * ry - rx * (b.y - c.y)) / det
   const bx = b.x * (1 + g) - a.x, by = b.y * (1 + g) - a.y
   const cx = d.x * (1 + h) - a.x, cy = d.y * (1 + h) - a.y
-  const pixels = new Uint8Array(width * height)
-  const { width: w, height: rows, pixels: src } = image
+  const result = new ImageData(width, height)
+  const pixels = new Uint32Array(result.data.buffer)
+  const src = new Uint32Array(image.data.buffer, image.data.byteOffset, image.width * image.height)
+  const { width: w, height: rows } = image
   for (let j = 0; j < height; j++) {
     const v = y0 + (j + .5) * dy
     for (let i = 0; i < width; i++) {
       const u = x0 + (i + .5) * dx
       const scale = 1 / (1 + g * u + h * v)
-      const x = (a.x + bx * u + cx * v) * scale, y = (a.y + by * u + cy * v) * scale
-      const l = Math.floor(x), t = Math.floor(y)
-      const f = x - l, r = y - t, k = t * w + l
-      pixels[j * width + i] = l < 0 || l >= w - 1 || t < 0 || t >= rows - 1 ? 255 :
-        (1 - r) * ((1 - f) * src[k]! + f * src[k + 1]!) + r * ((1 - f) * src[k + w]! + f * src[k + w + 1]!)
+      const x = Math.round((a.x + bx * u + cx * v) * scale)
+      const y = Math.round((a.y + by * u + cy * v) * scale)
+      pixels[j * width + i] = x < 0 || x >= w || y < 0 || y >= rows ? 0xffffffff : src[y * w + x]!
     }
   }
-  return { width, height, pixels }
+  return result
 }
 
 export const ppm = 8
-export function straighten(image: Gray, corners: Point[], width: number, height: number) {
+export function straighten(image: ImageData, corners: Point[], width: number, height: number) {
   const w = width - inset * 2, h = height - inset * 2
   return warp(image, corners, Math.round(width * ppm), Math.round(height * ppm),
     -inset / w, -inset / h, 1 / (ppm * w), 1 / (ppm * h))
 }
 
-export function toImage({ width, height, pixels }: Gray) {
-  const result = new ImageData(width, height)
-  const rgba = new Uint32Array(result.data.buffer)
-  for (let i = 0; i < pixels.length; i++) rgba[i] = pixels[i]! * 0x10101 + 0xff000000
-  return result
+export function grayscale({ width, height, data }: ImageData) {
+  const pixels = new Uint8Array(width * height)
+  for (let i = 0; i < pixels.length; i++) pixels[i] = gray(data, i)
+  return pixels
 }

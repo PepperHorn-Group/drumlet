@@ -88,25 +88,30 @@ play.onclick = () => {
   setTimeout(() => { if (audio === ctx) stop() }, 200 + interval * cols * 1000)
 }
 
-function review({ photo, marks, setup, grid }: Reading, unsure: (mark: Reading['marks'][number]) => boolean) {
+function review({ photo, marks, setup, grid, boxes: bounds }: Reading, unsure: (mark: Reading['marks'][number]) => boolean) {
   const canvas = get<HTMLCanvasElement>('straight')
   canvas.width = photo.width
   canvas.height = photo.height
   canvas.getContext('2d')!.putImageData(photo, 0, 0)
   const boxes = get('boxes')
-  const { left, top, dx, dy, cols, rows, width, height } = grid
-  Object.assign(boxes.style, {
-    left: left / width * 100 + '%', top: top / height * 100 + '%',
-    width: dx * cols / width * 100 + '%', height: dy * rows / height * 100 + '%',
-    gridTemplateColumns: `repeat(${cols},1fr)`, gridTemplateRows: `repeat(${rows},1fr)`,
-  })
+  const { cols } = grid
   const page = get('page')
-  page.style.width = ''
-  zoom.textContent = 'Enlarge'
-  zoom.onclick = () => {
-    page.style.width = page.style.width ? '' : Math.ceil(width * 42 / Math.min(dx, dy)) + 'px'
-    zoom.textContent = page.style.width ? 'Fit sheet' : 'Enlarge'
+  const viewport = get('viewport')
+  const feedback = get('selection')
+  const smallest = Math.min(...bounds.map(b => Math.min(b.right - b.left, b.bottom - b.top)))
+  feedback.textContent = ''
+  function resize(target?: HTMLElement) {
+    page.style.width = target ? Math.ceil(photo.width * 48 / smallest) + 'px' : ''
+    zoom.textContent = target ? 'Fit sheet' : 'Enlarge'
+    if (target) {
+      viewport.scrollLeft = target.offsetLeft + (target.offsetWidth - viewport.clientWidth) / 2
+      viewport.scrollTop = target.offsetTop + (target.offsetHeight - viewport.clientHeight) / 2
+    } else {
+      viewport.scrollTo(0, 0)
+    }
   }
+  resize()
+  zoom.onclick = () => resize(page.style.width ? undefined : boxes.querySelector<HTMLButtonElement>('.check') ?? button('box'))
   const flagged = marks.filter(unsure).length
   function score() {
     const missed = [...corrections].filter(i => !unsure(marks[i]!)).length
@@ -116,6 +121,11 @@ function review({ photo, marks, setup, grid }: Reading, unsure: (mark: Reading['
   boxes.replaceChildren()
   marks.forEach((mark, i) => {
     const box = document.createElement('button')
+    const { left, top, right, bottom } = bounds[i]!
+    Object.assign(box.style, {
+      left: left / photo.width * 100 + '%', top: top / photo.height * 100 + '%',
+      width: (right - left) / photo.width * 100 + '%', height: (bottom - top) / photo.height * 100 + '%',
+    })
     const label = `${setup.groove.t[Math.floor(i / cols)]!.n}, step ${i % cols + 1}`
     function update() {
       const changed = corrections.has(i)
@@ -124,12 +134,21 @@ function review({ photo, marks, setup, grid }: Reading, unsure: (mark: Reading['
       box.setAttribute('aria-pressed', String(mark.hit !== changed))
       box.setAttribute('aria-label', label + (check ? ', check this step' : changed ? ', corrected' : ''))
     }
-    box.onclick = () => {
+    box.onclick = event => {
+      boxes.querySelector('.selected')?.classList.remove('selected')
+      if (event.detail && !page.style.width && Math.min(box.offsetWidth, box.offsetHeight) < 44) {
+        resize(box)
+        box.classList.add('selected')
+        feedback.textContent = `${label} · Enlarged. Tap a box to correct it.`
+        return
+      }
       if (corrections.has(i)) corrections.delete(i)
       else corrections.add(i)
       stop()
       update()
       score()
+      box.classList.add('selected')
+      feedback.textContent = `${label} · ${box.ariaPressed === 'true' ? 'Hit' : 'Rest'} · ${corrections.has(i) ? 'Corrected' : 'Undone'}`
       get('sent').textContent = ''
       send.disabled = false
     }
