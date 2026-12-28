@@ -10,6 +10,7 @@
 @source "../StackedGrid.tsx";
 @source "../../components/Cell.tsx";
 @source "../../components/EndlessGrid.tsx";
+@source "../../components/GrooveLock.tsx";
 @source "../../components/Knob.tsx";
 @source "../../components/NotationBoundary.tsx";
 @source "../../components/NotationLoading.tsx";

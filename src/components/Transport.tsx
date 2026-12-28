@@ -3,6 +3,7 @@ import { TIME_SIGNATURES } from '../state/sequencerReducer.js';
 import type { NoteValueKey } from '../state/sequencerReducer.js';
 
 import VexFlow from 'vexflow';
+import GrooveLock, { useGrooveLocked } from './GrooveLock.js';
 import Knob from './Knob.js';
 VexFlow.setFonts('Petaluma', 'Petaluma Script');
 
@@ -250,6 +251,7 @@ function Transport({
   onSetHumanize,
   onTogglePreview,
 }: TransportProps) {
+  const locked = useGrooveLocked();
   const tapTimesRef = useRef<number[]>([]);
 
   const handleTap = useCallback(() => {
@@ -283,24 +285,27 @@ function Transport({
 
   return (
     <div className="transport-bar flex items-center gap-4 bg-card rounded-2xl shadow-sm border border-border px-5 py-3 flex-wrap">
-      <button
-        className={`transport-save-btn hw-btn relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer
-          ${isDirty ? 'text-sky' : 'text-muted hover:text-text'}`}
-        onClick={onSave}
-        title={hasSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
-      >
-        <SaveIcon />
-        <span
-          className={`transport-save-dot hw-led absolute top-1.5 right-1.5 ${isDirty ? 'hw-led-on' : ''}`}
-          style={{ color: 'var(--color-coral)' }}
-          aria-hidden="true"
-        />
-      </button>
+      <GrooveLock>
+        <button
+          className={`transport-save-btn hw-btn relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer
+            ${isDirty ? 'text-sky' : 'text-muted hover:text-text'}`}
+          onClick={onSave}
+          title={hasSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
+        >
+          <SaveIcon />
+          <span
+            className={`transport-save-dot hw-led absolute top-1.5 right-1.5 ${isDirty ? 'hw-led-on' : ''}`}
+            style={{ color: 'var(--color-coral)' }}
+            aria-hidden="true"
+          />
+        </button>
+      </GrooveLock>
 
       <button
-        className="transport-play-btn hw-btn hw-btn-accent relative w-11 h-11 rounded-xl flex items-center justify-center text-lg cursor-pointer"
+        className="transport-play-btn hw-btn hw-btn-accent relative w-11 h-11 rounded-xl flex items-center justify-center text-lg cursor-pointer disabled:cursor-default disabled:opacity-50"
         style={{ '--hw-accent': isPlaying ? 'var(--color-stop)' : 'var(--color-play)' } as CSSProperties}
         onClick={onTogglePlay}
+        disabled={locked && !isPlaying}
         title={isPlaying ? 'Stop' : 'Play'}
         aria-label={isPlaying ? 'Stop' : 'Play'}
       >
@@ -320,139 +325,141 @@ function Transport({
         )}
       </button>
 
-      {grooveLoop
-        ? <GrooveLoopButton loop={grooveLoop.enabled} onToggle={grooveLoop.onToggle} />
-        : (
-          <button
-            className={`transport-chain-btn hw-btn relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer
-              ${chainMode ? 'text-amber' : 'text-muted hover:text-text'}`}
-            onClick={onToggleChainMode}
-            title={chainMode
-              ? 'Chain mode: advance through pages on each loop (click to switch to Loop)'
-              : 'Loop mode: repeat the current page (click to switch to Chain)'}
-            aria-label={chainMode ? 'Chain mode' : 'Loop mode'}
-          >
-            <span
-              className={`transport-chain-led hw-led absolute top-1.5 right-1.5 ${chainMode ? 'hw-led-on' : ''}`}
-              style={{ color: 'var(--color-amber)' }}
-              aria-hidden="true"
-            />
-            {chainMode ? (
-              <svg className="transport-chain-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2.5 8h8" />
-                <path d="M7.5 4.5l3 3.5l-3 3.5" />
-                <path d="M13 3v10" />
+      <GrooveLock>
+        {grooveLoop
+          ? <GrooveLoopButton loop={grooveLoop.enabled} onToggle={grooveLoop.onToggle} />
+          : (
+            <button
+              className={`transport-chain-btn hw-btn relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer
+                ${chainMode ? 'text-amber' : 'text-muted hover:text-text'}`}
+              onClick={onToggleChainMode}
+              title={chainMode
+                ? 'Chain mode: advance through pages on each loop (click to switch to Loop)'
+                : 'Loop mode: repeat the current page (click to switch to Chain)'}
+              aria-label={chainMode ? 'Chain mode' : 'Loop mode'}
+            >
+              <span
+                className={`transport-chain-led hw-led absolute top-1.5 right-1.5 ${chainMode ? 'hw-led-on' : ''}`}
+                style={{ color: 'var(--color-amber)' }}
+                aria-hidden="true"
+              />
+              {chainMode ? (
+                <svg className="transport-chain-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.5 8h8" />
+                  <path d="M7.5 4.5l3 3.5l-3 3.5" />
+                  <path d="M13 3v10" />
+                </svg>
+              ) : <LoopIcon />}
+            </button>
+          )}
+
+        <div className="transport-bpm flex items-center gap-2">
+          <span className="transport-bpm-label legend">BPM</span>
+          <BpmInput bpm={bpm} onSetBpm={onSetBpm} />
+          <input
+            type="range"
+            className="transport-bpm-slider w-28 h-1 cursor-pointer"
+            style={{ accentColor: 'var(--color-sky)' }}
+            min={20}
+            max={300}
+            value={bpm}
+            onChange={(e) => onSetBpm(Number(e.target.value))}
+          />
+        </div>
+
+        <button
+          className="transport-tap-btn hw-btn font-legend font-semibold uppercase tracking-[0.12em] text-sm md:text-xs lg:text-sm text-muted px-3 h-8 rounded-lg hover:text-text cursor-pointer"
+          onClick={handleTap}
+        >
+          TAP
+        </button>
+
+        <div className="transport-divider w-px h-8 bg-border" />
+
+        <div className="transport-controls flex items-start gap-4">
+          <div className="transport-time-sig flex flex-col items-center gap-1">
+            <span className="transport-time-sig-label legend leading-none">Time</span>
+            <select
+              className="transport-time-sig-select hw-well h-10 lg:h-12 px-2 rounded-lg text-xs lg:text-sm font-mono font-semibold text-text cursor-pointer"
+              value={`${beatsPerBar}/${TIME_SIGNATURES.find(ts => ts.num === beatsPerBar && ts.noteValue === noteValue)?.denom ?? 4}`}
+              onChange={(e) => {
+                const ts = TIME_SIGNATURES.find((t) => t.label === e.target.value);
+                if (ts) onSetTimeSig(ts.num, ts.noteValue as NoteValueKey);
+              }}
+            >
+              {TIME_SIGNATURES.map((ts) => (
+                <option key={ts.label} value={ts.label}>{ts.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="transport-step-div flex flex-col items-center gap-1">
+            <span className="transport-step-div-label legend leading-none">Step Div</span>
+            <div className="transport-step-btns hw-well flex items-center gap-0.5 h-10 lg:h-12 rounded-lg p-1">
+              {STEP_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  className={`step-option-btn w-7 lg:w-8 h-full flex items-center justify-center cursor-pointer rounded-md transition-colors
+                    ${stepValue === opt.key ? 'hw-btn text-sky' : 'border border-transparent text-muted hover:text-text'}`}
+                  onClick={() => onSetStepValue(opt.key)}
+                  title={opt.label}
+                  aria-pressed={stepValue === opt.key}
+                >
+                  <span className="step-option-glyph block" style={{ fontFamily: 'Petaluma', fontSize: '22px', lineHeight: 0 }}>{opt.glyph}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="transport-preview flex flex-col items-center gap-1">
+            <span className="transport-preview-label legend leading-none">Preview</span>
+            <button
+              className={`transport-preview-btn hw-btn relative w-10 h-10 lg:w-12 lg:h-12 rounded-xl flex items-center justify-center cursor-pointer
+                ${previewMode ? 'text-sky' : 'text-muted hover:text-text'}`}
+              onClick={onTogglePreview}
+              title={previewMode ? 'Preview on: hear sounds when clicking cells' : 'Preview off'}
+              aria-pressed={previewMode}
+            >
+              <span
+                className={`transport-preview-led hw-led absolute top-1 right-1 ${previewMode ? 'hw-led-on' : ''}`}
+                style={{ color: 'var(--color-sky)' }}
+                aria-hidden="true"
+              />
+              <svg className="transport-preview-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 8 A6 6 0 0 1 16 8" />
+                <rect x="3" y="8" width="3.5" height="5.5" rx="1" />
+                <rect x="13.5" y="8" width="3.5" height="5.5" rx="1" />
+                <line x1="10" y1="2" x2="10" y2="5" />
               </svg>
-            ) : <LoopIcon />}
-          </button>
-        )}
-
-      <div className="transport-bpm flex items-center gap-2">
-        <span className="transport-bpm-label legend">BPM</span>
-        <BpmInput bpm={bpm} onSetBpm={onSetBpm} />
-        <input
-          type="range"
-          className="transport-bpm-slider w-28 h-1 cursor-pointer"
-          style={{ accentColor: 'var(--color-sky)' }}
-          min={20}
-          max={300}
-          value={bpm}
-          onChange={(e) => onSetBpm(Number(e.target.value))}
-        />
-      </div>
-
-      <button
-        className="transport-tap-btn hw-btn font-legend font-semibold uppercase tracking-[0.12em] text-sm md:text-xs lg:text-sm text-muted px-3 h-8 rounded-lg hover:text-text cursor-pointer"
-        onClick={handleTap}
-      >
-        TAP
-      </button>
-
-      <div className="transport-divider w-px h-8 bg-border" />
-
-      <div className="transport-controls flex items-start gap-4">
-        <div className="transport-time-sig flex flex-col items-center gap-1">
-          <span className="transport-time-sig-label legend leading-none">Time</span>
-          <select
-            className="transport-time-sig-select hw-well h-10 lg:h-12 px-2 rounded-lg text-xs lg:text-sm font-mono font-semibold text-text cursor-pointer"
-            value={`${beatsPerBar}/${TIME_SIGNATURES.find(ts => ts.num === beatsPerBar && ts.noteValue === noteValue)?.denom ?? 4}`}
-            onChange={(e) => {
-              const ts = TIME_SIGNATURES.find((t) => t.label === e.target.value);
-              if (ts) onSetTimeSig(ts.num, ts.noteValue as NoteValueKey);
-            }}
-          >
-            {TIME_SIGNATURES.map((ts) => (
-              <option key={ts.label} value={ts.label}>{ts.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="transport-step-div flex flex-col items-center gap-1">
-          <span className="transport-step-div-label legend leading-none">Step Div</span>
-          <div className="transport-step-btns hw-well flex items-center gap-0.5 h-10 lg:h-12 rounded-lg p-1">
-            {STEP_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                className={`step-option-btn w-7 lg:w-8 h-full flex items-center justify-center cursor-pointer rounded-md transition-colors
-                  ${stepValue === opt.key ? 'hw-btn text-sky' : 'border border-transparent text-muted hover:text-text'}`}
-                onClick={() => onSetStepValue(opt.key)}
-                title={opt.label}
-                aria-pressed={stepValue === opt.key}
-              >
-                <span className="step-option-glyph block" style={{ fontFamily: 'Petaluma', fontSize: '22px', lineHeight: 0 }}>{opt.glyph}</span>
-              </button>
-            ))}
+            </button>
           </div>
-        </div>
 
-        <div className="transport-preview flex flex-col items-center gap-1">
-          <span className="transport-preview-label legend leading-none">Preview</span>
-          <button
-            className={`transport-preview-btn hw-btn relative w-10 h-10 lg:w-12 lg:h-12 rounded-xl flex items-center justify-center cursor-pointer
-              ${previewMode ? 'text-sky' : 'text-muted hover:text-text'}`}
-            onClick={onTogglePreview}
-            title={previewMode ? 'Preview on: hear sounds when clicking cells' : 'Preview off'}
-            aria-pressed={previewMode}
-          >
-            <span
-              className={`transport-preview-led hw-led absolute top-1 right-1 ${previewMode ? 'hw-led-on' : ''}`}
-              style={{ color: 'var(--color-sky)' }}
-              aria-hidden="true"
-            />
-            <svg className="transport-preview-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 8 A6 6 0 0 1 16 8" />
-              <rect x="3" y="8" width="3.5" height="5.5" rx="1" />
-              <rect x="13.5" y="8" width="3.5" height="5.5" rx="1" />
-              <line x1="10" y1="2" x2="10" y2="5" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="transport-swing flex items-end gap-1.5">
-          <Dial label="Swing" value={swing} onChange={onSetSwing} color="var(--color-amber)" className="transport-swing-knob" />
-          <div className="swing-target-toggle flex flex-col items-center gap-0.5 pb-0.5">
-            {(['8th', '16th'] as const).map((t) => (
-              <button
-                key={t}
-                className={`swing-target-btn hw-btn flex items-center gap-1 px-1.5 py-0.5 rounded text-sm md:text-xs font-mono font-semibold cursor-pointer leading-tight
-                  ${swingTarget === t ? 'text-amber' : 'text-muted hover:text-text'}`}
-                onClick={() => onSetSwingTarget(t)}
-                title={t === '8th' ? 'Swing 8th notes and below' : 'Swing 16th notes and below only'}
-                aria-pressed={swingTarget === t}
-              >
-                <span
-                  className={`swing-target-led hw-led ${swingTarget === t ? 'hw-led-on' : ''}`}
-                  style={{ color: 'var(--color-amber)', width: 4, height: 4 }}
-                  aria-hidden="true"
-                />
-                <span className="swing-target-text">{t}</span>
-              </button>
-            ))}
+          <div className="transport-swing flex items-end gap-1.5">
+            <Dial label="Swing" value={swing} onChange={onSetSwing} color="var(--color-amber)" className="transport-swing-knob" />
+            <div className="swing-target-toggle flex flex-col items-center gap-0.5 pb-0.5">
+              {(['8th', '16th'] as const).map((t) => (
+                <button
+                  key={t}
+                  className={`swing-target-btn hw-btn flex items-center gap-1 px-1.5 py-0.5 rounded text-sm md:text-xs font-mono font-semibold cursor-pointer leading-tight
+                    ${swingTarget === t ? 'text-amber' : 'text-muted hover:text-text'}`}
+                  onClick={() => onSetSwingTarget(t)}
+                  title={t === '8th' ? 'Swing 8th notes and below' : 'Swing 16th notes and below only'}
+                  aria-pressed={swingTarget === t}
+                >
+                  <span
+                    className={`swing-target-led hw-led ${swingTarget === t ? 'hw-led-on' : ''}`}
+                    style={{ color: 'var(--color-amber)', width: 4, height: 4 }}
+                    aria-hidden="true"
+                  />
+                  <span className="swing-target-text">{t}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        <Dial label="Human" value={humanize} onChange={onSetHumanize} color="var(--color-lavender)" className="transport-human-knob" />
-      </div>
+          <Dial label="Human" value={humanize} onChange={onSetHumanize} color="var(--color-lavender)" className="transport-human-knob" />
+        </div>
+      </GrooveLock>
 
       {isPlaying && (
         <div className="transport-indicator flex items-center gap-1.5 ml-auto">

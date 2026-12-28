@@ -47,7 +47,6 @@ export interface ModePlugin {
   defaults?: {
     inputMode?: string;
     loops?: number;
-    countInBars?: number;
     targetScore?: number;
     performerName?: string;
     turnLengthSteps?: number;

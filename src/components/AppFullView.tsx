@@ -1,4 +1,5 @@
 import { useEffect, useMemo, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useGrooveLocked } from './GrooveLock.js';
 import Freeze from '../player/Freeze.js';
 import type { useFullView } from '../player/useFullView.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
@@ -32,6 +33,7 @@ export default function AppFullView({
   setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosing,
 }: AppFullViewProps) {
   const { both, View } = full;
+  const locked = useGrooveLocked();
   // The page keeps its height when a shorter drawing replaces a taller one, so that it doesn't move. Let go of the part
   // below the screen, now and as the page scrolls up.
   useEffect(() => {
@@ -72,9 +74,10 @@ export default function AppFullView({
   const playButton = (
     <button
       type="button"
-      className="app-full-view-play-btn hw-btn hw-btn-accent relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl"
+      className="app-full-view-play-btn hw-btn hw-btn-accent relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl disabled:cursor-default disabled:opacity-50"
       style={{ '--hw-accent': isPlaying ? 'var(--color-stop)' : 'var(--color-play)' } as CSSProperties}
       onClick={onTogglePlay}
+      disabled={locked && !isPlaying}
       aria-label={isPlaying ? 'Stop' : 'Play'}
       title={isPlaying ? 'Stop' : 'Play'}
     >

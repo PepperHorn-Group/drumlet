@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import GrooveLock from '../components/GrooveLock.js';
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
@@ -194,17 +195,19 @@ export default function FullView({
           {playButton}
           {opened && (
             <>
-              <Knob
-                className="full-view-tempo flex-row! [&_.knob-label]:text-text!"
-                label="Tempo (BPM)"
-                value={state.bpm}
-                min={20}
-                max={300}
-                size={36}
-                alwaysShowValue
-                onChange={setBpm}
-              />
-              {setLoop && <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />}
+              <GrooveLock>
+                <Knob
+                  className="full-view-tempo flex-row! [&_.knob-label]:text-text!"
+                  label="Tempo (BPM)"
+                  value={state.bpm}
+                  min={20}
+                  max={300}
+                  size={36}
+                  alwaysShowValue
+                  onChange={setBpm}
+                />
+                {setLoop && <Toggle name="Loop" pressed={loop} showName={showNames} onClick={() => setLoop(!loop)} />}
+              </GrooveLock>
               <div className="full-view-display flex gap-1" role="group" aria-label="Display">
                 <Toggle name="Grid" pressed={!notation} showName={showNames} onClick={() => setDisplay('grid')} />
                 <Toggle name="Notation" pressed={notation} showName={showNames} onClick={() => setDisplay('notation')} />

@@ -18,7 +18,6 @@ export const modePlugins: ModePlugin[] = [
     defaults: {
       inputMode: 'pads',
       loops: 1,
-      countInBars: 1,
       scoreLabel: 'Practice score',
     },
     description: 'Run a focused follow-along session against the current rhythm.',
@@ -36,7 +35,6 @@ export const modePlugins: ModePlugin[] = [
     defaults: {
       inputMode: 'pads',
       loops: 2,
-      countInBars: 1,
       targetScore: 85,
       scoreLabel: 'Challenge accuracy',
     },
@@ -55,7 +53,6 @@ export const modePlugins: ModePlugin[] = [
     defaults: {
       inputMode: 'pads',
       loops: 1,
-      countInBars: 1,
       turnLengthSteps: 32,
       performerName: '',
       scoreLabel: 'Turn accuracy',
