@@ -6,7 +6,7 @@ import { createInitialState } from './state/sequencerReducer.js';
 // The real audio engine, with a request for a sound that the test holds.
 const audio = vi.hoisted(() => {
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
-  return { openedAt: 0, clicks: 0, notes: [] as number[], request: Promise.resolve() };
+  return { openedAt: 0, clicks: 0, notes: [] as { kind: string; time: number }[], request: Promise.resolve() };
 });
 
 const param = { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} };
@@ -18,25 +18,28 @@ class Context {
   resume = async () => {};
   suspend = async () => {};
   close = async () => {};
+  decodeAudioData = async () => ({});
   createGain = () => ({ gain: { ...param }, connect() {}, disconnect() {} });
   createOscillator = () => ({ frequency: {}, connect() {}, start() { audio.clicks += 1; }, stop() {} });
 }
 
 vi.mock('smplr', () => {
   class Instrument {
+    kind = 'sampler';
     load = audio.request;
     output = { input: { gain: param }, addEffect() {}, setVolume() {}, sendEffect() {} };
     getGroupNames = () => ['kick'];
-    start = ({ time }: { time: number }) => { audio.notes.push(time); };
+    start = ({ time }: { time: number }) => { audio.notes.push({ kind: this.kind, time }); };
     stop() {}
     disconnect() {}
   }
+  class DrumMachine extends Instrument { override kind = 'drum machine'; }
   class Reverb {
     input = { disconnect() {} };
     connect() {}
     ready = async () => this;
   }
-  return { Sampler: Instrument, DrumMachine: Instrument, Soundfont: Instrument, Reverb };
+  return { Sampler: Instrument, DrumMachine, Soundfont: Instrument, Reverb };
 });
 vi.mock('./components/NotationBoundary.js', () => ({ default: () => null }));
 vi.mock('./components/notationPrefetch.js', () => ({ prefetchNotation: async () => undefined, shouldPrefetchOnIdle: () => false }));
@@ -112,4 +115,21 @@ it('can be stopped while it waits', async () => {
   await wait(25_000);
   expect(audio.clicks).toBe(0);
   expect(one('.plugin-error')).toBeNull();
+});
+
+it('leaves the sound of the track alone after Stop', async () => {
+  const finish = await startWhileLoading();
+  await wait(1_050);
+  await act(async () => { fireEvent.click(one('.challenge-bar-stop-btn')!); });
+  await finish();
+  const file = Object.assign(new File([], 'Clap.wav'), { arrayBuffer: async () => new ArrayBuffer(0) });
+  await act(async () => { fireEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent === 'Close')!); });
+  await act(async () => { fireEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Edit')!); });
+  await act(async () => { fireEvent.drop(one('.track-controls')!, { dataTransfer: { files: [file], types: ['Files'] } }); });
+  await wait(500);
+  audio.notes = [];
+  await act(async () => { fireEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Pads')!); });
+  await act(async () => { fireEvent.pointerDown(one('.mpc-pad')!); });
+  await wait(100);
+  expect(audio.notes.map(({ kind }) => kind)).toEqual(['sampler']);
 });

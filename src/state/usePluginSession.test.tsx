@@ -123,6 +123,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     engine,
     loadInstruments,
     onClaimChange,
+    unmount: hook.unmount,
     now,
     view: () => hook.result.current,
     /** Notes heard from `since` on, in seconds from it. */
@@ -343,6 +344,48 @@ describe('scoring', () => {
     expect(result(app)).toMatchObject({ matches: { length: matches }, extras: [] });
   });
 
+  /**
+   * Goes to `ms` before the first step is due to be heard, then makes every timer `late` ms late. The rhythm's timer
+   * is due 100 ms before the first step plays.
+   */
+  async function delayTimers(app: ReturnType<typeof setup>, outputLatency: number, ms: number, late: number) {
+    const due = app.countInClicks[0]!.time + COUNT_IN / 1000 + outputLatency;
+    await wait(Math.round((due - app.now()) * 1000) - ms - late);
+    vi.setSystemTime(Date.now() + late);
+  }
+
+  it.each([0, 0.08])('allows the same 100 ms when the timer that starts the rhythm is late, with a delay of %f s', async (outputLatency) => {
+    const app = setup({ outputLatency });
+    await app.start();
+    // The timer comes 5 ms before the first step plays, after both taps.
+    await delayTimers(app, outputLatency, 110, 95);
+    act(() => app.view().session.recordPadEvent(TRACK));
+    await wait(20);
+    expect(app.view().session.pluginStatus).toBe('countdown');
+    act(() => app.view().session.recordPadEvent(TRACK));
+    await wait(RUN + 1_000);
+    const { matches, extras } = result(app);
+    expect(matches.map(({ offsetMs }) => Math.round(offsetMs))).toEqual([-90]);
+    expect(extras).toEqual([]);
+  });
+
+  it('scores against what is heard when the rhythm itself starts late', async () => {
+    const app = setup();
+    await app.start();
+    await delayTimers(app, 0, 0, 300);
+    // On the beat as planned, but the rhythm starts 200 ms after it.
+    act(() => app.view().session.recordPadEvent(TRACK));
+    await wait(200);
+    const start = app.now();
+    for (let beat = 0; beat < 4; beat += 1) {
+      act(() => app.view().session.recordPadEvent(TRACK));
+      await wait(500);
+    }
+    await wait(500);
+    expect(app.heard(start - 0.1)).toEqual(BEATS.map((beat) => +(beat + 0.1).toFixed(2)));
+    expect(result(app)).toMatchObject({ accuracy: 100, extras: [] });
+  });
+
   /** Taps the pad of the current page as each note is heard. */
   async function playAlong(app: ReturnType<typeof setup>, delay: number, notes: number[]) {
     let at = -delay * 1000 - 100;
@@ -546,6 +589,24 @@ describe('a run that can\'t start', () => {
     const asked = app.loadInstruments.mock.calls.length;
     await wait(5_000);
     expect(app.loadInstruments).toHaveBeenCalledTimes(asked);
+    expect(app.countInClicks).toEqual([]);
+  });
+
+  it.each([
+    ['Stop in the pause between two requests', 'pause', (app: ReturnType<typeof setup>) => act(() => app.view().session.stopPluginSession())],
+    ['Stop during a request', 'request', (app: ReturnType<typeof setup>) => act(() => app.view().session.stopPluginSession())],
+    ['leaving the page', 'pause', (app: ReturnType<typeof setup>) => app.unmount()],
+  ] as const)('asks for no more sounds after %s', async (_what, when, end) => {
+    const app = setup();
+    let answer = () => {};
+    app.loadInstruments.mockImplementation(() => new Promise((resolve) => { answer = () => resolve([null]); }));
+    act(() => { void app.view().session.handleStartPlugin(); });
+    if (when === 'pause') await act(async () => answer());
+    await wait(50);
+    end(app);
+    await act(async () => answer());
+    await wait(25_000);
+    expect(app.loadInstruments).toHaveBeenCalledOnce();
     expect(app.countInClicks).toEqual([]);
   });
 

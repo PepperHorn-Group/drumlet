@@ -80,20 +80,28 @@ function describeMicrophoneError(error: unknown): string {
 /** A sound that no amount of waiting will load. The message says what to do. */
 export class MissingSoundError extends Error {}
 
-/** Loads the sounds and waits for them all. `load` gives null for one that was already loading, so it's asked again. */
-async function waitForSounds(load: () => Promise<unknown[]>, ended: () => boolean) {
-  let timer = 0;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new Error('The sounds took too long to load.')), SOUNDS_TIMEOUT);
-  });
-  const ready = async () => {
-    while (!(await load()).every(Boolean) && !ended()) await new Promise((resolve) => window.setTimeout(resolve, 100));
-  };
-  try {
-    await Promise.race([ready(), timeout]);
-  } finally {
-    window.clearTimeout(timer);
-  }
+/**
+ * Loads the sounds and waits for them all. `load` gives null for one that was already loading, so it's asked again.
+ * Once `signal` aborts it settles and never calls `load` again.
+ */
+function waitForSounds(load: () => Promise<unknown[]>, signal: AbortSignal): Promise<void> {
+  let timeout = 0;
+  let pause = 0;
+  return new Promise<void>((resolve, reject) => {
+    const ask = async () => {
+      if (signal.aborted) return;
+      const sounds = await load();
+      if (signal.aborted) return;
+      if (sounds.every(Boolean)) resolve();
+      else pause = window.setTimeout(() => void ask().catch(reject), 100);
+    };
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(pause);
+      resolve();
+    }, { once: true });
+    timeout = window.setTimeout(() => reject(new Error('The sounds took too long to load.')), SOUNDS_TIMEOUT);
+    ask().catch(reject);
+  }).finally(() => window.clearTimeout(timeout));
 }
 
 /**
@@ -204,8 +212,10 @@ export function usePluginSession({
   /** When the person hears the first step, on the audio clock. */
   const pluginReferenceTimeRef = useRef<number | null>(null);
   const muteCountInRef = useRef<(() => void) | null>(null);
-  /** Goes up when a session ends early, so whatever it was still waiting for can tell. */
-  const sessionIdRef = useRef(0);
+  /** Pads tapped before the rhythm starts, on the audio clock. Until then it can still start late. */
+  const earlyTapsRef = useRef<{ trackId: string; time: number }[]>([]);
+  /** Aborts when the session ends, so whatever it was still waiting for can tell. */
+  const abortRef = useRef<AbortController | null>(null);
 
   const selectedModePlugin = useMemo<ModePlugin | null>(
     () => getModePluginFn(selectedModeId),
@@ -243,7 +253,7 @@ export function usePluginSession({
   }, [audioEngine]);
 
   const endSession = useCallback(() => {
-    sessionIdRef.current += 1;
+    abortRef.current?.abort();
     run.release();
     setPluginRunSeconds(null);
     setPluginPreparing(false);
@@ -255,6 +265,7 @@ export function usePluginSession({
     pluginCaptureRef.current = null;
     pluginSessionRef.current = null;
     pluginReferenceTimeRef.current = null;
+    earlyTapsRef.current = [];
   }, [clearPluginTimers, run]);
 
   const stopPluginSession = useCallback(() => {
@@ -320,12 +331,20 @@ export function usePluginSession({
     state,
   ]);
 
+  /** Scores a pad tapped at `time` on the audio clock. */
+  const scoreTap = useCallback((trackId: string, time: number) => {
+    const timeSec = time - pluginReferenceTimeRef.current!;
+    if (timeSec < -EARLY_TAP) return;
+    pluginSessionRef.current!.recordEvent({ source: 'pad', trackId, timeSec, confidence: 1 });
+  }, []);
+
   const handleStartPlugin = useCallback(async () => {
     if (!audioFollowCore || !selectedModePlugin) return;
 
     endSession();
-    const sessionId = sessionIdRef.current;
-    const ended = () => sessionIdRef.current !== sessionId;
+    const abort = new AbortController();
+    abortRef.current = abort;
+    const ended = () => abort.signal.aborted;
     const fail = (error: unknown, message: string) => {
       if (ended()) return;
       console.error('[plugin] The run failed to start:', error);
@@ -381,7 +400,7 @@ export function usePluginSession({
         const needed = new Map(session.expectedHits.map(({ trackId, pageIndex }) => (
           [trackId, sessionState.pages[pageIndex]!.tracks.find(({ id }) => id === trackId)!]
         )));
-        await waitForSounds(() => loadInstruments([...needed.values()]), ended);
+        await waitForSounds(() => loadInstruments([...needed.values()]), abort.signal);
       } catch (error) {
         fail(error, error instanceof MissingSoundError
           ? error.message
@@ -403,18 +422,21 @@ export function usePluginSession({
         if (left <= 0) action();
         else pluginTimerRefs.current.push(window.setTimeout(() => waitUntil(time, action), left * 1000));
       };
-      const startsAt = countIn.startsAt + countIn.duration;
+      const plannedStart = countIn.startsAt + countIn.duration;
       const startRun = () => {
+        // A timer that's too late for the first step moves the whole rhythm, and the scoring with it.
+        const startsAt = Math.max(plannedStart, ctx.currentTime);
         const outputDelay = getOutputDelay(ctx);
         const duration = session.getDurationSeconds();
         run.play({ state: sessionState, pages, hits: session.expectedHits, duration, startsAt, outputDelay });
         pluginReferenceTimeRef.current = startsAt + outputDelay;
         session.setReferenceTime(startsAt + outputDelay);
+        earlyTapsRef.current.splice(0).forEach(({ trackId, time }) => scoreTap(trackId, time));
         setPluginStatus('running');
         setPluginRunSeconds(duration);
         waitUntil(startsAt + outputDelay + session.getEndSeconds(), () => finalizePluginRun(selectedModePlugin.manifest.id));
       };
-      waitUntil(startsAt - RHYTHM_LEAD, () => {
+      waitUntil(plannedStart - RHYTHM_LEAD, () => {
         try {
           startRun();
         } catch (error) {
@@ -436,6 +458,7 @@ export function usePluginSession({
     pluginInputMode,
     pluginLoops,
     run,
+    scoreTap,
     selectedModePlugin,
     setPlayMode,
     state,
@@ -450,18 +473,12 @@ export function usePluginSession({
   }, [handleStartPlugin]);
 
   const recordPadEvent = useCallback((trackId: string) => {
-    // Set only while a run plays. The status can still say count-in on the first beat if the screen lags.
-    const referenceTime = pluginReferenceTimeRef.current;
-    if (pluginInputMode !== 'pads' || !pluginSessionRef.current || referenceTime === null) return;
-    const timeSec = audioEngine.getContext().currentTime - referenceTime;
-    if (timeSec < -EARLY_TAP) return;
-    pluginSessionRef.current.recordEvent({
-      source: 'pad',
-      trackId,
-      timeSec,
-      confidence: 1,
-    });
-  }, [audioEngine, pluginInputMode]);
+    if (pluginInputMode !== 'pads' || !pluginSessionRef.current) return;
+    const time = audioEngine.getContext().currentTime;
+    // The refs know when the rhythm starts. The status can still say count-in on the first beat if the screen lags.
+    if (pluginReferenceTimeRef.current === null) earlyTapsRef.current.push({ trackId, time });
+    else scoreTap(trackId, time);
+  }, [audioEngine, pluginInputMode, scoreTap]);
 
   const initFromSharedPayload = useCallback((pluginMeta: PluginMeta) => {
     const sharedMode = getModePluginFn(pluginMeta.modeId);
