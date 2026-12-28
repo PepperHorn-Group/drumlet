@@ -11,6 +11,12 @@ type FullView = typeof import('./FullView.js').default;
 let FullViewComponent: FullView | undefined;
 let again = false;
 
+/** The longest that closing may wait for slow frames, in ms. Only 1,024 pads on a slow device need longer. */
+const CLOSE_LIMIT = 2000;
+
+/** Closing at once can make notes late, so a second press within this time, in ms, counts as an accident. */
+const DOUBLE_TAP = 300;
+
 /** WebKit remembers that a module failed to load, so the next try needs another address. */
 function loadFullView() {
   const second = again;
@@ -25,9 +31,9 @@ function loadFullView() {
 }
 
 /** The view went without waiting for the message. Gets it ready before the browser draws again. */
-function restore(element: HTMLElement | null, { display, openedWith, shown }: { display: Display; openedWith: Display; shown: boolean }) {
+function restore(element: HTMLElement | null, { shown, changed }: { shown: boolean; changed: boolean }) {
   if (!element || !shown) return;
-  if (display !== openedWith && !element.style.minHeight) holdHeight(element);
+  if (changed) holdHeight(element);
   showAllPads(element);
 }
 
@@ -67,13 +73,15 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
   // Load before the first tap, outside the size that every host pays for up front.
   useEffect(() => { if (enabled && !FullViewComponent) loadFullView().catch(() => {}); }, [enabled]);
 
+  /** When someone first pressed Close. */
+  const pressed = useRef(0);
   const parked = useRef(false);
-  const latest = useRef({ display, openedWith, shown: false });
+  const latest = useRef({ shown: false, changed: false });
   useLayoutEffect(() => {
     if (parked.current && surface.current && inline === 'grid' && (phase === 'leaving' || phase === 'closed')) {
       showPlayingPads(surface.current);
     }
-    latest.current = { display, openedWith, shown: phase !== 'closed' && phase !== 'loading' && phase !== 'failed' };
+    latest.current = { changed: display !== openedWith, shown: phase !== 'closed' && phase !== 'loading' && phase !== 'failed' };
   });
 
   useLayoutEffect(() => {
@@ -107,10 +115,6 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
       parked.current = false;
       setBoth(false);
     });
-    if (phase === 'failed') {
-      const timer = setTimeout(() => setPhase('closed'), 8000);
-      return () => clearTimeout(timer);
-    }
   }, [surface, phase, ready, display, openedWith]);
 
   useEffect(() => {
@@ -140,7 +144,11 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     setPhase('loading');
     loadFullView().then(
       () => { if (current()) setPhase('opening'); },
-      () => { if (current()) setPhase('failed'); },
+      () => {
+        if (!current()) return;
+        setPhase('failed');
+        setTimeout(() => { if (current()) setPhase('closed'); }, 8000);
+      },
     );
   }
 
@@ -155,10 +163,30 @@ export function useFullView({ surface, button, enabled, display, active, trackCo
     setBoth(true);
   }
 
-  function close() {
-    if (phase !== 'open') return;
-    drawInMessage();
-    setPhase('closing');
+  function close(event?: { timeStamp: number }) {
+    // On a slow device, a press can wait a long time for its turn. Go by when it was made.
+    // eslint-disable-next-line react-hooks/purity -- Runs when someone presses Close, not while rendering.
+    const time = event?.timeStamp ?? performance.now();
+    if (phase === 'open') {
+      const mine = request.current;
+      setTimeout(() => { if (request.current === mine) finish(); }, CLOSE_LIMIT);
+      pressed.current = time;
+      drawInMessage();
+      setPhase('closing');
+    } else if (time - pressed.current >= DOUBLE_TAP) finish();
+  }
+
+  /** Skips the rest of the steps. The dialog's own close event still reports that the view has gone. */
+  function finish() {
+    const dialog = surface.current?.parentElement?.querySelector<HTMLDialogElement>('.full-view[open]');
+    if (!dialog) return;
+    restore(surface.current, latest.current);
+    flushSync(() => {
+      setDrawnTracks(Infinity);
+      setPhase('leaving');
+    });
+    dialog.close();
+    button.current?.focus({ preventScroll: true });
   }
 
   /** The browser closes the dialog at once, as after a second Escape. */

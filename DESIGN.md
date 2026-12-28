@@ -133,8 +133,7 @@ Three-layer depth system creates physical presence. Each layer sits on top of th
 - **Easing:** enter(ease-out) exit(ease-in) move(ease-in-out)
 - **Duration:** micro(50-100ms) short(150-250ms) medium(250-400ms) long(400-700ms)
 - **Specific animations:**
-  - Cell toggle: scale(1.15) + color transition, 120ms ease
-  - Playhead glow: pulsing box-shadow, 1s ease-in-out infinite
+  - Step pads: colour, press and playhead change at once, like LEDs and rubber. Only the velocity letter rolls, 200ms, and not under `prefers-reduced-motion`
   - Hit feedback: flash green + glow, 200ms
   - Miss feedback: flash red + glow, 200ms
   - Count-in number: scale entrance from 0.8→1, 200ms ease-out
@@ -185,3 +184,4 @@ Three-layer depth system creates physical presence. Each layer sits on top of th
 | 2026-11-28 | Unlayered, scoped package CSS | Keep selectors inside `.drumlet-player` so embeds do not restyle the host. Unlayered rules protect the controls from common host resets, and a low-specificity root reset leaves room for host layout via `className`. |
 | 2026-12-21 | Full view stacks the groove in rows | A phone shows about 14 steps of the sideways grid. The full view breaks the groove into whole bars, top to bottom, so the current and next rows stay in sight. Pads keep the silicone look but are drawings: each beat is one tap target across all tracks. Under 600 px, tracks use short labels and controls use icons. |
 | 2026-12-24 | Full view in the app is for playing and reading | The app opens the player's full view from a button beside Notation, Paged and Endless. It shows what will play, so Paged without chaining shows one page. Pads can't be edited there, because a tap while scrolling would change the groove by accident. |
+| 2026-12-28 | Akai-style rubber step pads | Owner chose thick rubber pads from a design round and asked for warmer unlit pads than its grey. Unlit light pads are `#E3D9C5` over a `#AD9F84` wall. A registered theme's `cell` and `cellHover` set the rubber and its hover. Without them they are mixed from `card` and `text`, and either way the letters turn black or white to suit the rubber. An older browser without `color-mix()` gets flat pads, with the letters still readable. A lit pad glows hottest round its rim, and velocity sets how much colour it holds. Letters are black or white, whichever reads better on the pad, and sit in the middle of the top face. A bar start is a short printed line in the letter's ink. **Drawing rule:** a pad at rest has no `box-shadow`, `filter`, blurred `text-shadow` or border, because WebKit draws those slowly and a full view has a thousand pads. The edge is an `outline` and the depth is background gradients. Only a lit pad under the playhead blooms. MPC tap pads keep the 2026-11-27 silicone look. |

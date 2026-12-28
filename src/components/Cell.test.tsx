@@ -21,3 +21,17 @@ it.each(cases)('names mode %i velocity %i as %s', (velMode, velocity, state) => 
     name: `Kick, bar 2 beat 3, step 11, ${state}`, pressed: velocity > 0,
   })).toBeDefined();
 });
+
+it('marks a bar start with a class, without a border', () => {
+  const pad = { trackName: 'Kick', bar: 2, beat: 1, stepNumber: 9, velMode: 3 as const, color: 'red', isPlayhead: false, isBeatStart: true };
+  render(<>
+    <Cell {...pad} velocity={1} isBarStart splitData={null} />
+    <Cell {...pad} velocity={3} isBarStart splitData={[3, 0]} />
+    <Cell {...pad} velocity={3} isBarStart splitData={[3, 0]} isExpanded />
+    <Cell {...pad} velocity={1} isBarStart={false} splitData={null} />
+  </>);
+
+  const pads = screen.getAllByRole('button').filter(button => button.classList.contains('step-cell'));
+  expect(pads.map(button => button.classList.contains('step-cell-bar-start'))).toEqual([true, true, true, false]);
+  for (const button of pads) expect(button.outerHTML + button.parentElement!.style.cssText).not.toMatch(/border-left/);
+});

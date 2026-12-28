@@ -118,10 +118,8 @@ body {
   animation: spin-in 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.step-cell-label {
-  position: relative;
-  top: calc(5 / 32 * 100%);
-}
+[data-vel="1"] .step-cell-label { translate: 0 -1px; }
+.cell-spin-in, .cell-spin-out { position: absolute; }
 
 .step-option-glyph,
 .mobile-step-glyph {
@@ -131,14 +129,6 @@ body {
 
 .cell-hit:active {
   transform: scale(1.15);
-}
-
-/* Playhead glow — themed via accent so plugin themes flow through */
-.playhead-active {
-  box-shadow:
-    0 0 10px 3px color-mix(in srgb, var(--color-accent) 50%, transparent),
-    0 0 4px 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
-  z-index: 2;
 }
 
 /* Safe area for fixed bottom elements (MPC pads) */
