@@ -55,7 +55,7 @@
   --pad-rubber: #DCE7EF;
   --pad-rubber-hover: color-mix(in srgb, var(--color-accent) 14%, color-mix(in srgb, white var(--mat-lift), var(--pad-rubber)));
   --pad-wall: #8AA2B3;
-  --pad-gap: rgba(22, 48, 70, 0.62);
+  --pad-gap: rgba(12, 38, 58, 0.62);
   --pad-gap-lit: #162838;
   --pad-sheen: rgba(255, 255, 255, 0.55);
   /* the glow round a lit pad under the playhead */
