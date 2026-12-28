@@ -10,11 +10,63 @@
 
 ## Return
 
-**Outcome: done.** Mute, solo and velocity are rubber caps in a dark slot. A press pushes the cap all the way in. On, it stays in, 1 px short of the bottom, and lights all over. The LEDs are gone. All checks below are on d960f79, the code commit. Later commits only change this file.
+**Outcome: done.** Mute, solo and velocity are rubber caps in a dark slot. A press pushes the cap all the way in. On, it stays in, 1 px short of the bottom, and lights all over. The LEDs are gone. The first round's checks are on d960f79. Fix round 1 is on f936ab8 and replaces what it repeats.
+
+### Fix round 1: review of 3cb4479
+
+All three findings were real and are fixed.
+
+**1. P2, see-through colours.** The ink was picked from the theme's colour, but a see-through cap paints darker or lighter than that colour. The cap is now painted solid in the same colour, and the ink is picked from that. The rim also always moves away from the ink, which fixes the near-threshold greys. So a theme's 8% white `stop` lights as a white cap, not as a faint tint.
+
+The reviewer's two cases, lowest contrast of the lit mute letter in Chromium, before → after:
+
+| | 1280 | 390 |
+|---|---|---|
+| `stop: rgba(255,255,255,0.08)` on dark plum | 1.44 → 21.00 | 1.35 → 21.00 |
+| `stop: #757575` | 4.23 → 4.61 | 4.61 → 4.61 |
+
+Lowest over all buttons and states, held included, at 1280 and 390:
+
+| | Chromium | WebKit |
+|---|---|---|
+| Light | 5.58 | 5.58 |
+| Dark | 4.84 | 4.92 |
+| Registered: plum, cream, mid-grey | 4.69 | 4.69 |
+| Four themes with see-through `stop`, `amber` and `lavender`, two of them with a see-through `cardElevated` | 5.73 | 5.80 |
+| Two themes of near-threshold greys, `#747474` to `#7d7d7d` | 4.57 | 4.61 |
+| Any of these without relative colours | 4.74 | not run |
+| Any of these without `color-mix()` as well | 4.74 | not run |
+
+- As in 0029, the background is read from the painted pixels under and beside each stroke.
+- Early runs of the new script gave false lows, down to 1.08, because it took its two pictures while the page was still changing theme. It now retakes them until the page stands still, and the numbers above are from runs that did, or that repeated clean.
+
+**2. P3, velocity 3 without `color-mix()`.** The light is laid at 60% over the unlit cap, so 3 is clearly softer than 7. Its lowest contrast there is 5.00.
+
+**3. P3, styles in the player.** The rules moved to `src/styles/latch.css`, which only `src/index.css` imports, with one line. The player's `style.css` is 66,138 bytes and byte for byte the same as `main`'s. The packed editor and player contain no `latch` class, so neither needs the file. The static entry is still 30,694.
+
+**The look is unchanged** in light and dark: at 1280, no pixel moves by more than 1 level of 255 from round 1. The picture `round-2-before-after-fallback-light-dark-and-see-through.png` shows, in before and after pairs, light and dark without `color-mix()`, then the see-through theme.
+
+**Late notes are still open.** The load stayed at 18 to 62 on 12 cores, so I didn't repeat the comparison. Instead I measured the CPU time each toggle costs, which other programs disturb much less. Playback stopped, 8 tracks, small alternated batches, first batch dropped, nothing else of mine running. Median, `main` → here, with the 95% range of the paired change:
+
+| | Mute | Solo | Velocity |
+|---|---|---|---|
+| Chromium, everything | 61 → 44 ms, -26% (-31 to -19) | 43 → 31 ms, -30% (-36 to -21) | 88 → 85 ms, -9% (-15 to -4) |
+| Chromium, style and layout | 8.6 → 7.5 ms, -13% (-26 to -5) | 1.2 → 0.7 ms, -38% (-47 to -37) | 11.0 → 10.4 ms, -7% (-12 to 0) |
+| Chromium, paint | 11.6 → 8.0 ms, -31% (-39 to -26) | 6.3 → 3.5 ms, -50% (-53 to -46) | 21.4 → 21.5 ms, -5% (-11 to +1) |
+| WebKit, everything | 330 → 250 ms, -28% (-38 to -2) | 220 → 95 ms, -46% (-57 to -40) | 900 → 735 ms, -18% (-24 to +20) |
+
+A toggle costs no more than on `main`, and usually less. Chromium has 19 pairs of 8 toggles per button, WebKit 18 pairs of 2.
+
+**Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The interaction checks pass again: 81 in Chromium, 65 in WebKit. No new test covers the CSS, because jsdom doesn't paint. The preview on 5517 is this build, and round 1's is in `build-r1/`.
+
+**Merging:** checked with `git merge-tree`, not built this time.
+
+- **#77:** still only `CHANGELOG.md` with `-Xignore-all-space`.
+- **0040:** conflicts in `CHANGELOG.md`, `DESIGN.md` and `src/index.css`, where both branches add an import after `hardware.css`. Keep both sides in all three.
 
 ### What changed
 
-- `hardware.css`: a new class, `latch-btn`, with `latch-on` and `latch-soft`. `.hw-btn` and `.hw-led` are untouched.
+- `latch.css`: a new class, `latch-btn`, with `latch-on` and `latch-soft`. `src/index.css` imports it. `.hw-btn` and `.hw-led` are untouched.
 - `TrackControls.tsx`: the six buttons use it, and the LED spans are gone. Velocity's name is "Velocity: 3 levels". A small set of pointer handlers pushes the cap down (see Decisions).
 - `TrackControls.test.tsx`: new, 5 tests.
 - `DESIGN.md` (one row) and `CHANGELOG.md`.
@@ -34,7 +86,7 @@
 
   - The cap is down 0.3 to 4 ms after the finger lands. No button or row changes size or place when pressed or latched (mouse in both engines, touch in Chromium).
   - **Space doesn't press these buttons.** The app uses it for Play and cancels the button's own action. `main` does the same.
-- **Contrast: pass, at least 4.69:1 everywhere.** Lowest value at either width, against the worst pixel under or beside the letter's strokes. Held states measure the same as unheld.
+- **Contrast: pass.** Round 1's numbers, for the opaque themes. Fix round 1 above has the full set. Lowest value at either width, against the worst pixel under or beside the letter's strokes. Held states measure the same as unheld.
 
   | | Off | Off, hover (mute) | Mute on | Solo on | Velocity 3 | Velocity 7 |
   |---|---|---|---|---|---|---|
@@ -62,7 +114,7 @@
   - During a Practice Follow count-in, solo and velocity are at half strength and mute at full strength, and mute still works. A locked button that is on still sits in its slot. See `locked-muted-pressed-with-0037-*`.
   - Typecheck, the app build, `verify:lib` and the 17 tests in the three related files pass. I didn't run the full suite on the merge.
   - **To merge:** `git merge -Xignore-all-space` leaves one conflict, in `CHANGELOG.md`. Keep both sides. Without that flag `TrackControls.tsx` conflicts too, because #77 indents the solo and velocity buttons.
-- **`verify:lib`: pass. This costs 0 bytes of the static entry:** 30,694, the same as `main`, and 30,706 with #77. `style.css` grows from 66,138 to 69,996 bytes. With #77 merged it is 10,428 bytes gzipped, against 9,890 on `main`. The player doesn't use these rules, but it ships all of `hardware.css`.
+- **`verify:lib`: pass. This costs 0 bytes of the static entry:** 30,694, the same as `main`, and 30,706 with #77. `style.css` doesn't change (fix round 1).
 - **Preview: done.** `build/` holds this branch and 5517 serves it.
 - **Repo checks: pass.** Typecheck, lint (0 errors, the 2 existing `AuthModal` warnings), build, `build:lib`, `verify:lib`, and 476 of 476 tests.
 - **Not run:** a real phone, Safari, Firefox, a screen reader. The full `check:embed` is left to CI.
