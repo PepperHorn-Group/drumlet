@@ -12,6 +12,27 @@
 
 **Outcome: done.** Mute, solo and velocity are rubber caps in a dark slot. A press pushes the cap all the way in. On, it stays in, 1 px short of the bottom, and lights all over. The LEDs are gone. The first round's checks are on d960f79. Fix round 1 is on f936ab8 and replaces what it repeats.
 
+### Fix round 2: review of 1d60191
+
+**P2, a theme colour outside sRGB: fixed.** The ink was picked from the unclipped colour, and the screen paints a clipped one. `latch.css` now clamps the cap's red, green and blue to 0–1 once, and the cap and the ink both use the result. That is the only change.
+
+Clamping matches what both browsers paint closely enough to pick the right ink. Lit letters, read from pixels, lowest of held and unheld:
+
+| Colour | Chromium, before → after | WebKit, after |
+|---|---|---|
+| `color(display-p3 0.88 0 0)`, the reviewer's | 4.27 → 4.88 | 4.88 |
+| The same at 40% opacity | 4.27 → 4.88 | 4.88 |
+| Orange, `color(display-p3 1 0.5 0)` | 7.80 → 7.80 | 7.84 |
+| Green, `color(display-p3 0 0.55 0)` | 4.87 → 4.87 | 4.93 |
+| Green, `color(display-p3 0 0.9 0.2)` | 12.66 → 12.66 | 12.77 |
+| Orange at 60% opacity, `color(display-p3 0.85 0.3 0 / 0.6)` | 5.20 → 5.20 | 5.20 |
+
+- **Earlier themes:** the lowest is still 4.57 in Chromium and 4.61 in WebKit, at 1280 and 390.
+- **Light and dark look exactly the same.** Every track button on six rows, held and unheld, at 1280 and 390: 0 of 144 pictures differ by a single pixel from 1d60191 (Chromium).
+- **WebKit "before" wasn't measured.** The reviewer had 4.30.
+- **Hover in WebKit at 1280** was measured again only for two of the see-through themes, lowest 6.81. The rest of the WebKit runs at 1280 used a touch profile with no hover, to finish on a machine with a load up to 73. At 1280, hover passed for every theme in Chromium, lowest 4.84.
+- **Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The static entry is 30,694 and `style.css` 66,138 bytes, as before. The preview on 5517 is this build, and round 2's is in `build-r2/`.
+
 ### Fix round 1: review of 3cb4479
 
 All three findings were real and are fixed.
@@ -57,7 +78,7 @@ Lowest over all buttons and states, held included, at 1280 and 390:
 
 A toggle costs no more than on `main`, and usually less. Chromium has 19 pairs of 8 toggles per button, WebKit 18 pairs of 2.
 
-**Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The interaction checks pass again: 81 in Chromium, 65 in WebKit. No new test covers the CSS, because jsdom doesn't paint. The preview on 5517 is this build, and round 1's is in `build-r1/`.
+**Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 476 of 476 tests pass. The interaction checks pass again: 81 in Chromium, 65 in WebKit. No new test covers the CSS, because jsdom doesn't paint. Round 1's preview is in `build-r1/`.
 
 **Merging:** checked with `git merge-tree`, not built this time.
 
