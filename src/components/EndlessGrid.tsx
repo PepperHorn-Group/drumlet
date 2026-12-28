@@ -269,7 +269,7 @@ export default function EndlessGrid({
       {BarMarks && scrollEl && (
         <BarMarks
           scrollEl={scrollEl}
-          pageCount={pages.length}
+          pages={pages}
           stepsPerPage={stepsPerPage}
           stepsPerBar={stepsPerBar}
           playhead={playhead}

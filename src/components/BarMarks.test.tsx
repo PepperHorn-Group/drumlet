@@ -42,7 +42,7 @@ function mount({ pageCount = 6, isPlaying = false, following = true, step = -1 }
   });
   const node = (props: { isPlaying: boolean; following: boolean; step?: number }) => (
     <BarMarks
-      scrollEl={scrollEl} pageCount={pageCount} stepsPerPage={32} stepsPerBar={16}
+      scrollEl={scrollEl} pages={Array(pageCount).fill(null)} stepsPerPage={32} stepsPerBar={16}
       playhead={{ page: Math.floor((props.step ?? step) / 32), step: (props.step ?? step) % 32 }}
       isPlaying={props.isPlaying} following={props.following}
     />

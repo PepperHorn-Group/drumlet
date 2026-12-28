@@ -8,7 +8,7 @@ export default function BarMarks(props: BarMarksProps) {
   const layout = useBarMarks(row, props);
   if (!layout) return null;
 
-  const { pageCount, stepsPerPage, stepsPerBar, playhead } = props;
+  const { pages, stepsPerPage, stepsPerBar, playhead } = props;
   const barsPerPage = Math.ceil(stepsPerPage / stepsPerBar);
   const playing = playhead.page * barsPerPage + Math.floor(playhead.step / stepsPerBar);
   return (
@@ -19,7 +19,7 @@ export default function BarMarks(props: BarMarksProps) {
       tabIndex={0}
       aria-label="Bars in view"
       aria-valuemin={1}
-      aria-valuemax={pageCount * barsPerPage}
+      aria-valuemax={pages.length * barsPerPage}
       aria-valuenow={1}
     >
       <div className="bar-marks-list" style={{ width: layout.width }}>

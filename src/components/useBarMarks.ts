@@ -10,7 +10,7 @@ const INSET = 12;
 
 export interface BarMarksProps {
   scrollEl: HTMLElement;
-  pageCount: number;
+  pages: readonly unknown[];
   stepsPerPage: number;
   stepsPerBar: number;
   playhead: { page: number; step: number };
@@ -51,9 +51,10 @@ function measure(scrollEl: HTMLElement, stepsPerPage: number, stepsPerBar: numbe
  * playback, when a render can make notes late.
  */
 export function useBarMarks(row: RefObject<HTMLElement | null>, {
-  scrollEl, pageCount, stepsPerPage, stepsPerBar, isPlaying, following,
+  scrollEl, pages, stepsPerPage, stepsPerBar, isPlaying, following,
 }: BarMarksProps) {
   const [strip, setStrip] = useState<Strip | null>(null);
+  const pageCount = pages.length;
   const barsPerPage = Math.ceil(stepsPerPage / stepsPerBar);
   const layout = useMemo(() => strip && layoutBarMarks(pageCount, barsPerPage, strip.row - 2 * INSET), [strip, pageCount, barsPerPage]);
   const hideTimer = useRef<ReturnType<typeof setInterval>>(undefined);
