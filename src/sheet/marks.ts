@@ -91,28 +91,34 @@ function measure(photo: ImageData, p: Uint8Array, box: Box, gap: number) {
   }
   red /= Math.max(1, light)
   blue /= Math.max(1, light)
-  let strong = 0, faint = 0, trace = 0, level = 0
+  let strong = 0, faint = 0, trace = 0, level = 0, samples = 0
   let left = x2, right = x1, top = y2, bottom = y1
-  for (let j = y1; j < y2; j++) for (let i = x1; i < x2; i++) {
-    const k = j * w + i
-    const sample = (p[k]! * 2 + p[k - 1]! + p[k + 1]! + p[k - w]! + p[k + w]!) / 6
-    const ref = Math.max(Math.min(p[k - 7]!, p[k + 7]!), Math.min(p[k - w * 7]!, p[k + w * 7]!))
-    const diff = (ref - sample) / Math.max(80, ref)
-    const dr = data[k * 4]! - data[k * 4 + 1]! - red * p[k]!
-    const db = data[k * 4 + 2]! - data[k * 4 + 1]! - blue * p[k]!
-    const chroma = Math.max(Math.abs(dr), Math.abs(db), Math.abs(dr - db)) / Math.max(90, white)
-    level += sample
-    if (diff > .09 || chroma > .08) trace++
-    if (diff > .16 || chroma > .12) faint++
-    if (diff > .27 || chroma > .17) {
-      strong++
-      left = Math.min(left, i)
-      right = Math.max(right, i)
-      top = Math.min(top, j)
-      bottom = Math.max(bottom, j)
+  // The curved outline enters a rectangular sample at the corners,
+  // especially on a dark beat under curl. Keep the straight edges for dots.
+  for (let j = y1; j < y2; j++) {
+    const trim = gap ? Math.max(0, 6 - Math.min(j - y1, y2 - 1 - j)) : 0
+    samples += x2 - x1 - 2 * trim
+    for (let i = x1 + trim; i < x2 - trim; i++) {
+      const k = j * w + i
+      const sample = (p[k]! * 2 + p[k - 1]! + p[k + 1]! + p[k - w]! + p[k + w]!) / 6
+      const ref = Math.max(Math.min(p[k - 7]!, p[k + 7]!), Math.min(p[k - w * 7]!, p[k + w * 7]!))
+      const diff = (ref - sample) / Math.max(80, ref)
+      const dr = data[k * 4]! - data[k * 4 + 1]! - red * p[k]!
+      const db = data[k * 4 + 2]! - data[k * 4 + 1]! - blue * p[k]!
+      const chroma = Math.max(Math.abs(dr), Math.abs(db), Math.abs(dr - db)) / Math.max(90, white)
+      level += sample
+      if (diff > .09 || chroma > .08) trace++
+      if (diff > .16 || chroma > .12) faint++
+      if (diff > .27 || chroma > .17) {
+        strong++
+        left = Math.min(left, i)
+        right = Math.max(right, i)
+        top = Math.min(top, j)
+        bottom = Math.max(bottom, j)
+      }
     }
   }
-  const average = level / ((x2 - x1) * (y2 - y1))
+  const average = level / samples
   const filled = average < 45 || average < white * .62
   return { strong, faint, trace, filled, left, right, top, bottom }
 }

@@ -235,6 +235,12 @@ async function controls() {
       assert.equal(curl.marks.length, 512)
       assert.equal(curl.marks.filter(m => m & 1).length, 0)
     }
+    for (const seed of [50016, 50134, 50136]) {
+      const blank = await scan(page, 'tune/' + seed + '-rounded.jpg')
+      assert.equal(blank.marks.length, 64)
+      assert.ok(blank.marks.every(m => !(m & 1)), 'No hits on rounded blank ' + seed)
+      console.log('Rounded blank', seed, '0 hits')
+    }
     const base = await scan(page, 'tune/turn0.png')
     assert.equal(base.marks.length, 512)
     for (const turn of [90, 180, 270]) {
