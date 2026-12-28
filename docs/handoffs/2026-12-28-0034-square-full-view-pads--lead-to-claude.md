@@ -4,7 +4,7 @@
 - **Type:** dispatch (quick item)
 - **Ledger:** 0034 · **Spec:** changes one detail of [0023](../specs/0023-full-view.md); this brief defines it
 - **Branch:** orch/0034-square-full-view-pads, from `main` · **Worktree:** created by T3 · **Port:** 5540
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -53,3 +53,12 @@ Open a draft PR against `main` and write `docs/handoffs/2026-12-28-0034-square-f
 
 ---
 ## Receiver ack
+
+2026-12-28, claude-opus-5-6. The full view gets one square pad size for the whole groove: the largest that fits its widest row, at most 44 px. It gets smaller only where the screen is too short for two rows, and then not below 16 px. The number of bars in a row doesn't change. Names and pads sit in the middle as one block, with every row starting at the same left edge, and headings, beat targets and the playhead move with it.
+
+Two readings I'm working from:
+
+- A groove with a single row has no next row to leave room for, so that row may use the whole height.
+- With more than eight tracks on a wide screen, pads still shrink towards 16 px so that two rows show, as their height does today.
+
+No questions.
