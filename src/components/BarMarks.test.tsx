@@ -20,8 +20,8 @@ function mount({ pageCount = 6, isPlaying = false, following = true, step = -1 }
   strip.className = 'endless-grid-strip';
   strip.innerHTML = '<i class="endless-label-spacer"></i>' + '<i class="endless-page-heading"></i>'.repeat(pageCount);
   const host = document.createElement('div');
-  scrollEl.append(strip, host);
-  document.body.append(scrollEl);
+  scrollEl.append(strip);
+  document.body.append(scrollEl, host);
   let left = 0;
   const max = LABEL + pageCount * PAGE - VIEW;
   Object.defineProperties(scrollEl, {

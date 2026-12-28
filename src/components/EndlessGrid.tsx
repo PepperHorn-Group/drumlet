@@ -215,10 +215,10 @@ export default function EndlessGrid({
   const stepsPerBar = beatsPerBar * stepsPerBeat;
   const playhead = fromGlobalStep(currentGlobalStep, stepsPerPage);
 
-  return (
+  const grid = (
     <div
       ref={setScrollEl}
-      className="endless-grid grid-scroll @container grid w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm"
+      className="endless-grid grid-scroll @container w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm"
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       onFocus={activatePad}
@@ -261,6 +261,12 @@ export default function EndlessGrid({
           </div>
         ))}
       </div>
+    </div>
+  );
+  // In the grid, the marks would make WebKit draw every scrolled frame more slowly.
+  return (
+    <>
+      {grid}
       {BarMarks && scrollEl && (
         <BarMarks
           scrollEl={scrollEl}
@@ -272,6 +278,6 @@ export default function EndlessGrid({
           following={following}
         />
       )}
-    </div>
+    </>
   );
 }

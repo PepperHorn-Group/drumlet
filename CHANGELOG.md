@@ -13,6 +13,13 @@ All notable changes to Drumlet are documented here.
 - A muted track is dimmed the same way in Paged, Endless, the player's grid and the
   full view. Its letters stay readable and its mute button keeps its full strength.
   Endless tells screen readers that a track is muted.
+- Endless draws a line at every bar, in the app, the player and the editor. A row
+  of slashes under the grid replaces its scroll bar, one for each bar or group of
+  bars. The ones in view light up. Tap or drag along them, or use the arrow keys, to
+  move. They hide while the groove plays, until you touch, point at or scroll the
+  grid.
+- Playback follows the groove again when you scroll the strip and then press Play.
+  Three or more scroll movements used to stop it.
 
 ### Added
 

@@ -200,12 +200,14 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
 
     // Chromium also sends moves when the strip scrolls under a still mouse.
     let mouse = '';
-    scrollEl.addEventListener('pointermove', ({ clientX, clientY }) => {
-      const at = `${clientX} ${clientY}`;
-      if (at !== mouse) show();
-      mouse = at;
-    }, options);
-    for (const type of ['pointerdown', 'focusin', 'keydown']) scrollEl.addEventListener(type, () => show(), options);
+    for (const element of [scrollEl, slider]) {
+      element.addEventListener('pointermove', ({ clientX, clientY }) => {
+        const at = `${clientX} ${clientY}`;
+        if (at !== mouse) show();
+        mouse = at;
+      }, options);
+      for (const type of ['pointerdown', 'focusin', 'keydown']) element.addEventListener(type, () => show(), options);
+    }
     scrollEl.addEventListener('scroll', () => onScroll(), options);
     scrollEl.setAttribute('data-bar-marks', '');
     return () => {
