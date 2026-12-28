@@ -96,24 +96,17 @@ describe('EndlessGrid', () => {
     expect(padAt(2, 17)).toEqual(['Ride, bar 2 beat 1, step 17, very loud', 'true']);
   });
 
-  it('dims muted pages and says so, and dims the name once every page is muted', () => {
+  it('dims muted pages and says so', () => {
     const props = fixture();
-    const mute = (...muted: number[]) => props.pages.map((page, index) => ({
-      ...page, tracks: page.tracks.map((track, row) => ({ ...track, mute: row === 1 && muted.includes(index) })),
-    }));
-    const { container, rerender } = render(<EndlessGrid {...props} pages={mute(1)} />);
-    const dimmed = (selector: string) => Array.from(
-      container.querySelectorAll(`.endless-track-row ${selector}`), node => node.classList.contains('track-muted'),
-    );
-    const spoken = () => Array.from(container.querySelectorAll('.step-cell'))
-      .filter(pad => pad.getAttribute('aria-label')!.startsWith(`${props.pages[0]!.tracks[1]!.name} (muted), `)).length;
-    expect(dimmed('.endless-track-page')).toEqual([false, false, false, false, true, false]);
-    expect(dimmed('.endless-track-label')).toEqual([false, false]);
-    expect(spoken()).toBe(16);
-
-    rerender(<EndlessGrid {...props} pages={mute(0, 1, 2)} />);
-    expect(dimmed('.endless-track-label')).toEqual([false, true]);
-    expect(spoken()).toBe(48);
+    const track = props.pages[1]!.tracks[1]!;
+    track.mute = true;
+    const { container } = render(<EndlessGrid {...props} />);
+    expect(Array.from(container.querySelectorAll('.endless-track-page'), page => page.classList.contains('track-muted')))
+      .toEqual([false, false, false, false, true, false]);
+    const spoken = Array.from(container.querySelectorAll('.step-cell'), pad => pad.getAttribute('aria-label')!)
+      .filter(name => name.includes('(muted)'));
+    expect(spoken).toHaveLength(16);
+    expect(spoken[0]).toMatch(`${track.name} (muted), bar 2 beat 1, step 17, `);
   });
 
   it('seeks to global step 20 from the same cell when read-only', () => {

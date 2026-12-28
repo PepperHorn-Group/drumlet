@@ -529,13 +529,17 @@
     --pad-veil: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil)), linear-gradient(var(--mute-veil), var(--mute-veil));
   }
 }
-.track-muted :is(.track-name-btn, .track-slim-title, .track-controls-row2),
-.track-muted > .endless-track-name,
+/* Only the name fades beside the pads. A faded control would look locked. */
+.track-muted :is(.track-name-btn, .track-slim-title),
 .full-view-track-label.track-muted {
   opacity: 0.55;
 }
+/* Endless has one name for all its pages, so it fades once they are all muted. */
+.endless-track-label:not(:has(~ .endless-track-page:not(.track-muted))) > .endless-track-name {
+  opacity: 0.55;
+}
 /* This label covers the pads that scroll under it, so only its stripe fades. */
-.endless-track-label.track-muted::before {
+.endless-track-label:not(:has(~ .endless-track-page:not(.track-muted)))::before {
   content: "";
   position: absolute;
   inset: 0 100% 0 -3px;

@@ -75,7 +75,7 @@ const EndlessTrackPage = memo(function EndlessTrackPage({
           key={step}
           data={track.steps[step]}
           sticking={track.sticking?.[step]}
-          name={track.mute ? `${track.name} (muted)` : track.name}
+          name={track.name + (track.mute ? ' (muted)' : '')}
           color={track.color}
           velMode={track.velMode}
           globalStep={toGlobalStep(pageIndex, step, stepsPerPage)}
@@ -236,7 +236,7 @@ export default function EndlessGrid({
         {tracks.map((track, trackIndex) => (
           <div className="endless-track-row contents" data-track-index={trackIndex} key={track.id}>
             <div
-              className={`endless-track-label ${STICKY_LABEL} flex items-center border-l-[3px] px-2 text-sm font-display font-semibold text-text ${pages.every(page => page.tracks[trackIndex]?.mute) ? 'track-muted' : ''}`}
+              className={`endless-track-label ${STICKY_LABEL} flex items-center border-l-[3px] px-2 text-sm font-display font-semibold text-text`}
               style={{ width: LABEL_WIDTH, borderLeftColor: track.color }}
               title={track.name}
             >
