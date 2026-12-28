@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0037 · **Brief:** [lead to claude](2026-12-28-0037-challenge-bar--lead-to-claude.md)
 - **Branch:** orch/0037-challenge-bar
-- **PR:** see the ledger or the PR list for this branch
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
 ## Return
