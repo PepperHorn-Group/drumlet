@@ -36,6 +36,7 @@ import { ACTION_KINDS, getFieldValue } from './plugins/librarySchema.js';
 import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
 import { PRACTICE_PLUGIN_ID } from './plugins/modePlugins.js';
+import { getSequenceDurationSeconds } from './plugins/timeline.js';
 import { readViewMode, writeViewMode, type ViewMode } from './state/viewMode.js';
 
 const PAD_KEYS = ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';'];
@@ -442,7 +443,7 @@ function Drumlet() {
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
     setPluginPerformerName, setPluginTurnLengthSteps,
-    openPluginModal, closePluginModal: closePluginModalBase, handleStartPlugin, handleRetryPlugin,
+    openPluginModal, closePluginModal: closePluginModalBase, stopPluginSession, handleStartPlugin, handleRetryPlugin,
     recordPadEvent, initFromSharedPayload,
   } = plugin;
 
@@ -1501,6 +1502,8 @@ function Drumlet() {
         sourceLabel={pluginSourceItem?.title ?? activePreset?.name ?? 'Current pattern'}
         onStart={handleStartPlugin}
         onRetry={handleRetryPlugin}
+        onStop={stopPluginSession}
+        runSeconds={pluginStatus === 'running' && isPlaying ? getSequenceDurationSeconds(state, pluginLoops) : null}
         shareUrl={pluginShareUrl}
         audioDisclaimer="Audio mode currently uses basic onset detection and loose alignment scoring. Pads and keyboard are the more reliable input path."
       />
@@ -1557,14 +1560,17 @@ function Drumlet() {
       )}
 
       {!embed && !libraryOpen && (
-        <SavePrompt
-          isDirty={isDirty}
-          patternName={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : null}
-          isUserSave={!!currentSaveId}
-          sourceKey={`${currentSaveId ?? activePreset?.sourcePreset ?? activePreset?.name ?? 'scratch'}:${state.pages[0]?.id ?? ''}`}
-          onSaveToBank={handleQuickSaveToBank}
-          onDownload={handleExport}
-        />
+        // The prompt lies over the pads. Hiding it keeps its space, so the page doesn't move.
+        <div className={`save-prompt-wrap ${pluginStatus === 'countdown' || pluginStatus === 'running' ? 'invisible' : ''}`}>
+          <SavePrompt
+            isDirty={isDirty}
+            patternName={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : null}
+            isUserSave={!!currentSaveId}
+            sourceKey={`${currentSaveId ?? activePreset?.sourcePreset ?? activePreset?.name ?? 'scratch'}:${state.pages[0]?.id ?? ''}`}
+            onSaveToBank={handleQuickSaveToBank}
+            onDownload={handleExport}
+          />
+        </div>
       )}
     </div>
   );
