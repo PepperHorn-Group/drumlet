@@ -1,4 +1,5 @@
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { flushSync } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.js';
 import { createInitialState, type SequencerState } from './state/sequencerReducer.js';
@@ -13,6 +14,8 @@ const { transport } = vi.hoisted(() => ({
     stop: vi.fn(),
   },
 }));
+
+vi.mock('react-dom', { spy: true });
 
 vi.mock('./audio/useTransport.js', () => ({
   useTransport: (ref: { current: SequencerState }) => {
@@ -248,10 +251,17 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
   });
 
   it.each([
-    ['a page tab', () => document.querySelectorAll('.page-tab[aria-pressed]')[1]!, false],
-    ['a pad', () => document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!, false],
-    ['a seek', () => document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!, true],
-  ])('keeps the page picked with %s the moment the dialog closes', async (_, target, padsOn) => {
+    ['a page tab', () => fireEvent.click(document.querySelectorAll('.page-tab[aria-pressed]')[1]!), false],
+    ['a pad', () => fireEvent.click(document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!), false],
+    ['a seek', () => fireEvent.click(document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!), true],
+    ['removing an earlier page', () => fireEvent.contextMenu(document.querySelector('.page-tab[aria-pressed]')!), false],
+  ])('keeps what %s did the moment the dialog closes', async (action, act, padsOn) => {
+    if (action === 'removing an earlier page') {
+      // With the second of three pages selected, its place in the list stays selected, now holding the third.
+      const saved = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+      saved.pages.push({ ...saved.pages[1]!, id: 'third-bar' });
+      localStorage.setItem('drumlet-state-v2', JSON.stringify({ ...saved, currentPageIndex: 1 }));
+    }
     transport.seek.mockImplementation((step: number) => {
       Object.assign(transport.position, { currentGlobalStep: step });
       (transport.state as SequencerState & { _onPageAdvance(page: number): void })._onPageAdvance(Math.floor(step / 16));
@@ -266,7 +276,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     dialog.close = () => {
       if (!dialog.open) return;
       close.call(dialog);
-      fireEvent.click(target());
+      act();
     };
 
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
@@ -274,6 +284,27 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     expect(transport.state?.currentPageIndex).toBe(1);
     expect(transport.position.currentGlobalStep).toBe(padsOn ? 16 : 5);
     transport.seek.mockReset();
+  });
+
+  it('flushes nothing for a pad tap, page click, seek or number key with no view to settle', () => {
+    render(<App />);
+    press('Endless');
+    const pad = (step: number) => document.querySelector(`.endless-grid [data-global-step="${step}"] .step-cell`)!;
+    vi.mocked(flushSync).mockClear();
+
+    const before = steps();
+    fireEvent.click(pad(0));
+    expect(steps()).not.toEqual(before);
+    fireEvent.click(document.querySelectorAll('.page-tab[aria-pressed]')[1]!);
+    expect(transport.state?.currentPageIndex).toBe(1);
+    fireEvent.keyDown(window, { key: '1' });
+    expect(transport.state?.currentPageIndex).toBe(0);
+    fireEvent.click(document.querySelector('.mobile-mode-btn')!);
+    transport.seek.mockClear();
+    fireEvent.click(pad(16));
+    expect(transport.seek).toHaveBeenCalledWith(16);
+
+    expect(flushSync).not.toHaveBeenCalled();
   });
 
   it('goes by when Close was tapped, not when the app got round to it', async () => {

@@ -71,3 +71,7 @@ All three findings of review 6528821770 are fixed. This replaces "Not a reason t
 ## Review round 4 fix (2026-12-28)
 
 - Closes the page-tab gap of review 6529068624, with pad taps and Endless seeks, which had it too: all restore and forget the place first, through `settleViewRef` in `App.tsx`. The new test's three cases failed on `5c71e2a` (page 0, expected 1) and pass now. It uses `flushSync`: without it, a pad tap after a beat tap during closing edited the wrong page (temporary check, not committed). `typecheck`, `build` pass, `lint` 0 errors and 2 old warnings, `npm test` 448 of 449 and `--behaviour` 16 of 17; both misses were timeouts at load 70 to 105 (the editor test; `Paged: the groove, tempo and loop`) and passed alone.
+
+## Review round 5 fix (2026-12-28)
+
+- Review 6529364375: the settle helper now returns early with no saved place, so ordinary pad taps, page clicks, seeks and number keys call no `flushSync` (5 calls on `58880a4`), and page removal settles first. Both new checks failed on `58880a4` and pass now; `typecheck`, `build` and `npm test` (451 of 451) pass, `lint` 0 errors and 2 old warnings; `--behaviour` not rerun.

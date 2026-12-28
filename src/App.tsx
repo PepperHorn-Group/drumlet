@@ -282,7 +282,9 @@ function Drumlet() {
   // position puts the place back first, or that would later undo it.
   useLayoutEffect(() => {
     settleViewRef.current = () => {
-      if (!document.querySelector('dialog.full-view[open]')) flushSync(() => handleFullViewChange(false));
+      // A flush can hold up notes, so only with a place to put back.
+      if (!placeBeforeView.current || document.querySelector('dialog.full-view[open]')) return;
+      flushSync(() => handleFullViewChange(false));
     };
   }, []);
   const handleEndlessSeek = useCallback((globalStep: number) => {
@@ -1342,7 +1344,10 @@ function Drumlet() {
           sectionHeadings={currentPage?.sectionHeadings}
           onSetPage={handleSetPage}
           onAddPage={() => dispatch({ type: 'ADD_PAGE' })}
-          onRemovePage={(i) => dispatch({ type: 'REMOVE_PAGE', pageIndex: i })}
+          onRemovePage={(i) => {
+            settleViewRef.current();
+            dispatch({ type: 'REMOVE_PAGE', pageIndex: i });
+          }}
           onSetStepsPerPage={(n) => dispatch({ type: 'SET_STEPS_PER_PAGE', stepsPerPage: n })}
           onSetSplitMode={handlePickSplit}
           onClearPage={() => dispatch({ type: 'CLEAR_PAGE' })}
