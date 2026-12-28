@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** dispatch (quick item)
 - **Ledger:** 0035 · **Spec:** none; this brief defines it
-- **Branch:** orch/0035-cool-light-theme, **from `origin/orch/0031-t1-akai-pads`** (`1ab0ac178fa9ff590d68b6830b42ddab15840205`), not from `main` · **Worktree:** created by T3 · **Port:** 5550
+- **Branch:** orch/0035-cool-light-theme, from `main` · **Worktree:** created by T3 · **Port:** 5550
 - **Status:** open
 
 ## Goal
@@ -13,7 +13,7 @@ The owner, 2026-12-28: "Can you take the golden ish tint off the light theme? Sh
 ## Context you need
 
 - The tint is in the light block at the top of `src/styles/hardware.css`: `--room-bg`, `--face-*`, `--well-*`, `--btn-*`, `--knob-*`, `--pad-rubber`, `--pad-off-*`, and warm shadow colours such as `rgba(50, 45, 35, …)`. The base tokens in `src/index.css` and `src/player/styles/tailwind.css` (`#FAFBFC`, `#FFFFFF`, `#E2E8F0`) are already cool.
-- PR #73 (0031, the new pads, not merged) set `--pad-rubber` to a warm `#E3D9C5`, to suit the cream panels. That reason goes away here, so the unlit pads need to go cool too. That's why you start from its branch. Your PR merges after it.
+- PR #73 (0031, the new pads, merged as `b981cde`) set `--pad-rubber` to a warm `#E3D9C5`, to suit the cream panels. That reason goes away here, so the unlit pads need to go cool too.
 - `hardware.css` also ships in the player package, so the groove player and editor change with the app. That is intended.
 - `DESIGN.md` calls the light theme "warm" in several places. The owner has now changed that.
 
@@ -36,7 +36,7 @@ The owner, 2026-12-28: "Can you take the golden ish tint off the light theme? Sh
 - [ ] Sampled from screenshots, the page background is close to white with a slight blue lean, and no large area looks grey.
 - [ ] Letters on every pad level, unlit pads included, stay at 4.5:1 or better, and text on panels and buttons is no worse than before. Control edges and focus rings that met 3:1 still do.
 - [ ] Unlit, softest lit in sky, and playhead on unlit can be told apart in a screenshot, side by side.
-- [ ] Dark theme screenshots match the base branch pixel for pixel. A registered light theme and a registered dark theme match too, or you explain each difference.
+- [ ] Dark theme screenshots match `main` pixel for pixel. A registered light theme and a registered dark theme match too, or you explain each difference.
 - [ ] Screenshots before and after in light at 390 and 1280 px: app Paged, Endless and full view, notation, start overlay, library and share dialogs, the player's message grid and full view, and the editor. Look at each one.
 - [ ] `verify:lib` passes. The static entry has 79 bytes to spare once #68 is in.
 - [ ] A preview for the owner: build a local merge of your branch with `origin/orch/0025-app-full-view`, plus `origin/orch/0034-square-full-view-pads` if that has been pushed. Copy it to `~/.local/state/drumlet-0031-pads/build-cool/` and say what it contains. The lead serves it. Don't write to `build/`, because 0034 uses it. Remove the merge worktree and don't push it.
@@ -49,7 +49,7 @@ Browser checks need `NODE_PATH=$HOME/piano-invaders/node_modules`, `PLAYWRIGHT_C
 
 ## Return
 
-Open a draft PR **against `orch/0031-t1-akai-pads`** and write `docs/handoffs/2026-12-28-0035-cool-light-theme--claude-to-lead.md` on your branch, with the evidence for each criterion. If CI doesn't run on a PR with that base, say so. The lead retargets it to `main` once #73 has merged.
+Open a draft PR against `main` and write `docs/handoffs/2026-12-28-0035-cool-light-theme--claude-to-lead.md` on your branch, with the evidence for each criterion.
 
 ---
 ## Receiver ack
