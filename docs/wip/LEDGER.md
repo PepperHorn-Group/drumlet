@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0036
+Next ID: 0037
 
 ## Active
 
@@ -29,6 +29,7 @@ Next ID: 0036
 | 0033 | Printable groove sheet: print a grid of your tracks, fill it in by hand, take a photo, and Drumlet plays it | proposed | child 0033-t0-r2 | codex/gpt-6.3-astra xhigh (T0) | orch/0033-t0-sheet-trial | — | created by T3 | 0033-t0-r1 | [spec](../specs/0033-groove-sheet.md) (draft) | [plan](../plans/0033-groove-sheet.md) | [handoff](../handoffs/2026-12-28-0033-t0-sheet-trial--lead-to-codex.md) | 2026-12-28 |
 | 0034 | [quick] Square pads in the full view | changes-requested | child 0034-fix-r1 | claudeAgent/claude-opus-5-6 high | orch/0034-square-full-view-pads | [#74](https://github.com/PepperHorn-Group/drumlet/pull/74) | created by T3 | 0034-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0034-square-full-view-pads--lead-to-claude.md) | 2026-12-28 |
 | 0035 | [quick] Light theme: white with a hint of light blue | changes-requested | child 0035-fix-r1 | claudeAgent/claude-opus-5-6 high | orch/0035-cool-light-theme | [#75](https://github.com/PepperHorn-Group/drumlet/pull/75) | created by T3 | 0035-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0035-cool-light-theme--lead-to-claude.md) | 2026-12-28 |
+| 0036 | [quick] Changing the player's groove shows the new one (S81) | dispatched | child 0036-impl-r1 | codex/gpt-6.2-sol high | orch/0036-groove-swap | — | created by T3 | 0036-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0036-groove-swap--lead-to-codex.md) | 2026-12-28 |
 
 ## Done / closed
 
@@ -155,9 +156,10 @@ Last health scan: never
 | S78 | improvement | The notes on `cell` and `cellHover` in the theme types give old defaults; unset, both now come from `card` and `text` | 0031 return handoff, round 3; `src/themes/types.ts:45` | S | right docs for theme authors | 0031 | do with 0029 |
 | S79 | improvement | A registered theme with see-through pad colours gets see-through letters (1.09:1). Force full opacity in the letter colour. Also use `cellHover` in the fallback for browsers without relative colours | PR #73 review r3; `src/styles/hardware.css:396`, `:400` | S | readable letters in any theme | 0031 review r3 | do with 0029, if the owner agrees |
 | S80 | improvement | 12/8 in sixteenths at 390 px breaks into rows of 22 and 2 steps, which forces 12 px pads. An even split allows about 24 px | 0034 return handoff; `src/player/rowLayout.ts` | S | readable pads for long bars on a phone | 0034 | sent with 0034-fix-r1, if it stays small |
-| S81 | risk | Changing the player's `groove` prop from one groove to another leaves the old one showing. Confirmed on main by 0034 review r1; the cause isn't known | 0034 return handoff | S | the right groove for any host. BeCreative is safe: it gives each groove its own `key` (`DrumletEmbed.tsx:99`) | 0034 | quick item after #74 |
+| S81 | risk | Changing the player's `groove` prop from one groove to another leaves the old one showing. Confirmed on main by 0034 review r1; the cause isn't known | 0034 return handoff | S | the right groove for any host. BeCreative is safe: it gives each groove its own `key` (`DrumletEmbed.tsx:99`) | 0034 | accepted: 0036 |
 
 ## Log
+2026-12-28 Owner: "Go", after the lead asked for "square pads good" and "light theme good" and proposed fixing S81. Taken as a yes to all three, and the owner was told so: #74 and #75 merge once approved with green CI, and S81 opens as 0036. It doesn't cover the 0.4.0 release or the new packages for 0033.
 2026-12-28 0034 [review r1](https://github.com/PepperHorn-Group/drumlet/pull/74#pullrequestreview-6529118000) (codex sol) at 18760b2: changes-requested. A 300,000-step groove crashes the full view (spread into Math.max), and a hand letter hides a split on a 12 px pad. Both sent as 0034-fix-r1, with S80. It merges cleanly with #68. S81 confirmed on main; it doesn't affect BeCreative, so 0.4.0 needn't wait for it.
 2026-12-28 0025 [review r4](https://github.com/PepperHorn-Group/drumlet/pull/68#pullrequestreview-6529068624) at 5c71e2a: the three findings are fixed. One low left: a page tab clicked just after closing jumps back. A few lines, sent as 0025-fix-r4.
 2026-12-28 0035 [review r1](https://github.com/PepperHorn-Group/drumlet/pull/75#pullrequestreview-6529017710) (codex sol) at 62fcf18: changes-requested. Medium: labels on the challenge tap pads in light were already unreadable (1.47:1) and slipped to 1.44:1. Low: old Dark Studio values in DESIGN.md. Also a loud button lip in registered light themes with a strong border. All three sent back as 0035-fix-r1, asking for 4.5:1 labels rather than the old value.
