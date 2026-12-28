@@ -4,7 +4,7 @@
 - **Type:** dispatch (quick item)
 - **Ledger:** 0040 · **Spec:** none; this brief defines it
 - **Branch:** orch/0040-endless-bar-marks, from `main` · **Worktree:** created by T3 · **Port:** 5600
-- **Status:** sent
+- **Status:** acked
 
 ## Goal
 
@@ -59,4 +59,15 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-29-0040-endless
 ---
 ## Receiver ack
 
-_(implementer restates the task here)_
+**Acked** 2026-12-29 by claude (latest:opus), on `orch/0040-endless-bar-marks` from `2341364`.
+
+- Endless gets an unbroken line down all tracks at every bar start. It is weaker than the page join, and pads keep their size and beat gaps.
+- Where the strip overflows, a row of marks under it replaces the native scroll bar: one mark per bar, or per 2, 4 or 8 bars when there are too many. Marks in view are lit, partly lit when partly in view, and the playing bar stands out. A page start is marked.
+- The row works as a scroll bar for touch, mouse, keyboard and screen readers. Using it while playing pauses following. The strip following the playhead does not.
+- While playing it fades out with its space and focus kept, and returns when the user acts on the grid. No fade under reduced motion.
+- Nothing about it renders React during playback or reads layout per pad. Late notes and frame rate are compared with `main` in WebKit.
+- The player loads the marks as a separate chunk, or goes without them if the entry limit can't be met. I won't raise the limit.
+- I'll draw slashes and dots, choose one, and give pictures of both.
+- `hardware.css`, `TrackControls.tsx`, `App.tsx`, `src/state/**` and `src/plugins/**` stay untouched.
+
+One thing the brief doesn't mention: the player's Paged view and the groove editor also draw `EndlessGrid`, so they get the lines and marks too. The app's Paged uses `Grid.tsx` and is unchanged.
