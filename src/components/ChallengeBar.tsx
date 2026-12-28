@@ -14,9 +14,6 @@ interface ChallengeBarProps {
 export default function ChallengeBar({ modeName, countdown, runSeconds, focusStop, onStop }: ChallengeBarProps) {
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
-  // The clock starts with the rhythm. A later tempo change or a press on the app's own Stop doesn't restart it.
-  const [total, setTotal] = useState(runSeconds);
-  if (total === null && runSeconds !== null) setTotal(runSeconds);
 
   useEffect(() => {
     (focusStop ? stopRef : barRef).current?.focus({ preventScroll: true });
@@ -42,7 +39,7 @@ export default function ChallengeBar({ modeName, countdown, runSeconds, focusSto
     >
       <div className="challenge-bar-row mx-auto flex h-13 max-w-[1280px] items-center gap-3 px-3 md:px-6">
         <span className="challenge-bar-name min-w-0 flex-1 truncate font-display text-base font-semibold text-text md:text-lg">{modeName}</span>
-        {total === null ? countdown > 0 && (
+        {runSeconds === null ? countdown > 0 && (
           <span className="challenge-bar-count flex shrink-0 items-baseline gap-2">
             <span className="challenge-bar-count-label legend-strong text-sm max-[359px]:sr-only">Count in</span>
             <span
@@ -53,7 +50,7 @@ export default function ChallengeBar({ modeName, countdown, runSeconds, focusSto
               {countdown}
             </span>
           </span>
-        ) : <RunProgress seconds={total} />}
+        ) : <RunProgress seconds={runSeconds} />}
         <button
           ref={stopRef}
           type="button"

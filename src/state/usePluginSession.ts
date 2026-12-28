@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeSequencerState } from './normalizeSequencerState.js';
 import { buildShareUrl } from './shareCodec.js';
-import { getModePlugin, PRACTICE_PLUGIN_ID } from '../plugins/modePlugins.js';
-import { DEFAULT_SCORE_POLICY } from '../plugins/timeline.js';
+import { getModePlugin, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
+import { DEFAULT_SCORE_POLICY, planPages, type ExpectedHit } from '../plugins/timeline.js';
 import type { AudioEngineApi } from '../audio/useAudioEngine.js';
-import type { SequencerState, Page } from './sequencerReducer.js';
+import type { SequencerState, Track } from './sequencerReducer.js';
 import type { ActivePreset } from './useLibraryActions.js';
+import type { RunControls } from './useRunTransport.js';
 
 // Plugin runtime + audio engine types stay loose until phase 2 / phase 4.
 type ModePlugin = {
@@ -25,11 +26,13 @@ const PRACTICE_ID = PRACTICE_PLUGIN_ID as string;
 type AudioEngine = Pick<AudioEngineApi, 'ensureRunning' | 'getContext' | 'instrumentsRef'>;
 
 interface SessionHandle {
+  expectedHits: ExpectedHit[];
   startCountIn: (bars: number) => Promise<number>;
   startAudioCapture: () => Promise<{ stop?: () => void }>;
   recordEvent: (event: { source: string; trackId: string; timeSec: number; confidence: number }) => void;
-  setReferenceTime?: (time: number) => void;
+  setReferenceTime: (time: number) => void;
   getDurationSeconds: () => number;
+  getEndSeconds: () => number;
   score: () => unknown;
 }
 
@@ -37,22 +40,36 @@ interface AudioFollowCore {
   createSession: (opts: {
     state: SequencerState;
     mode: string;
-    trackIds: string[] | null;
-    loops: number;
+    pages: number[];
     scorePolicy: typeof DEFAULT_SCORE_POLICY;
     audioEngine: Pick<AudioEngine, 'ensureRunning' | 'getContext'>;
   }) => SessionHandle;
 }
 
-/** `useTransport` submits each step this long before it sounds, in seconds, the first one included. */
+/** Time to submit a run's first notes before they sound, in seconds. */
 const RHYTHM_LEAD = 0.1;
-/** `useTransport` looks for steps to submit this often, in seconds. */
-const RHYTHM_TICK = 0.025;
 /** In seconds. */
 const FADE = 0.03;
 
+/** How long sound takes to come out, in seconds. Zero if the browser doesn't say, or says something no speaker does. */
+function getOutputDelay({ outputLatency }: AudioContext): number {
+  return outputLatency > 0 && outputLatency <= 1 ? outputLatency : 0;
+}
+
+/** What went wrong with the microphone, and what to do. */
+function describeMicrophoneError(error: unknown): string {
+  const { name } = error as Error;
+  if (name === 'NotAllowedError') {
+    return 'Drumlet isn’t allowed to use the microphone. Allow it in your browser’s settings for this site, then start again. Or set Input to Pads / Keyboard.';
+  }
+  if (name === 'NotFoundError') {
+    return 'There’s no microphone. Connect one, then start again. Or set Input to Pads / Keyboard.';
+  }
+  return 'The microphone didn’t start. Close other apps that use it, then start again. Or set Input to Pads / Keyboard.';
+}
+
 /**
- * Fades what's sounding and drops it, with any notes submitted but not yet due. smplr can't fade a kit's
+ * Fades what's sounding and drops it, with any notes smplr has that aren't yet due. smplr can't fade a kit's
  * samples itself: its `stop` cuts them off, which clicks.
  */
 async function silence(engine: AudioEngine) {
@@ -109,10 +126,12 @@ interface UsePluginSessionParams {
   audioEngine: AudioEngine;
   audioFollowCore: AudioFollowCore | null;
   state: SequencerState;
-  currentPage: Page | undefined;
+  /** Endless plays every page, from the first. */
+  endless: boolean;
   isPlaying: boolean;
   stop: () => void;
-  handlePlay: () => Promise<void> | void;
+  run: RunControls;
+  loadInstruments: (tracks: Track[]) => Promise<void>;
   activePreset: ActivePreset | null;
   setPlayMode: (mode: boolean) => void;
 }
@@ -123,10 +142,11 @@ export function usePluginSession({
   audioEngine,
   audioFollowCore,
   state,
-  currentPage,
+  endless,
   isPlaying,
   stop,
-  handlePlay,
+  run,
+  loadInstruments,
   activePreset,
   setPlayMode,
 }: UsePluginSessionParams) {
@@ -136,6 +156,9 @@ export function usePluginSession({
   const [pluginStatus, setPluginStatus] = useState<PluginStatus>('setup');
   const [pluginCountdown, setPluginCountdown] = useState(0);
   const [pluginResult, setPluginResult] = useState<unknown>(null);
+  const [pluginError, setPluginError] = useState('');
+  /** How long the rhythm of the run lasts, once it plays. */
+  const [pluginRunSeconds, setPluginRunSeconds] = useState<number | null>(null);
   const [pluginShareUrl, setPluginShareUrl] = useState('');
   const [pluginInputMode, setPluginInputMode] = useState<string>('pads');
   const [pluginLoops, setPluginLoops] = useState(1);
@@ -146,7 +169,8 @@ export function usePluginSession({
   const pluginSessionRef = useRef<SessionHandle | null>(null);
   const pluginCaptureRef = useRef<{ stop?: () => void } | null>(null);
   const pluginTimerRefs = useRef<number[]>([]);
-  const pluginReferenceTimeRef = useRef(0);
+  /** When the person hears the first step, on the audio clock. */
+  const pluginReferenceTimeRef = useRef<number | null>(null);
   const muteCountInRef = useRef<(() => void) | null>(null);
   /** Goes up when a session ends early, so whatever it was still waiting for can tell. */
   const sessionIdRef = useRef(0);
@@ -171,38 +195,40 @@ export function usePluginSession({
     if (pluginStatus === 'setup') applyModeDefaults(getModePluginFn(modeId)?.defaults);
   }, [applyModeDefaults, pluginStatus, selectedModeId]);
 
+  const selectInputMode = useCallback((inputMode: string) => {
+    setPluginInputMode(inputMode);
+    setPluginError('');
+  }, []);
+
   const clearPluginTimers = useCallback(() => {
     pluginTimerRefs.current.forEach((timerId) => window.clearTimeout(timerId));
     pluginTimerRefs.current = [];
   }, []);
 
-  const isPlayingRef = useRef(isPlaying);
-  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
-
   const silenceRef = useRef<Promise<void> | null>(null);
-  const stopRhythm = useCallback(() => {
-    stop();
+  const cutOff = useCallback(() => {
     silenceRef.current ??= silence(audioEngine).finally(() => { silenceRef.current = null; });
-    return silenceRef.current;
-  }, [audioEngine, stop]);
+  }, [audioEngine]);
 
   const endSession = useCallback(() => {
     sessionIdRef.current += 1;
+    run.release();
+    setPluginRunSeconds(null);
     clearPluginTimers();
     muteCountInRef.current?.();
     muteCountInRef.current = null;
     pluginCaptureRef.current?.stop?.();
     pluginCaptureRef.current = null;
     pluginSessionRef.current = null;
-    pluginReferenceTimeRef.current = 0;
-  }, [clearPluginTimers]);
+    pluginReferenceTimeRef.current = null;
+  }, [clearPluginTimers, run]);
 
   const stopPluginSession = useCallback(() => {
     endSession();
-    void stopRhythm();
+    cutOff();
     setPluginStatus('setup');
     setPluginCountdown(0);
-  }, [endSession, stopRhythm]);
+  }, [cutOff, endSession]);
 
   const openPluginModal = useCallback((modeId: string = PRACTICE_ID, sourceItem: { title?: string } | null = null) => {
     const modePlugin = getModePluginFn(modeId) ?? getModePluginFn(PRACTICE_ID);
@@ -213,6 +239,7 @@ export function usePluginSession({
     setSelectedModeId(modePlugin.manifest.id);
     applyModeDefaults(modePlugin.defaults);
     setPluginResult(null);
+    setPluginError('');
     setPluginShareUrl('');
     setPluginCountdown(0);
     setPluginStatus('setup');
@@ -232,10 +259,8 @@ export function usePluginSession({
     const session = pluginSessionRef.current;
     if (!session) return;
 
-    pluginCaptureRef.current?.stop?.();
-    pluginCaptureRef.current = null;
-
     const result = session.score();
+    endSession();
     const pluginMeta: PluginMeta = {
       modeId,
       inputMode: pluginInputMode,
@@ -253,10 +278,9 @@ export function usePluginSession({
     setPluginShareUrl(
       buildShareUrl(state, window.location.origin, pluginMeta as unknown as Record<string, unknown>) ?? ''
     );
-    pluginSessionRef.current = null;
-    pluginReferenceTimeRef.current = 0;
   }, [
     activePreset?.name,
+    endSession,
     pluginInputMode,
     pluginLoops,
     pluginPerformerName,
@@ -272,21 +296,33 @@ export function usePluginSession({
     endSession();
     const sessionId = sessionIdRef.current;
     const ended = () => sessionIdRef.current !== sessionId;
+    const fail = (error: unknown, message: string) => {
+      if (ended()) return;
+      console.error('[plugin] The run failed to start:', error);
+      stopPluginSession();
+      setPluginError(message);
+    };
     setPluginShareUrl('');
     setPluginResult(null);
+    setPluginError('');
 
     const sessionState = normalizeSequencerState(state);
     if (!sessionState) return;
 
-    void stopRhythm();
+    // Until the result shows, nothing else can play.
+    run.claim(stopPluginSession);
+    cutOff();
 
+    const pages = planPages(sessionState, {
+      everyPage: endless || selectedModePlugin.manifest.id === TELEPHONE_PLUGIN_ID,
+      loops: pluginLoops,
+    });
     const sessionEngine = createMutableEngine(audioEngine);
     muteCountInRef.current = sessionEngine.mute;
     const session = audioFollowCore.createSession({
       state: sessionState,
       mode: pluginInputMode,
-      trackIds: currentPage?.tracks?.filter((track) => !track.mute).map((track) => track.id) ?? null,
-      loops: pluginLoops,
+      pages,
       scorePolicy: DEFAULT_SCORE_POLICY,
       audioEngine: sessionEngine,
     });
@@ -308,72 +344,65 @@ export function usePluginSession({
 
     const countInDuration = await session.startCountIn(selectedModePlugin.defaults?.countInBars ?? 1);
     if (ended()) return;
-    const startTimerId = window.setTimeout(async () => {
-      setPluginStatus('running');
-      const ctx = await audioEngine.ensureRunning();
-      if (ended()) return;
-      const setReferenceTime = (time: number) => {
-        pluginReferenceTimeRef.current = time;
-        session.setReferenceTime?.(time);
-      };
-      setReferenceTime(ctx.currentTime);
-
+    const startRun = async () => {
       if (pluginInputMode === 'audio') {
-        const capture = await session.startAudioCapture();
-        if (ended()) {
-          capture?.stop?.();
+        try {
+          const capture = await session.startAudioCapture();
+          if (ended()) {
+            capture?.stop?.();
+            return;
+          }
+          pluginCaptureRef.current = capture;
+        } catch (error) {
+          fail(error, describeMicrophoneError(error));
           return;
         }
-        pluginCaptureRef.current = capture;
       }
 
-      // Play and Space work during the count-in, so the groove may be playing. Either way, start from the top.
-      if (isPlayingRef.current) await stopRhythm();
-      else stop();
-      if (ended()) return;
-      await handlePlay();
-      if (ended()) {
-        void stopRhythm();
+      let ctx: AudioContext;
+      try {
+        await loadInstruments([...new Set(pages)].flatMap((page) => sessionState.pages[page]!.tracks));
+        ctx = await audioEngine.ensureRunning();
+      } catch (error) {
+        fail(error, 'The sounds didn’t load. Check your connection, then start again.');
         return;
       }
+      if (ended()) return;
+
       const startsAt = ctx.currentTime + RHYTHM_LEAD;
-      setReferenceTime(startsAt);
-
+      const outputDelay = getOutputDelay(ctx);
       const duration = session.getDurationSeconds();
-      const endsAt = startsAt + duration;
-      const stepDuration = duration / (sessionState.pages.length * sessionState.stepsPerPage * pluginLoops);
-      const nextLoopSubmittedAt = endsAt - RHYTHM_LEAD;
-      // Halfway between submitting the last step and the next loop's first. 75 ms is enough for a late timer.
-      const margin = Math.min(0.075, Math.max(0, stepDuration - RHYTHM_TICK) / 2);
-      // Timers can run ahead of the sound on a busy device, so ask the audio clock.
-      const whenSoundReaches = (time: number, action: () => void) => {
-        const left = time - ctx.currentTime;
-        if (left <= 0) action();
-        else pluginTimerRefs.current.push(window.setTimeout(() => whenSoundReaches(time, action), left * 1000));
-      };
-      whenSoundReaches(nextLoopSubmittedAt - margin, () => {
-        // In time, the last notes can ring out. A timer that's later still has to take the next loop back.
-        if (ctx.currentTime < nextLoopSubmittedAt) stop();
-        else void stopRhythm();
-      });
-      whenSoundReaches(endsAt + 0.02, () => finalizePluginRun(selectedModePlugin.manifest.id));
-    }, countInDuration * 1000);
+      pluginReferenceTimeRef.current = startsAt + outputDelay;
+      session.setReferenceTime(startsAt + outputDelay);
+      setPluginStatus('running');
+      setPluginRunSeconds(duration);
+      run.play({ state: sessionState, pages, hits: session.expectedHits, duration, startsAt, outputDelay });
 
-    pluginTimerRefs.current.push(startTimerId);
+      const endsAt = startsAt + outputDelay + session.getEndSeconds();
+      // Timers can run ahead of the sound on a busy device, so ask the audio clock.
+      const finishOnTime = () => {
+        const left = endsAt - ctx.currentTime;
+        if (left <= 0) finalizePluginRun(selectedModePlugin.manifest.id);
+        else pluginTimerRefs.current.push(window.setTimeout(finishOnTime, left * 1000));
+      };
+      finishOnTime();
+    };
+    pluginTimerRefs.current.push(window.setTimeout(startRun, countInDuration * 1000));
   }, [
     audioEngine,
     audioFollowCore,
-    currentPage?.tracks,
+    cutOff,
     endSession,
+    endless,
     finalizePluginRun,
-    handlePlay,
+    loadInstruments,
     pluginInputMode,
     pluginLoops,
+    run,
     selectedModePlugin,
     setPlayMode,
     state,
-    stop,
-    stopRhythm,
+    stopPluginSession,
   ]);
 
   const handleRetryPlugin = useCallback(() => {
@@ -384,12 +413,13 @@ export function usePluginSession({
   }, [handleStartPlugin]);
 
   const recordPadEvent = useCallback((trackId: string) => {
-    if (pluginStatus !== 'running' || pluginInputMode !== 'pads' || !pluginSessionRef.current) return;
+    const referenceTime = pluginReferenceTimeRef.current;
+    if (pluginStatus !== 'running' || pluginInputMode !== 'pads' || !pluginSessionRef.current || referenceTime === null) return;
     const ctx = audioEngine.getContext();
     pluginSessionRef.current.recordEvent({
       source: 'pad',
       trackId,
-      timeSec: ctx.currentTime - pluginReferenceTimeRef.current,
+      timeSec: ctx.currentTime - referenceTime,
       confidence: 1,
     });
   }, [audioEngine, pluginInputMode, pluginStatus]);
@@ -419,6 +449,8 @@ export function usePluginSession({
     pluginStatus,
     pluginCountdown,
     pluginResult,
+    pluginError,
+    pluginRunSeconds,
     pluginShareUrl,
     pluginInputMode,
     pluginLoops,
@@ -427,7 +459,7 @@ export function usePluginSession({
     pluginTurnLengthSteps,
     selectedModePlugin,
     setSelectedModeId: selectMode,
-    setPluginInputMode,
+    setPluginInputMode: selectInputMode,
     setPluginLoops,
     setPluginTargetScore,
     setPluginPerformerName,

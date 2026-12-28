@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { AddToDrumlet } from './drumlet/AddToDrumlet.js';
 import { SequencerProvider, useSequencer } from './state/SequencerContext.js';
 import { useAudioEngine } from './audio/useAudioEngine.js';
-import { useTransport } from './audio/useTransport.js';
+import { useRunTransport } from './state/useRunTransport.js';
 import { exportToFile, importFromFile, loadDottlFromHash } from './state/projectSerializer.js';
 import { exportMidi } from './state/midiExport.js';
 import { maxLevel } from './audio/velocityConfig.js';
@@ -40,7 +40,6 @@ import { ACTION_KINDS, getFieldValue } from './plugins/librarySchema.js';
 import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
 import { PRACTICE_PLUGIN_ID } from './plugins/modePlugins.js';
-import { getSequenceDurationSeconds } from './plugins/timeline.js';
 import { readViewMode, writeViewMode, type ViewMode } from './state/viewMode.js';
 import { useFullView } from './player/useFullView.js';
 
@@ -145,7 +144,7 @@ function Drumlet() {
     },
   };
 
-  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop } = useTransport(stateRef, audioEngine);
+  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop, run } = useRunTransport(stateRef, audioEngine);
   const playingGlobalStep = isPlaying ? currentGlobalStep : -1;
   const pagedGridStep = isPlaying && currentPlayPage === state.currentPageIndex ? currentStep : -1;
   const loopGroove = state.loopGroove ?? true;
@@ -489,6 +488,14 @@ function Drumlet() {
     await audioEngine.loadTrackInstrument(track, { force: true });
   }, [audioEngine, soundPickerTrackIndex]);
 
+  const loadInstruments = useCallback(async (tracks: Track[]) => {
+    await Promise.all(tracks.map((t) => {
+      const buffer = customBuffersRef.current.get(t.id);
+      const tw = buffer ? { ...t, _audioBuffer: buffer } : t;
+      return audioEngine.loadTrackInstrument(tw);
+    }));
+  }, [audioEngine]);
+
   const handlePlay = useCallback(async () => {
     try {
       await startAudioIfNeeded();
@@ -499,27 +506,25 @@ function Drumlet() {
           ? [...new Map(pages.flatMap((page) => page.tracks.map((track) => [track.id, track] as const))).values()]
           : pages[currentPageIndex]?.tracks ?? [];
         console.log('[app] Verifying', tracks.length, 'instruments before play...');
-        await Promise.all(tracks.map((t) => {
-          const buffer = customBuffersRef.current.get(t.id);
-          const tw = buffer ? { ...t, _audioBuffer: buffer } : t;
-          return audioEngine.loadTrackInstrument(tw);
-        }));
+        await loadInstruments(tracks);
         console.log('[app] All instruments ready');
+        // A challenge may have started while they loaded.
+        if (run.isClaimed()) return;
       }
 
       toggle();
     } catch (err) {
       console.error('[app] handlePlay failed:', err);
     }
-  }, [isPlaying, audioEngine, toggle, startAudioIfNeeded]);
+  }, [isPlaying, loadInstruments, run, toggle, startAudioIfNeeded]);
 
   const plugin = usePluginSession({
-    audioEngine, audioFollowCore: audioFollowCore as never, state, currentPage,
-    isPlaying, stop, handlePlay, activePreset, setPlayMode,
+    audioEngine, audioFollowCore: audioFollowCore as never, state, endless,
+    isPlaying, stop, run, loadInstruments, activePreset, setPlayMode,
   });
   const {
     pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCountdown,
-    pluginResult, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
+    pluginResult, pluginError, pluginRunSeconds, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
     setPluginPerformerName, setPluginTurnLengthSteps,
@@ -1606,7 +1611,8 @@ function Drumlet() {
         onStart={handleStartPlugin}
         onRetry={handleRetryPlugin}
         onStop={stopPluginSession}
-        runSeconds={pluginStatus === 'running' && isPlaying ? getSequenceDurationSeconds(state, pluginLoops) : null}
+        runSeconds={pluginRunSeconds}
+        error={pluginError}
         shareUrl={pluginShareUrl}
         audioDisclaimer="Audio mode currently uses basic onset detection and loose alignment scoring. Pads and keyboard are the more reliable input path."
       />

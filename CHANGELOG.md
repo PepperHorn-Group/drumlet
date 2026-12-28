@@ -55,11 +55,17 @@ All notable changes to Drumlet are documented here.
 
 ### Fixed
 
-- A challenge always plays its rhythm, from the first step: on Retry, when the
-  groove was already playing, and when Play is pressed during the count-in. The
-  rhythm stops when the challenge ends.
-- Challenge scores are timed from the first note you hear. They were timed from
-  about 0.1 s before it, so playing with the rhythm scored as late.
+- A challenge always plays its rhythm, once through its loops and from the first
+  step: on Retry, when the groove was already playing, and when Play is pressed
+  during the count-in. Play and Space can't restart it before the score shows.
+- Challenge scores are timed from the notes you hear, and allow for the delay your
+  browser reports, such as on Bluetooth headphones. They were timed from about
+  0.1 s before the first note, so playing with the rhythm scored as late.
+- A challenge scores the pages it plays: the selected page in Paged, every page
+  from the selected one with Chain, and every page in Endless and Telephone.
+- If the microphone can't be used, a challenge returns to its settings and says
+  what to do.
+- Stop in a challenge also drops a swung note that hasn't sounded yet.
 - A long share link no longer pushes a challenge's score and buttons off the
   screen.
 - Changing the player's `groove` prop loads the new pattern, stops the previous

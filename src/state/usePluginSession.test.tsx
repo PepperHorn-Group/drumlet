@@ -1,13 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
-import { useCallback, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioEngineApi } from '../audio/useAudioEngine.js';
-import { useTransport } from '../audio/useTransport.js';
 import { audioFollowCorePlugin, type AudioFollowSession, type CreateSessionOptions } from '../plugins/audioFollowCore.js';
-import { CHALLENGE_PLUGIN_ID, PRACTICE_PLUGIN_ID } from '../plugins/modePlugins.js';
+import { CHALLENGE_PLUGIN_ID, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
 import type { ScoreResult } from '../plugins/timeline.js';
 import { createInitialState, type SequencerState } from './sequencerReducer.js';
 import { usePluginSession } from './usePluginSession.js';
+import { useRunTransport } from './useRunTransport.js';
 
 const createSession: (options: CreateSessionOptions) => AudioFollowSession = audioFollowCorePlugin.createSession;
 
@@ -15,15 +15,29 @@ const TRACK = 'kick';
 const COUNT_IN = 2_000;
 const RUN = 2_000;
 
-/** One bar of 4/4, with a hit on each beat unless told otherwise, played by the real transport on a fake clock. */
-function setup({ bpm = 120, steps = Array.from({ length: 16 }, (_, step) => step % 4 === 0 ? 3 : 0) } = {}) {
+const BAR = Array.from({ length: 16 }, (_, step) => step % 4 === 0 ? 3 : 0);
+/** smplr passes notes this close on to the browser, where `stop` can drop them. It queues the rest, and `stop` can't. */
+const SMPLR_LOOKAHEAD = 0.2;
+
+interface Options {
+  /** One bar each, in the order of the pages. Each page's track has its own id. */
+  bars?: number[][];
+  changes?: Partial<SequencerState>;
+  /** In seconds, as the browser reports it. */
+  outputLatency?: number;
+}
+
+/** 4/4 with a hit on each beat unless told otherwise, played by the real transport on a fake clock. */
+function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) {
   const base = createInitialState();
-  const state: SequencerState = {
-    ...base, bpm, stepValue: '1/16', stepsPerPage: 16, swing: 0, humanize: 0, currentPageIndex: 0,
-    pages: [{
+  const initial: SequencerState = {
+    ...base, bpm: 120, stepValue: '1/16', stepsPerPage: 16, swing: 0, humanize: 0, currentPageIndex: 0,
+    pages: bars.map((steps, page) => ({
       ...base.pages[0]!,
-      tracks: [{ ...base.pages[0]!.tracks[0]!, id: TRACK, mute: false, solo: false, steps }],
-    }],
+      id: `page-${page}`,
+      tracks: [{ ...base.pages[0]!.tracks[0]!, id: page === 0 ? TRACK : `${TRACK}-${page}`, mute: false, solo: false, steps }],
+    })),
+    ...changes,
   };
 
   const openedAt = Date.now();
@@ -33,6 +47,7 @@ function setup({ bpm = 120, steps = Array.from({ length: 16 }, (_, step) => step
   const ctx = {
     get currentTime() { return now(); },
     destination: speaker,
+    outputLatency,
     createGain() {
       const node = { connected: false };
       return Object.assign(node, {
@@ -48,7 +63,7 @@ function setup({ bpm = 120, steps = Array.from({ length: 16 }, (_, step) => step
     createOscillator: () => ({ frequency: {}, connect() {}, start() {}, stop() {} }),
   } as unknown as AudioContext;
 
-  let submitted: number[] = [];
+  let submitted: { page: number; time: number }[] = [];
   let fadedAt = Infinity;
   let clicks = 0;
   const instrument = {
@@ -60,37 +75,52 @@ function setup({ bpm = 120, steps = Array.from({ length: 16 }, (_, step) => step
         },
       },
     },
-    // Like smplr with a kit sample: notes to come never sound, and one that's sounding is cut off.
+    // Like smplr with a kit sample: a note the browser has never sounds, and one that's sounding is cut off.
     stop() {
-      if (now() < fadedAt && submitted.some((time) => time <= now() && time > now() - 0.4)) clicks += 1;
-      submitted = submitted.filter((time) => time <= now());
+      if (now() < fadedAt && submitted.some(({ time }) => time <= now() && time > now() - 0.4)) clicks += 1;
+      submitted = submitted.filter(({ time }) => time <= now() || time > now() + SMPLR_LOOKAHEAD);
     },
   };
+  const trackIds = initial.pages.map(({ tracks }) => tracks[0]!.id);
   const engine = {
     getContext: () => ctx,
     ensureRunning: vi.fn(async () => ctx),
-    triggerNote: (_track: unknown, _velocity: number, time: number) => { submitted.push(time); },
-    instrumentsRef: { current: new Map([[TRACK, { instrument, type: 'kit', key: TRACK }]]) },
+    triggerNote: (track: { id: string }, _velocity: number, time: number) => {
+      submitted.push({ page: trackIds.indexOf(track.id), time });
+    },
+    instrumentsRef: { current: new Map(trackIds.map((id) => [id, { instrument, type: 'kit', key: id }])) },
   } as unknown as AudioEngineApi;
+  const loadInstruments = vi.fn(async () => {});
 
   const hook = renderHook(() => {
+    const [state, setState] = useState(initial);
     const stateRef = useRef(state);
-    const transport = useTransport(stateRef, engine);
-    const { toggle } = transport;
-    const handlePlay = useCallback(async () => { toggle(); }, [toggle]);
+    stateRef.current = {
+      ...state,
+      _onPageAdvance: (currentPageIndex) => setState((previous) => ({ ...previous, currentPageIndex })),
+    };
+    const transport = useRunTransport(stateRef, engine);
     const session = usePluginSession({
-      audioEngine: engine, audioFollowCore: audioFollowCorePlugin as never, state, currentPage: state.pages[0],
-      isPlaying: transport.isPlaying, stop: transport.stop, handlePlay, activePreset: null, setPlayMode: vi.fn(),
+      audioEngine: engine, audioFollowCore: audioFollowCorePlugin as never, state, endless: state.playMode === 'groove',
+      isPlaying: transport.isPlaying, stop: transport.stop, run: transport.run, loadInstruments,
+      activePreset: null, setPlayMode: vi.fn(),
     });
-    return { transport, session };
+    return { transport, session, state };
   });
   act(() => hook.result.current.session.openPluginModal(PRACTICE_PLUGIN_ID));
+  const heard = (since: number) => submitted
+    .map(({ page, time }) => ({ page, time: time + outputLatency }))
+    .filter(({ time }) => time >= since - 0.001 && time <= now())
+    .sort((a, b) => a.time - b.time);
   return {
     engine,
+    loadInstruments,
     now,
     view: () => hook.result.current,
     /** Notes heard from `since` on, in seconds from it. */
-    heard: (since: number) => submitted.filter((time) => time >= since - 0.001 && time <= now()).map((time) => +(time - since).toFixed(2)),
+    heard: (since: number) => heard(since).map(({ time }) => +(time - since).toFixed(2)),
+    /** The page of each note heard from `since` on. */
+    pagesHeard: (since: number) => heard(since).map(({ page }) => page),
     clicks: () => clicks,
     countInAudible: () => clickOutputs.some((output) => output.connected),
     start: () => act(async () => { await hook.result.current.session.handleStartPlugin(); }),
@@ -101,7 +131,11 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const BEATS = [0, 0.5, 1, 1.5];
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('the rhythm of a run', () => {
   it('stops with a run that ends by itself, before the next loop sounds', async () => {
@@ -117,7 +151,7 @@ describe('the rhythm of a run', () => {
   });
 
   it.each([20, 120, 300])('plays every step once at %i bpm', async (bpm) => {
-    const app = setup({ bpm, steps: Array(16).fill(3) });
+    const app = setup({ bars: [Array(16).fill(3)], changes: { bpm } });
     await app.start();
     const beat = 60_000 / bpm;
     await wait(4 * beat);
@@ -159,23 +193,74 @@ describe('the rhythm of a run', () => {
     await wait(1_300);
     await act(async () => app.view().transport.toggle());
     await wait(COUNT_IN - 1_300);
-    // The groove from the count-in takes 40 ms to fade.
-    const start = app.now() + 0.14;
-    await wait(140);
+    const start = app.now() + 0.1;
+    await wait(100);
     for (let beat = 0; beat < 4; beat += 1) {
       act(() => app.view().session.recordPadEvent(TRACK));
       await wait(500);
     }
     await wait(100);
-    expect(app.heard(start - 0.14)).toEqual(BEATS.map((beat) => +(beat + 0.14).toFixed(2)));
+    expect(app.heard(start - 1.4)).toEqual(BEATS.map((beat) => +(beat + 1.4).toFixed(2)));
     expect(app.view().session).toMatchObject({ pluginStatus: 'results', pluginResult: { accuracy: 100 } });
     expect(app.view().transport.isPlaying).toBe(false);
     expect(app.clicks()).toBe(0);
   });
 });
 
+const result = (app: ReturnType<typeof setup>) => app.view().session.pluginResult as ScoreResult;
+
+describe('the transport during a session', () => {
+  it.each(['toggle', 'play'] as const)('ignores %s between the last step and the score', async (press) => {
+    const app = setup({ outputLatency: 0.08 });
+    await app.start();
+    await wait(COUNT_IN);
+    const start = app.now() + 0.18;
+    await wait(100 + RUN + 10);
+    expect(app.view().session.pluginStatus).toBe('running');
+    await act(async () => { await app.view().transport[press](); });
+    await wait(1_500);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'results' });
+    expect(app.view().transport.isPlaying).toBe(false);
+    expect(app.heard(start)).toEqual(BEATS);
+  });
+
+  it('ends the run on Stop or Space, like Stop on the bar', async () => {
+    const app = setup();
+    await app.start();
+    await wait(COUNT_IN + 700);
+    act(() => app.view().transport.toggle());
+    const stopped = app.now();
+    await wait(5_000);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'setup', pluginResult: null });
+    expect(app.heard(stopped)).toEqual([]);
+  });
+
+  it('plays the groove again once the result shows', async () => {
+    const app = setup();
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    const pressed = app.now();
+    act(() => app.view().transport.toggle());
+    await wait(700);
+    expect(app.view().transport.isPlaying).toBe(true);
+    expect(app.heard(pressed).length).toBeGreaterThan(0);
+  });
+
+  it('plays no extra loop when timers are late', async () => {
+    const app = setup({ bars: [Array(16).fill(3)] });
+    await app.start();
+    await wait(COUNT_IN);
+    const start = app.now() + 0.1;
+    // The page hangs from just before the last step until after the end.
+    await wait(1_850);
+    vi.setSystemTime(Date.now() + 400);
+    await wait(1_000);
+    expect(app.view().session.pluginStatus).toBe('results');
+    expect(app.heard(start)).toHaveLength(16);
+  });
+});
+
 describe('scoring', () => {
-  const result = (app: ReturnType<typeof setup>) => app.view().session.pluginResult as ScoreResult;
 
   it('rates pads played with the sound as perfect', async () => {
     const app = setup();
@@ -187,6 +272,83 @@ describe('scoring', () => {
     }
     await wait(100);
     expect(result(app).accuracy).toBe(100);
+  });
+
+  /** Taps the pad of the current page as each note is heard. */
+  async function playAlong(app: ReturnType<typeof setup>, delay: number, notes: number[]) {
+    let at = -delay * 1000 - 100;
+    for (const note of notes) {
+      await wait(note * 1000 - at);
+      at = note * 1000;
+      act(() => app.view().session.recordPadEvent(app.view().state.pages[app.view().state.currentPageIndex]!.tracks[0]!.id));
+    }
+  }
+
+  it.each([
+    ['80 ms', 0.08, 0.08], ['nothing', undefined, 0], ['a negative number', -1, 0], ['no number', NaN, 0], ['half a minute', 30, 0],
+  ])('goes by what the person hears when the browser reports a delay of %s', async (_what, outputLatency, delay) => {
+    const app = setup({ bars: [Array(16).fill(3)], outputLatency });
+    await app.start();
+    await wait(COUNT_IN);
+    await playAlong(app, delay, Array.from({ length: 16 }, (_, step) => step / 8));
+    await wait(500);
+    expect(result(app)).toMatchObject({ accuracy: 100, misses: [], extras: [] });
+    expect(result(app).matches.every(({ offsetMs }) => Math.abs(offsetMs) < 2)).toBe(true);
+  });
+
+  it('waits for the last note, however late it plays', async () => {
+    // The last step starts at 1.875 s. Swing and its split put the last hit at 2.03 s, after the last bar line.
+    const last = { v: 3, active: 4, s: { 4: [0, 0, 0, 3] } };
+    const app = setup({ bars: [[...Array(15).fill(0), last] as never], changes: { swing: 100 }, outputLatency: 0.08 });
+    await app.start();
+    await wait(COUNT_IN);
+    await playAlong(app, 0.08, [1.875 + 0.0625 + 0.09375]);
+    await wait(500);
+    expect(result(app)).toMatchObject({ accuracy: 100, misses: [], extras: [] });
+  });
+
+  it('counts humanized notes at the time they play', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const app = setup({ changes: { humanize: 100 } });
+    await app.start();
+    await wait(COUNT_IN);
+    const start = app.now() + 0.1;
+    await playAlong(app, 0, BEATS.map((beat) => beat + 0.03));
+    await wait(700);
+    expect(app.heard(start)).toEqual(BEATS.map((beat) => +(beat + 0.03).toFixed(2)));
+    expect(result(app).matches.filter(({ offsetMs }) => Math.abs(offsetMs) < 2)).toHaveLength(4);
+  });
+
+  const THREE = [BAR, BAR, BAR];
+  it.each([
+    ['the selected page, looped, without Chain', PRACTICE_PLUGIN_ID, { chainMode: false }, [1, 1]],
+    ['every page from the selected one with Chain', PRACTICE_PLUGIN_ID, { chainMode: true }, [1, 2, 0, 1, 2, 0]],
+    ['every page from the first in Endless', PRACTICE_PLUGIN_ID, { chainMode: false, playMode: 'groove' }, [0, 1, 2, 0, 1, 2]],
+    ['every page from the first in Telephone', TELEPHONE_PLUGIN_ID, { chainMode: false }, [0, 1, 2, 0, 1, 2]],
+  ] as const)('covers %s', async (_what, mode, changes, pages) => {
+    const app = setup({ bars: THREE, changes: { currentPageIndex: 1, ...changes } });
+    act(() => app.view().session.setSelectedModeId(mode));
+    act(() => app.view().session.setPluginLoops(2));
+    for (let round = 0; round < 2; round += 1) {
+      await app.start();
+      await wait(COUNT_IN);
+      const start = app.now() + 0.1;
+      await playAlong(app, 0, pages.flatMap((_, turn) => BEATS.map((beat) => turn * 2 + beat)));
+      await wait(700);
+      expect(app.pagesHeard(start)).toEqual(pages.flatMap((page) => BEATS.map(() => page)));
+      expect(result(app)).toMatchObject({ accuracy: 100, misses: [], extras: [] });
+      // The next round starts from the same page.
+      expect(app.view().state.currentPageIndex).toBe(1);
+    }
+  });
+
+  it('leaves out tracks that a solo silences', async () => {
+    const app = setup();
+    const page = app.view().state.pages[0]!;
+    page.tracks = [page.tracks[0]!, { ...page.tracks[0]!, id: 'snare', solo: true, steps: [3, ...Array(15).fill(0)] }];
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    expect(result(app).misses.map(({ trackId }) => trackId)).toEqual(['snare']);
   });
 
   it('gives the microphone the time of the first note', async () => {
@@ -212,7 +374,62 @@ describe('scoring', () => {
   });
 });
 
+describe('a run that can\'t start', () => {
+  it.each([
+    ['NotAllowedError', /isn’t allowed to use the microphone.*Allow it/],
+    ['NotFoundError', /no microphone.*Connect one/],
+    ['NotReadableError', /didn’t start.*Close other apps/],
+  ])('returns to the settings on %s and says what to do', async (name, message) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => { throw new DOMException('', name); } } });
+    const app = setup();
+    act(() => app.view().session.setPluginInputMode('audio'));
+    await app.start();
+    await wait(COUNT_IN + 100);
+    expect(app.view().session).toMatchObject({ pluginOpen: true, pluginStatus: 'setup', pluginInputMode: 'audio' });
+    expect(app.view().session.pluginError).toMatch(message);
+    await wait(RUN);
+    expect(app.heard(0)).toEqual([]);
+    act(() => app.view().session.setPluginInputMode('pads'));
+    expect(app.view().session.pluginError).toBe('');
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    expect(app.view().session.pluginStatus).toBe('results');
+  });
+
+  it('returns to the settings when a sound doesn\'t load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = setup();
+    app.loadInstruments.mockRejectedValueOnce(new Error('offline'));
+    await app.start();
+    await wait(COUNT_IN + 100);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'setup', pluginError: expect.stringMatching(/sounds didn’t load/) });
+  });
+});
+
 describe('Stop', () => {
+  // At 30 bpm in quarter notes, 100% swing plays step 2 a second after its place on the grid.
+  const SWUNG = { bars: [[0, 3, 0, 0]], changes: { bpm: 30, stepsPerPage: 4, stepValue: '1/4', swing: 100 } } as const;
+  const swung = () => setup({ ...SWUNG, bars: [[...SWUNG.bars[0]]] });
+
+  it('drops a swung note that is still far off', async () => {
+    const app = swung();
+    await app.start();
+    await wait(8_000 + 2_150);
+    act(() => app.view().session.stopPluginSession());
+    await wait(5_000);
+    expect(app.heard(0)).toEqual([]);
+  });
+
+  it('drops the swung note of a groove that a session stops', async () => {
+    const app = swung();
+    await act(async () => app.view().transport.toggle());
+    await wait(2_150);
+    await app.start();
+    await wait(5_000);
+    expect(app.heard(0)).toEqual([]);
+  });
+
   it.each([['the count-in', 700], ['the run', COUNT_IN + 700]])('ends %s with no score and keeps the settings', async (_when, ms) => {
     const app = setup();
     act(() => app.view().session.setSelectedModeId(CHALLENGE_PLUGIN_ID));

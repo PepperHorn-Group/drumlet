@@ -37,9 +37,6 @@ describe('PluginModal', () => {
     app.update({ status: 'running', countdown: 1 });
     app.update({ runSeconds: 64 });
     expect(bar()?.textContent).toContain('1:04 left');
-    // The rhythm can stop before the run ends. The clock carries on.
-    app.update({ runSeconds: null });
-    expect(bar()?.textContent).toContain('1:04 left');
 
     app.update({ status: 'results', countdown: 0, result });
     expect(bar()).toBeNull();
@@ -94,6 +91,13 @@ describe('PluginModal', () => {
     dialog.remove();
     app.update({ status: 'setup' });
     expect(app.announced()).toBe('Practice Follow stopped.');
+  });
+
+  it('shows and announces why a run could not start', () => {
+    const app = setup({ status: 'countdown', countdown: 1 });
+    app.update({ status: 'setup', error: 'There is no microphone.' });
+    expect(screen.getByRole('dialog').textContent).toContain('There is no microphone.');
+    expect(app.announced()).toBe('There is no microphone.');
   });
 
   it('keeps Space on Stop away from the app, and lets the pad keys through', () => {

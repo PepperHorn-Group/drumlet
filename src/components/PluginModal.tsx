@@ -40,6 +40,8 @@ interface PluginModalProps {
   onStop: () => void;
   /** How long the run lasts, or null while its rhythm isn't playing. */
   runSeconds: number | null;
+  /** Why the last run couldn't start, and what to do. */
+  error?: string;
   shareUrl?: string;
   audioDisclaimer?: string;
 }
@@ -71,6 +73,7 @@ function PluginSession({
   onRetry,
   onStop,
   runSeconds,
+  error,
   shareUrl,
   audioDisclaimer,
 }: PluginModalProps) {
@@ -79,12 +82,14 @@ function PluginSession({
   const isRunning = status === 'countdown' || status === 'running';
   const modeName = selectedMode?.manifest.name ?? '';
 
-  const [stopNotice, setStopNotice] = useState('');
-  const handleStop = () => {
-    setStopNotice(`${modeName} stopped.`);
-    onStop();
-  };
-  let announcement = stopNotice;
+  // Space and the transport's own Stop end a run too.
+  const [wasRunning, setWasRunning] = useState(isRunning);
+  const [hasStopped, setHasStopped] = useState(false);
+  if (wasRunning !== isRunning) {
+    setWasRunning(isRunning);
+    setHasStopped(status === 'setup');
+  }
+  let announcement = error || (hasStopped ? `${modeName} stopped.` : '');
   if (isRunning) announcement = countdown > 1 ? `${modeName} is starting. Count-in.` : 'Last beat.';
   else if (status === 'results' && result) announcement = `${modeName} finished. ${result.accuracy}%.`;
 
@@ -113,7 +118,7 @@ function PluginSession({
           countdown={countdown}
           runSeconds={runSeconds}
           focusStop={inputMode !== 'pads'}
-          onStop={handleStop}
+          onStop={onStop}
         />
       ) : (
         <div className="plugin-modal-layer contents" onClickCapture={guardTap}>
@@ -175,6 +180,7 @@ function PluginSession({
                     </button>
                   ))}
                 </div>
+                {error && <p className="plugin-error mt-2 text-sm font-medium text-text">{error}</p>}
                 {inputMode === 'audio' && (
                   <p className="plugin-audio-hint text-xs text-muted mt-2">{audioDisclaimer}</p>
                 )}
