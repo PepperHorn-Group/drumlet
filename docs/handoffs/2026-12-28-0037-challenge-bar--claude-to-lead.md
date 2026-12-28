@@ -7,7 +7,58 @@
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
-## Return
+## Fix round 1 (review of 20d215e)
+
+- **Outcome:** items 1 to 5 are fixed. Finding 4 is recorded as accepted.
+- **Code tested:** `5b7263cbdb91b5ea8344497d31af3934c7ea2405`, with `origin/main` merged at 3a844c8. The later commit is this handoff.
+- **Merge:** only CHANGELOG.md conflicted. I kept both sides.
+- **Shared files:** `playPosition.ts`, `useTransport.ts` and everything else the player and the editor use are untouched, so I didn't run `verify:lib`.
+
+### What was wrong, and the fix
+
+A run borrowed the groove's transport, guessed its start time, and used timers to stop it before the next loop. It now has its own small player, `src/state/useRunTransport.ts` (new), which wraps the transport in `App.tsx`. It plays the same list of notes that's scored, so it has nothing to play after the last one.
+
+1. **Transport (P1).** From the count-in until the score shows, the run holds the transport. Play, Space and seeking don't reach the groove. While the rhythm plays, Space and the transport's Stop end the run, like Stop on the bar. In the count-in, and between the last step and the score, they do nothing.
+2. **Swung note after Stop (P1).** smplr queues notes more than 0.2 s ahead, and its `stop` doesn't clear that queue. A run now submits each note 0.1 s before it sounds, swing included. Notes of the ordinary groove wait in `useRunTransport` until 0.15 s before, so starting a challenge can drop those too. Pressing the app's own Stop on an ordinary groove still leaves such a note, as on `main`.
+3. **Scoring clock (P2).** The run sets its own start time, so there's nothing to guess. The first step counts from that time plus `AudioContext.outputLatency`. Missing, zero, negative, not a number or over 1 s counts as no delay. Pads, keys and the microphone share this. The run ends when the last step has been heard, or 150 ms after the last note if that's later, so a late last hit still counts. The player has no alignment of display and sound to reuse: nothing in `src` or `packages` read the output delay. The playhead of a run now allows for it too.
+4. **Microphone (P2).** A refused, missing or busy microphone returns to the settings, with a message under Input that's also announced. A sound that fails to load does the same.
+5. **Pages (P2).** `planPages` in `timeline.ts` makes the one list of pages. Paged is the selected page, looped. Chain goes through every page from the selected one. Endless and Telephone play every page from the first.
+
+**Shared challenges.** The result is stored in the link and shown as stored. Nothing recomputes expected hits from it, and I found no other saved scores. A link opens on page 1, with Chain on if it has several pages, so Retry on an old link covers the same pages as before.
+
+### Evidence
+
+- **Failing on 20d215e, passing now.** I ran the new session tests against 20d215e's code, with the test setup adapted to its hook. 19 of the 38 failed there. They cover all five items, among them an extra loop when timers are late, 80 ms of delay, the 30 bpm swung note, each microphone error and each page plan. All 39 session tests pass now (one was added after).
+- **Browser, production build, headless Chromium.**
+  - Space and Play between the last step and the score: 4 notes played for a 4-note groove, and the transport stays idle behind the results.
+  - Stop with a swung note a second away: no note started, peak 0.0000.
+  - Pads pressed exactly as each note is heard: 100% with 80 ms, 0 and 30 s reported.
+  - All four page plans: 100%, no misses or extras, with a different track id on each page.
+  - Microphone: refusal, and an unsupported microphone, return to the settings. A fake microphone that hears each note 80 ms late scored 15 to 55 ms after the notes, as with no delay.
+  - Stop and Escape in the count-in and the run, Retry, full view and late taps pass. Each next session played exactly 16 notes; one played 20 before.
+  - Pads: 12 of 12 cases, 8 of 8 pads in the count-in and the run, all scored.
+- **Two checks failed under load, and I traced it.** Keys pressed right after the page opened sometimes made no sound (2 of 4, twice, and 7 of 8 pads once). In a rerun with logging, the only silent keys were in the runs where the sounds were still loading. `previewSound` skips a track that's still loading. That is in `useAudioEngine.ts` and unchanged from `main`.
+- **Verify.** Typecheck and build pass. Lint has 0 errors and the same 2 warnings in `AuthModal.tsx`. 514 tests pass in 34 files.
+- **Not tested:** real Bluetooth or other delayed output, a real microphone, and WebKit in this round.
+
+### Decisions made
+
+- **Finding 4.** The bar may cover grid cells when the page is scrolled. Following playback must never put the row being played under it. Nothing scrolls the page by itself in a run today: Paged doesn't follow, Endless follows sideways, and notation follows line by line only in the full view, which covers the bar. Recorded in DESIGN.md.
+- **A run keeps the tempo and notes it started with.** Changing them during a run used to change the sound but not the score.
+- **Humanize.** Notes are scored at the moved times they play at.
+- **Solo.** Tracks that a solo silences are no longer expected.
+- **Track ids.** Added pages give each track a new id, and hits on them were never expected. Rows now match across pages, as pads do.
+- **After a run in Paged, the page it started from is shown again**, so Retry plays the same thing.
+
+### Follow-ups
+
+- A challenge done on one page of several, without Chain, shares its result, but the link opens with Chain on, so the other person's Retry covers every page. Fixing it means adding the page plan to the link format.
+- A run that starts while sounds are still loading plays without those tracks, because `loadTrackInstrument` returns early for them.
+- The microphone is asked for after the count-in, so the prompt comes between it and the rhythm.
+
+## Return (round 1, at da77a77)
+
+Parts of this are out of date. Where it differs from the section above, that section is right.
 
 - **Outcome:** partial. Everything asked for works. One gap: the window still has serious colour contrast violations in its existing palette, which I left alone (see the accessibility entry).
 - **Code tested:** `da77a7717a4532ef54baa4a2b21ba6ddc624af17`, with `origin/main` merged at 75170a4 (#68, #74 and #75 included). Later commits touch only docs. After #75 merged I reran verify, the light layout and axe checks, and Rhythm Challenge's pad checks. The other browser checks ran on `215d661`, whose own code is the same but which lacks #75, a change of colours.
@@ -37,13 +88,12 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `da77a7717a4532ef54baa4a2b21ba6ddc624af17`: this branch alone, which includes #68, #74 and #75 through `main`. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `5b7263cbdb91b5ea8344497d31af3934c7ea2405`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
 
 ### Not tested
 
 - A real phone, a notch, a real microphone, or a screen reader.
 - Clicks by ear. The unit tests check that nothing is cut off before it has faded.
-- The end of a run on an overloaded machine. The rhythm stops 12 to 75 ms, depending on tempo, before the next loop is submitted. If a timer is later than that, the loop's first hit is faded out in about 40 ms and may be faintly heard. At a load of about 30 on 12 cores, 8 of 8 runs in one check never submitted it. In a later check with several browsers at once, 1 run did.
 
 ### Decisions made
 
@@ -58,8 +108,6 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Out-of-scope issues found
 
-- If the person refuses the microphone, the session waits for ever. The bar stays on "Count in 1" until Stop. From reading `startAudioCapture`, not tried.
-- Scoring expects every page in order (`buildExpectedHits` in `src/plugins/timeline.ts`), but Paged without chaining repeats one page. A challenge on a pattern with several pages can't be scored fairly there. From the code, not tried.
 - The first beat sounds about 0.1 s after the count-in leads you to expect it, because the transport starts that much after Play.
 - The app header is wider than an 812 px screen, by 369 px on `main`, so the page scrolls sideways.
 - A result that arrives while the full view is open waits behind it until the view is closed.
@@ -67,6 +115,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 ### For GBrain (lead to promote)
 
 - smplr 0.20: `Sampler` without `decayTime` has no release time, so `stop()` on a sounding note throws, and `stop({ time: 0 })` clicks. Fade `instrument.output.input.gain` first.
+- smplr 0.20 queues notes more than 0.2 s ahead, and `instrument.stop()` leaves that queue alone. Hold notes back and submit them later if they may need cancelling.
 - Under load, headless Chromium's audio clock and `setTimeout` drift apart by up to 0.5 s. End anything musical by `AudioContext.currentTime`.
 
 GBrain pages read: projects/drumlet.
