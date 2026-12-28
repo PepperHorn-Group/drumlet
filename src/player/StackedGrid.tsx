@@ -81,7 +81,10 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
         />
       ))}
       {letter && (
-        <span className={`full-view-pad-letter absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold leading-none ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}>
+        <span
+          className={`full-view-pad-letter absolute inset-0 flex items-center justify-center font-mono font-semibold leading-none ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}
+          style={{ fontSize: Math.min(14, size * 0.75) }}
+        >
           {letter}
         </span>
       )}
@@ -301,7 +304,7 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
     const stepsPerBeat = Math.max(1, Math.round(beat.beatsPerStep / unit.beatsPerStep));
     return { stepsPerPage, stepsPerBar: beatsPerBar * stepsPerBeat, stepsPerBeat };
   }, [beatsPerBar, noteValue, stepValue, stepsPerPage]);
-  const widest = useMemo(() => rowLayout({ width, pages: pages.length, ...meter }), [width, pages.length, meter]);
+  const fitted = useMemo(() => rowLayout({ width, pages: pages.length, ...meter }), [width, pages.length, meter]);
   const tracks = pages[0]!.tracks;
   const labelColumn = labelWidth(width);
   const labels = useMemo(() => {
@@ -311,11 +314,11 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
 
   // Leave room for the current row and the next one, if there is a next one.
   const room = Math.floor(
-    ((height - top) / Math.min(2, widest.length) - HEADING_HEIGHT - ROW_GAP) / Math.max(1, tracks.length) - PAD_GAP,
+    ((height - top) / Math.min(2, fitted.length) - HEADING_HEIGHT - ROW_GAP) / Math.max(1, tracks.length) - PAD_GAP,
   );
-  const padHeight = Math.min(widest[0]!.pitch - PAD_GAP, Math.max(MIN_PAD, room));
+  const padHeight = Math.min(fitted[0]!.pitch - PAD_GAP, Math.max(MIN_PAD, room));
   const pitch = padHeight + PAD_GAP;
-  const rows = useMemo(() => widest.map(row => ({ ...row, pitch })), [widest, pitch]);
+  const rows = useMemo(() => fitted.map(row => ({ ...row, pitch })), [fitted, pitch]);
   const blockWidth = labelColumn + Math.max(...rows.map(row => rowWidth(row, meter.stepsPerBeat)));
   const left = Math.max(ROW_PADDING, Math.floor((width - blockWidth) / 2));
   const rowHeight = Math.ceil(HEADING_HEIGHT + Math.max(MIN_TARGET, tracks.length * pitch) + ROW_GAP);

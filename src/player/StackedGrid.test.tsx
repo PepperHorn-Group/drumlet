@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+import { fireEvent, render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createNewPatternState, type SequencerState, type Step } from '../state/sequencerReducer.js';
+import StackedGrid from './StackedGrid.js';
+
+const BAR = 48;
+
+function groove(tracks: number, pages: number, steps = 16): SequencerState {
+  const state = createNewPatternState();
+  const [page] = state.pages;
+  const [track] = page!.tracks;
+  return {
+    ...state,
+    stepsPerPage: steps,
+    pages: Array.from({ length: pages }, (_, index) => ({
+      ...page!,
+      id: `page-${index}`,
+      tracks: Array.from({ length: tracks }, (_, id) => ({
+        ...track!, id: `track-${id}`, steps: new Array<Step>(steps).fill(id === 0 ? 3 : 0), sticking: 'RL'.repeat(steps / 2),
+      })),
+    })),
+  };
+}
+
+function show(state: SequencerState, width: number, height: number, step = 0) {
+  const onSeek = vi.fn();
+  const { container } = render(
+    <StackedGrid
+      state={state} step={step} isPlaying={false} scroller={document.createElement('div')}
+      width={width} height={height} top={BAR} onSeek={onSeek} onDrawn={() => {}}
+    />,
+  );
+  const all = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(selector));
+  return { all, onSeek };
+}
+
+const px = (value: string) => Number.parseFloat(value);
+const padSizes = (pads: HTMLElement[]) => new Set(pads.flatMap(pad => [pad.style.width, pad.style.height]));
+
+describe('StackedGrid', () => {
+  beforeEach(() => {
+    Element.prototype.scrollTo = () => {};
+    // Only the current row is drawn. The others wait for a frame.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+  });
+
+  it.each([
+    [320, 568, 13.9], [375, 812, 17.3], [390, 844, 18.3], [768, 1024, 18], [1280, 800, 33.6], [1920, 1080, 44],
+    // Too short for two rows of larger pads.
+    [812, 375, 18.9], [667, 375, 31.4],
+  ])('draws square pads at %i x %i', (width, height, size) => {
+    const { all } = show(groove(4, 4), width, height);
+    const pads = all('.full-view-pad');
+    expect(pads.length).toBeGreaterThan(0);
+    const sizes = padSizes(pads);
+    expect(sizes.size).toBe(1);
+    expect(px([...sizes][0]!)).toBeCloseTo(size, 0);
+  });
+
+  it('shrinks pads for a second row, but not below 16 px, and not when there is only one row', () => {
+    const size = (tracks: number, pages: number) => [...padSizes(show(groove(tracks, pages), 812, 375).all('.full-view-pad'))];
+    expect(size(8, 4)).toEqual(['16px']);
+    expect(size(16, 4)).toEqual(['16px']);
+    expect(size(8, 1)).toEqual(['36px']);
+  });
+
+  it('centres names and pads, and moves the beat targets and playhead with them', () => {
+    const { all, onSeek } = show(groove(4, 1), 1280, 800, 5);
+    const left = px(all('.full-view-row')[0]!.style.paddingLeft);
+    // 112 px of names, then 16 pads of 44 px with their gaps.
+    expect(left).toBe(Math.floor((1280 - 112 - 16 * 46 - 3 * 2) / 2));
+    const beats = all('.full-view-beats')[0]!;
+    expect(px(beats.style.left)).toBe(left + 112);
+    expect(all('.full-view-playhead')[0]!.style.transform).toBe(`translateX(${left + 112 + 5 * 46 + 2}px)`);
+
+    const beat = all('.full-view-beat')[2]!;
+    expect(px(beat.style.left)).toBe(8 * 46 + 2 * 2);
+    vi.spyOn(beats, 'getBoundingClientRect').mockReturnValue({ left: left + 112 } as DOMRect);
+    fireEvent.click(beat, { detail: 1, clientX: left + 112 + 9 * 46 + 4 + 20 });
+    expect(onSeek).toHaveBeenLastCalledWith(9);
+  });
+
+  it('keeps letters inside the smallest pads', () => {
+    const letterSize = (width: number) => px(show(groove(4, 2), width, 800).all('.full-view-pad-letter')[0]!.style.fontSize);
+    expect(letterSize(320)).toBeLessThan(11);
+    expect(letterSize(1280)).toBe(14);
+  });
+});

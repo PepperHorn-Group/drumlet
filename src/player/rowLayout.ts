@@ -19,7 +19,7 @@ export function labelWidth(width: number) {
   return width < 600 ? 44 : 112;
 }
 
-export function rowWidth({ steps, pitch }: Omit<Row, 'start'>, stepsPerBeat: number) {
+export function rowWidth({ steps, pitch }: Row, stepsPerBeat: number) {
   return steps * pitch + BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1);
 }
 

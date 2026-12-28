@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowLayout, shortLabels } from './rowLayout.js';
+import { rowLayout, rowWidth, shortLabels } from './rowLayout.js';
 
 type Case = [width: number, stepsPerBar: number, stepsPerBeat: number, steps: number[], pitch: number];
 
@@ -19,6 +19,16 @@ describe('rowLayout', () => {
     expect(rows.map(row => row.steps)).toEqual(steps);
     expect(rows.map(row => row.start)).toEqual(steps.map((_, index) => steps.slice(0, index).reduce((a, b) => a + b, 0)));
     expect(Math.round(rows[0]!.pitch * 10) / 10).toBe(pitch);
+  });
+
+  it('gives short rows the pitch of the widest row, up to the largest pad', () => {
+    const layout = (width: number, stepsPerPage: number) =>
+      rowLayout({ width, pages: 3, stepsPerPage, stepsPerBar: 16, stepsPerBeat: 4 });
+    const mixed = layout(375, 24);
+    expect(mixed.map(row => row.steps)).toEqual([16, 8, 16, 8, 16, 8]);
+    expect(new Set(mixed.map(row => row.pitch)).size).toBe(1);
+    expect(rowWidth(mixed[0]!, 4)).toBeCloseTo(375 - 44 - 16);
+    expect(layout(1920, 16).map(row => row.pitch)).toEqual([46, 46]);
   });
 
   it('breaks a bar at a beat, and lets a beat that is too wide have its own row', () => {
