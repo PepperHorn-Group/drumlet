@@ -13,7 +13,7 @@
 /* ---- bar lines ----------------------------------------------------------- */
 
 /* A line in the beat gap before a bar's first pads. It reaches over the row's padding to the
-   next row's line. Page joins are twice as wide and darker. */
+   next row's line. Page joins are twice as wide and stand out more in every theme. */
 .endless-bar-start {
   position: relative;
 }
@@ -27,6 +27,15 @@
 @media (min-width: 768px) {
   .endless-bar-start::before {
     left: 2.5px;
+  }
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  .endless-bar-start::before {
+    background: color-mix(in srgb, var(--color-text) 35%, var(--color-card));
+  }
+  .endless-page-join,
+  .endless-track-page-join {
+    border-color: color-mix(in srgb, var(--color-text) 50%, var(--color-card));
   }
 }
 
