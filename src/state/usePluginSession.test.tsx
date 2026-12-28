@@ -342,6 +342,14 @@ describe('scoring', () => {
     }
   });
 
+  it('plays once when the Loops field is empty', async () => {
+    const app = setup();
+    act(() => app.view().session.setPluginLoops(0));
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    expect(result(app).misses).toHaveLength(4);
+  });
+
   it('leaves out tracks that a solo silences', async () => {
     const app = setup();
     const page = app.view().state.pages[0]!;

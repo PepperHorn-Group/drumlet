@@ -315,7 +315,7 @@ export function usePluginSession({
 
     const pages = planPages(sessionState, {
       everyPage: endless || selectedModePlugin.manifest.id === TELEPHONE_PLUGIN_ID,
-      loops: pluginLoops,
+      loops: Math.max(1, pluginLoops),
     });
     const sessionEngine = createMutableEngine(audioEngine);
     muteCountInRef.current = sessionEngine.mute;
