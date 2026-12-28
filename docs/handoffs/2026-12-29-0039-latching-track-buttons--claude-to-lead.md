@@ -12,6 +12,14 @@
 
 **Outcome: done.** Mute, solo and velocity are rubber caps in a dark slot. A press pushes the cap all the way in. On, it stays in, 1 px short of the bottom, and lights all over. The LEDs are gone. The first round's checks are on d960f79. Fix round 1 is on f936ab8 and replaces what it repeats.
 
+### Merge of main after #77
+
+Merged origin/main (5f54434) with `-Xignore-all-space`. There were no conflicts left to settle. In `TrackControls.tsx`, #77's `GrooveLock` wraps solo and velocity, and mute stays outside it. The option dropped #77's indentation inside those wrappers, so I put it back. Nothing else changed.
+
+- **In a challenge**, during the count-in and the run, solo and velocity are dimmed to 50% and can't be pressed or focused. Mute stays at full strength, toggles and latches. This was checked with real presses, a mouse at 1280 and touch at 390, light and dark: 368 of 368 checks pass in Chromium and 368 of 368 in WebKit. In WebKit at 1280 the count-in ended before its checks did.
+- **Afterwards** all three work again once Edit is pressed. A challenge leaves the app in pad mode, where these buttons look free and ignore presses. They were ignored there before #77 too, and this item doesn't change it.
+- **Checks:** typecheck, lint (the 2 existing warnings), build, `build:lib`, `verify:lib` and 578 of 578 tests pass. The static entry is 30,706. `style.css` is 66,242 bytes, byte for byte the same as main's. The preview on 5517 is this build.
+
 ### Fix round 3: review of 0ba8487
 
 **P2, grey ink next to the threshold: fixed.** Only the ink and rim lines in `latch.css` changed. The factor is now `1e12`, not `1e6`, with a small offset. Browsers hold `y` in steps of about 1.5e-8 near 0.18, so no colour lands between black and white, and a tie goes to white. The rim is worked out from the ink. It uses only `calc()` and `clamp()`, so the `@supports` test is unchanged.
