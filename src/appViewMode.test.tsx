@@ -199,7 +199,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
   const steps = () => transport.state!.pages.map(page => page.tracks.map(track => track.steps));
 
   it('ignores shortcuts that edit or change page, and keeps the ones for playback', async () => {
-    render(<App />);
+    const app = render(<App />);
     press('Endless');
     fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
     const before = steps();
@@ -220,6 +220,8 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    // The dialog can go a frame before App's key handler catches up. React runs pending effects before it renders again.
+    app.rerender(<App />);
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(steps()).not.toEqual(before);

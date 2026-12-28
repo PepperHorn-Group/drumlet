@@ -32,3 +32,19 @@ All on `2a27e1e`, on the shared dev machine at load 80 to 100 (12 cores).
 
 ## Follow-ups
 - `Paged with chaining: closing` can fail on a heavily loaded machine: its first-lit-pad read seems to arrive a step late. The log didn't record which pad it saw.
+
+## CI fix round (2026-12-28)
+
+- **Failure:** CI run 52266342629 on `5ceb288`, `appViewMode.test.tsx:225`, "ignores shortcuts that edit or change page…".
+- **Cause:** the dialog leaves the DOM before the passive effect in `App.tsx` has swapped the `window` key handler, so the old handler (`fullViewOpen` true) ignores Ctrl+Z. The two presses are synchronous, so both are ignored, not only the first.
+- **Fix:** `app.rerender(<App />)` after the close wait. React runs pending effects before it renders again. No sleep, same assertions, `src/App.tsx` unchanged.
+
+### Proof of done
+- **Broken case:** with the close wait temporarily replaced by a `MutationObserver` that resumes at the removing mutation, the test failed at the last assertion, and tempo and steps were unchanged after each press. Adding the `rerender` to that same harness made it pass.
+- **20 runs of the file:** 20 passed, 8 of 8 tests each, at load 73 to 117.
+- **Gates:** `typecheck` passes, `lint` has 0 errors and the same 2 warnings. Full `npm test`: 443 of 444; the same `DrumletEditor.test.tsx` 90 s timeout, and that file alone passes 10 of 10.
+- **A person's key press:** in the built app (Chromium, load about 87) the handler was swapped after one frame in 8 of 8 closes, 6 to 80 ms after the dialog went. Not a reason to change the app.
+
+### Other places
+- **Other tests in the file:** no same gap. Their next steps are React handlers, which run pending effects first, or read what App's layout effect has already set. Opening is safe because the controls arrive in a later render.
+- **`app-full-view.check.mjs`, `Paged with chaining: closing`:** not this gap, since no `window` key handler is involved. Its `firstPad` reads whichever pad is lit at the next frame. An 800 ms stall after Play made it read `bar 3 beat 1, step 2` instead of `step 1`, which would fail that assertion. That this caused the earlier miss is likely, not proven: the log didn't record the pad. Not changed.
