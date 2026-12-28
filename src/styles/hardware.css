@@ -66,6 +66,10 @@
   /* the least track colour in a lit pad */
   --pad-floor: 20%;
 
+  /* latching track buttons: the unlit cap and the wall under it */
+  --latch-cap: #F7FBFD;
+  --latch-wall: #9DB2C1;
+
   /* laid over a muted track's pads: the card, or the Paged grid's faceplate */
   --mute-veil: rgba(255, 255, 255, 0.6);
   --mute-veil-face: rgba(240, 246, 251, 0.6);
@@ -119,6 +123,8 @@
   --pad-sheen: rgba(255, 255, 255, 0.11);
   /* enough for dark letters to read on the quietest pad */
   --pad-floor: 40%;
+  --latch-cap: #414B61;
+  --latch-wall: #20263A;
   --mute-veil: rgba(30, 42, 71, 0.6);
   --mute-veil-face: rgba(35, 42, 58, 0.6);
 
@@ -149,6 +155,8 @@
   --pad-off-solid: var(--color-cell, #FFFFFF);
   --pad-rubber: var(--color-cell, var(--color-card));
   --pad-wall: var(--color-border);
+  --latch-cap: var(--color-card-elevated);
+  --latch-wall: var(--color-border);
   /* A flat middle: on a mid-grey, neither black nor white reads on both the
      lighter and the darker part of a dome. */
   --pad-dome: 0%;
@@ -170,6 +178,8 @@
     --pad-rubber: var(--color-cell, color-mix(in srgb, var(--color-text) 14%, var(--color-card)));
     --pad-rubber-hover: var(--color-cell-hover, color-mix(in srgb, var(--color-text) 9.3%, var(--pad-rubber)));
     --pad-wall: color-mix(in srgb, black 42%, var(--pad-rubber));
+    --latch-cap: color-mix(in srgb, var(--color-text) 8%, var(--color-card-elevated));
+    --latch-wall: color-mix(in srgb, black 42%, var(--latch-cap));
     --mute-veil: color-mix(in srgb, var(--color-card) 60%, transparent);
     --mute-veil-face: var(--mute-veil);
   }
@@ -242,6 +252,102 @@
 .hw-led.hw-led-on {
   background: currentColor;
   box-shadow: 0 0 6px 1px currentColor, inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* ---- latching track buttons ---------------------------------------------- */
+
+/* Mute, solo and velocity: a rubber cap in a dark slot. Off, it stands up on its
+   wall. A press pushes it all the way in. On, it stays most of the way in and
+   lights all over. Like the pads, nothing fades. Inline, --latch-color is the
+   light. */
+.latch-btn {
+  --latch-side: 3px;
+  --latch-sink: 0px;
+  --latch-drop: var(--latch-sink);
+  --latch-ink: var(--color-text);
+  --latch-face: var(--latch-cap);
+  --latch-under: var(--latch-wall);
+  --latch-top: linear-gradient(var(--latch-face), var(--latch-face));
+  --latch-foot: calc(1px + var(--latch-side) - var(--latch-drop));
+  position: relative;
+  isolation: isolate;
+  border-radius: 7px;
+  padding: calc(1px + var(--latch-drop)) 1px var(--latch-foot);
+  background: var(--pad-gap);
+  color: var(--latch-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.track-mobile-panel .latch-btn {
+  --latch-side: 4px;
+  border-radius: 10px;
+}
+.latch-btn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(1px + var(--latch-drop)) 1px var(--latch-foot);
+  border-radius: 6px;
+  background: var(--latch-shade, none), var(--latch-top);
+  box-shadow: 0 calc(var(--latch-side) - var(--latch-sink)) 0 var(--latch-under);
+}
+.track-mobile-panel .latch-btn::before {
+  border-radius: 9px;
+}
+.latch-on {
+  --latch-sink: calc(var(--latch-side) - 1px);
+  --latch-ink: #000;
+  --latch-face: var(--latch-color);
+  --latch-under: var(--latch-color);
+}
+.latch-btn:is(:active:hover, [data-down]) {
+  --latch-sink: var(--latch-side);
+}
+.latch-btn:is(.latch-on, :active:hover, [data-down]) {
+  --latch-shade: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 4px);
+}
+/* Close in: the track's column clips whatever is further out. */
+.latch-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  .latch-btn {
+    --latch-top: radial-gradient(farthest-corner at 50% 36%,
+      color-mix(in srgb, white var(--pad-dome), var(--latch-face)) 0%,
+      var(--latch-face) 55%,
+      color-mix(in srgb, black 9%, var(--latch-face)) 100%);
+  }
+  .latch-on {
+    --latch-under: color-mix(in srgb, black 30%, var(--latch-face));
+    --latch-top: radial-gradient(closest-side, var(--latch-face) 62%, color-mix(in srgb, white 20%, var(--latch-face)) 100%);
+    background: color-mix(in srgb, var(--latch-face) 30%, var(--pad-gap-lit));
+  }
+  .latch-soft {
+    --latch-face: color-mix(in srgb, var(--latch-color) 60%, var(--latch-cap));
+  }
+  @media (hover: hover) {
+    .latch-btn:not(.latch-on):hover {
+      --latch-face: color-mix(in srgb, white 5%, var(--latch-cap));
+    }
+  }
+}
+@supports (color: color(from red xyz-d65 y y y)) {
+  /* Black or white, whichever reads better on the cap. */
+  .latch-on,
+  :root[data-theme-custom] .latch-btn {
+    --latch-ink: color(from var(--latch-face) xyz-d65 calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) calc((0.18 - y) * 1e6) / 1);
+  }
+}
+@supports not (color: color(from red xyz-d65 y y y)) {
+  :root[data-theme-custom] .latch-btn {
+    --latch-ink: var(--pad-plain-ink);
+    --latch-shade: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil));
+  }
+}
+/* The cap keeps its place. The wall still sinks, so on and off look different. */
+@media (prefers-reduced-motion: reduce) {
+  .latch-btn {
+    --latch-drop: 0px;
+  }
 }
 
 /* ---- knobs (see components/Knob.tsx) ------------------------------------- */
