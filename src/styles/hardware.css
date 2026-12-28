@@ -116,6 +116,8 @@
 
   --pad-off-solid: #2A3142;
   --pad-bloom-strength: 70%;
+  /* tap pads lighter than this luminance keep all the shade at their ends */
+  --pad-ease: (0.235 - y) / 0.02;
 }
 
 /* Custom (registered) themes: applyTheme sets data-theme-custom and
@@ -516,13 +518,13 @@
   outline-offset: 2px;
 }
 
-/* White legends don't read on most colours in a light theme, so the name and icon
-   take the pad's own ink. The key hint's badge is half white: black reads on it
-   over any colour. */
-:root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > * {
+/* White legends don't read on most colours, so the name and icon take the pad's
+   own ink. The key hint's badge is half white: black reads on it over any
+   colour. */
+.mpc-pad > * {
   color: var(--pad-ink);
 }
-:root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > .mpc-pad-key {
+.mpc-pad > .mpc-pad-key {
   color: #000;
   background: rgba(255, 255, 255, 0.5);
 }
@@ -530,9 +532,9 @@
   /* A long name crosses the bright middle and the shaded ends. White ink needs
      the middle no lighter than the pad. Black ink on a pad only just light
      enough for it needs the ends no darker. */
-  :root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad {
+  .mpc-pad {
     --shine: clamp(0, (y - 0.18) * 1e6, 1);
-    --ease: clamp(0, min((y - 0.18) * 1e6, (0.3 - y) / 0.06), 1);
+    --ease: clamp(0, min((y - 0.18) * 1e6, var(--pad-ease, (0.3 - y) / 0.06)), 1);
     --pad-shine: color(from var(--pad-lit) xyz-d65
       calc(x + var(--shine) * (0.9505 - x)) calc(y + var(--shine) * (1 - y)) calc(z + var(--shine) * (1.0891 - z)));
     --pad-shade: color(from var(--pad-lit) xyz-d65
@@ -541,7 +543,7 @@
 }
 @supports not (color: color(from red xyz-d65 y y y)) {
   /* The ink is always black, so every legend gets a badge. */
-  :root:not([data-theme="dark"], [data-theme-mode="dark"]) .mpc-pad > * {
+  .mpc-pad > * {
     background: rgba(255, 255, 255, 0.5);
     border-radius: 6px;
   }
