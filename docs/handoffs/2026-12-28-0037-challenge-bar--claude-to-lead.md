@@ -10,7 +10,7 @@
 ## Return
 
 - **Outcome:** partial. Everything asked for works. One gap: the window still has serious colour contrast violations in its existing palette, which I left alone (see the accessibility entry).
-- **Code tested:** `215d661a53fccca15ab6e1b515b2d3a85e124138`, with `origin/main` merged at 644e3d5 (#68 and #74 included). Later commits touch only docs.
+- **Code tested:** `da77a7717a4532ef54baa4a2b21ba6ddc624af17`, with `origin/main` merged at 75170a4 (#68, #74 and #75 included). Later commits touch only docs. After #75 merged I reran verify, the light layout and axe checks, and Rhythm Challenge's pad checks. The other browser checks ran on `215d661`, whose own code is the same but which lacks #75, a change of colours.
 - **What changed**
   - `src/components/ChallengeBar.tsx` is the bar. `PluginModal.tsx` shows it in place of the window and backdrop from the count-in to the end.
   - `usePluginSession.ts` has `stopPluginSession`, and the rhythm and scoring clock fixes you approved in the thread.
@@ -37,7 +37,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `215d661a53fccca15ab6e1b515b2d3a85e124138`: this branch alone, which includes #68 and #74 through `main`. It doesn't have #75. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `da77a7717a4532ef54baa4a2b21ba6ddc624af17`: this branch alone, which includes #68, #74 and #75 through `main`. I made no merge worktree.
 
 ### Not tested
 
