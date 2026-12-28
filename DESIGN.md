@@ -7,9 +7,9 @@
 - **Project type:** Web app (interactive instrument + game)
 
 ## Aesthetic Direction
-- **Direction:** Playful/Toy-like — warm, rounded, approachable. Not a studio tool. An instrument that feels like a game.
+- **Direction:** Playful/Toy-like — bright, rounded, approachable. Not a studio tool. An instrument that feels like a game.
 - **Decoration level:** Intentional — subtle shadows, card depth, glow effects on active elements. Not minimal (too cold), not expressive (fights grid density).
-- **Mood:** Opening Drumlet should feel like picking up a colorful toy instrument. Friendly, inviting, zero intimidation. The warm light theme is a deliberate departure from the dark aesthetic that dominates music tools.
+- **Mood:** Opening Drumlet should feel like picking up a colorful toy instrument. Friendly, inviting, zero intimidation. The bright light theme, white with a hint of light blue, is a deliberate departure from the dark aesthetic that dominates music tools.
 - **Reference sites:** Drumhaus (drumha.us) for light-themed drum machine, Groove Pizza (musedlab.org/groovepizza) for educational approach
 
 ## Typography
@@ -37,7 +37,7 @@ Three-tier type stack. Each font has a clear job.
 - **Minimum readable size:** 12px on desktop, 14px on mobile. Nothing smaller.
 
 ## Color
-- **Approach:** Balanced — 8 track accents for instrument identity, 2 semantic, warm neutrals
+- **Approach:** Balanced — 8 track accents for instrument identity, 2 semantic, cool white neutrals
 - **Track accents** (one per instrument row — color IS the track identity):
   - Coral: `#FF6B6B` — typically Kick
   - Amber: `#FFB347` — typically Snare
@@ -51,18 +51,23 @@ Three-tier type stack. Each font has a clear job.
   - Play: `#22C55E` — play button, hit feedback, positive states, perfect score
   - Stop: `#EF4444` — stop button, miss feedback, error states
 - **Neutrals:**
-  - Background: `#FAFBFC` (warm near-white)
+  - Background: `#F9FCFE` (white with a hint of light blue)
   - Card/Surface: `#FFFFFF`
   - Border: `#E2E8F0` (soft edge)
   - Muted: `#94A3B8` (secondary text, labels)
-  - Text: `#1A1A2E` (warm navy, NOT pure black)
+  - Text: `#1A1A2E` (navy, NOT pure black)
+  - Panels (faceplate): `#F5FAFD` to `#EAF3F9`, border `#D0DEE8`
+  - Wells: `#E0ECF4` to `#E8F2F8`
+  - Buttons: `#FFFFFF` to `#EDF5FA`, border `#C6D5E0`, lip `#CFDDE7`
+  - Unlit step pads: `#DCE7EF` over a `#8AA2B3` wall
+  - Every light neutral has at least as much blue as red. It should read as white first, not grey, lavender or baby blue.
 - **Challenge feedback colors:**
   - Perfect hit: Play green `#22C55E` + glow shadow
   - Great hit: Amber `#FFB347`
   - OK hit: Muted `#94A3B8`
   - Miss: Stop red `#EF4444` + glow shadow
   - Weak timing: Amber `#FFB347`
-- **Dark mode:** Available as **Dark Studio** (toggle in app header). Grey-black canvas (`#0F1218`), dark-blue cards (`#1E2A47`), near-white text (`#F1F5F9`). Track palette stays identical — instrument identity does not flip with theme. The warm light theme remains the default and the brand differentiator.
+- **Dark mode:** Available as **Dark Studio** (toggle in app header). Indigo-black canvas (`#0E1220`), dark-blue cards (`#1E2A47`), ivory text (`#EDE6D3`). Track colours keep their hue but are softer (`TRACK_PALETTE_DARK` in `src/themes/builtin.ts`), so instrument identity does not flip with theme. The light theme remains the default and the brand differentiator.
 
 ## Theming System
 
@@ -86,9 +91,9 @@ JSON Schema for theme files: exported as `THEME_JSON_SCHEMA` from `src/themes/ty
 ## Depth & Elevation
 Three-layer depth system creates physical presence. Each layer sits on top of the previous one.
 
-- **L0 — Background:** `#FAFBFC` — the canvas everything sits on. No shadow.
+- **L0 — Background:** `#F9FCFE` — the canvas everything sits on. No shadow.
 - **L1 — Card Surface:** `#FFFFFF` + `border: 1px solid #E2E8F0` + `shadow-sm` — transport bar, grid container, page tabs. Floats above the background.
-- **L2 — Inset Element:** `#FAFBFC` + `inset shadow` — grid cells, inputs, sliders. Sits INSIDE cards, recessed to create depth.
+- **L2 — Inset Element:** `#F9FCFE` + `inset shadow` — grid cells, inputs, sliders. Sits INSIDE cards, recessed to create depth.
 - **L3 — Overlay/Modal:** `#FFFFFF` + `shadow-2xl` — results screen, share modal, library sidebar, challenge overlays. Floats above everything.
 
 **Shadow scale:**
@@ -149,7 +154,7 @@ Three-layer depth system creates physical presence. Each layer sits on top of th
   --font-body: "Inter", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
-  --color-bg: #FAFBFC;
+  --color-bg: #F9FCFE;
   --color-card: #FFFFFF;
   --color-text: #1A1A2E;
   --color-muted: #94A3B8;
@@ -187,3 +192,4 @@ Three-layer depth system creates physical presence. Each layer sits on top of th
 | 2026-12-28 | Akai-style rubber step pads | Owner chose thick rubber pads from a design round and asked for warmer unlit pads than its grey. Unlit light pads are `#E3D9C5` over a `#AD9F84` wall. A registered theme's `cell` and `cellHover` set the rubber and its hover. Without them they are mixed from `card` and `text`, and either way the letters turn black or white to suit the rubber. An older browser without `color-mix()` gets flat pads, with the letters still readable. A lit pad glows hottest round its rim, and velocity sets how much colour it holds. Letters are black or white, whichever reads better on the pad, and sit in the middle of the top face. A bar start is a short printed line in the letter's ink. **Drawing rule:** a pad at rest has no `box-shadow`, `filter`, blurred `text-shadow` or border, because WebKit draws those slowly and a full view has a thousand pads. The edge is an `outline` and the depth is background gradients. Only a lit pad under the playhead blooms. MPC tap pads keep the 2026-11-27 silicone look. |
 | 2026-12-28 | Square pads in the full view | Owner asked for the full view's grid to be 1:1 like the app's. One pad size serves the whole groove: the largest that fits the width of its widest row, up to 44 px. On a short screen pads shrink to keep the next row in sight, but not below 16 px unless the width forces it. Track names and pads sit in the middle as one block, and every row starts at the same edge. A bar too long for one row splits into rows as even as its beats allow. Letters shrink with pads under about 19 px. On a split pad under 28 px the hand letter sits low, so every part of the split shows above it. |
 | 2026-12-28 | A slim bar while a challenge runs | The plugin window covered the pads it asked people to play. From the count-in to the end, a 52 px faceplate bar at the top replaces the window and its backdrop. It has the mode's name, the count or the time left, and a Stop keycap. A green line along its bottom edge fills as the run goes on, and is left out under `prefers-reduced-motion`. Text uses the main text colour, because `muted` is too weak on the faceplate. For 0.7 s after the window comes back it ignores taps, so a last tap meant for a pad can't close it. |
+| 2026-12-28 | Light theme goes from cream to cool white | Owner: "Can you take the golden ish tint off the light theme? Should be white with a hint of light blue." Replaces the warm neutrals of 2026-04-02 and 2026-11-27, and the `#E3D9C5` unlit pads of the rubber step pads row, which suited cream panels. Panels, wells, buttons, knobs, borders, pads and shadows keep their order of lightness. Panels are a little bluer than the pale chips on them, so the chips still show. Dark Studio and the track colours are unchanged. A registered light theme keeps its own colours. The shadows and pad edges it takes from the light theme turn cool, and the lip under its buttons is a shade of its card colour. In light themes the names and icons on the challenge tap pads are black or white, whichever reads better on the pad, because white was about 1.4:1 on most track colours. A pad dark enough for white loses its bright middle. The key hint is black on a half-white badge. |

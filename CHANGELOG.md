@@ -4,6 +4,11 @@ All notable changes to Drumlet are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The light theme is white with a hint of light blue instead of cream, in the app,
+  the player and the editor. Unlit pads are cool too. Dark is unchanged.
+
 ### Added
 
 - `@pepperhorn/drumlet-player` 0.4.0 has a Full view button. It opens the groove

@@ -9,10 +9,10 @@
 
   /* Defaults are the light theme. Runtime overrides via :root[data-theme]
      below + inline-style writes from src/themes/applyTheme.ts. */
-  --color-bg: #FAFBFC;
+  --color-bg: #F9FCFE;
   --color-card: #FFFFFF;
   --color-card-elevated: #FFFFFF;
-  --color-inset: #FAFBFC;
+  --color-inset: #F9FCFE;
   --color-text: #1A1A2E;
   --color-text-inverse: #FFFFFF;
   --color-muted: #94A3B8;
