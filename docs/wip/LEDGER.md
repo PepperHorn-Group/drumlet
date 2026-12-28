@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0034
+Next ID: 0035
 
 ## Active
 
@@ -27,6 +27,7 @@ Next ID: 0034
 | 0030 | [quick] A double tap on Close never presses what's behind the view | merged | deps: ships in 0.4.0 | claudeAgent/claude-opus-5-6 high | orch/0030-double-tap-close | [#71](https://github.com/PepperHorn-Group/drumlet/pull/71) | /home/shaun/.t3/worktrees/drumlet/t3-4ebd7685-078f2529cfbe8c3e | 0030-impl-r1 | — | — | [handoff](../handoffs/2026-12-24-0030-double-tap-close--lead-to-claude.md) | 2026-12-24 |
 | 0031 | Grid pads that look like real hardware: Fable's Akai look, unlit pads warmer in light | changes-requested | human: "pads good" merges #73 at 1ab0ac1 with S79 left for 0029 | claudeAgent/claude-opus-5-6 high (T1) | orch/0031-t1-akai-pads | [#73](https://github.com/PepperHorn-Group/drumlet/pull/73) | /home/shaun/.t3/worktrees/drumlet/t3-9f28a2c4-95e24ae4fb16c572 | 0031-t1-r1 | — | — | [handoff](../handoffs/2026-12-28-0031-t1-akai-pads--lead-to-claude.md) | 2026-12-28 |
 | 0033 | Printable groove sheet: print a grid of your tracks, fill it in by hand, take a photo, and Drumlet plays it | proposed | human: print, fill in and photograph trial sheets on 5530 | codex/gpt-6.3-astra xhigh (T0) | orch/0033-t0-sheet-trial | — | created by T3 | 0033-t0-r1 | [spec](../specs/0033-groove-sheet.md) (draft) | [plan](../plans/0033-groove-sheet.md) | [handoff](../handoffs/2026-12-28-0033-t0-sheet-trial--lead-to-codex.md) | 2026-12-28 |
+| 0034 | [quick] Square pads in the full view | dispatched | child 0034-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0034-square-full-view-pads | — | created by T3 | 0034-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0034-square-full-view-pads--lead-to-claude.md) | 2026-12-28 |
 
 ## Done / closed
 
@@ -154,6 +155,7 @@ Last health scan: never
 | S79 | improvement | A registered theme with see-through pad colours gets see-through letters (1.09:1). Force full opacity in the letter colour. Also use `cellHover` in the fallback for browsers without relative colours | PR #73 review r3; `src/styles/hardware.css:396`, `:400` | S | readable letters in any theme | 0031 review r3 | do with 0029, if the owner agrees |
 
 ## Log
+2026-12-28 Owner: "I like that. Can you keep the grids 1:1 like the app?" Taken as the full view, whose pads are about 18 x 44 px on a phone and 70 x 44 px at 1280 px; the app's own grid is square. Opened as 0034, a separate PR from main, with a preview merged with #68 and #73. The 0033 spec now asks for square boxes too (the trial sheets are off by up to 13% on Letter, and by more with few tracks). "I like that" isn't taken as a merge OK for #68 or #73. The 0.4.0 file has the stretched full view.
 2026-12-28 0031 CI green on 1ab0ac1, full check:embed included. Only the owner's answer is left.
 2026-12-28 0031 review r3 at 1ab0ac1: both round 2 points confirmed fixed, built-in themes pixel for pixel the same, sizes as reported. Verdict still changes requested, for see-through registered pad colours (medium) and `cellHover` in old browsers (low). Three rounds are used up, so it goes to the owner. Lead recommends merging as it is and doing S79 with 0029: no registered theme ships, and the built-in themes are not affected.
 2026-12-28 0031 round 3 at 1ab0ac1: `cell` and `cellHover` reach the pads again and every registered-theme letter is at least 4.57:1; the built-in themes are 0 pixels different from bb0b7ab over 56 comparisons (implementer figures). CI passed on bb0b7ab. Review r3: codex/gpt-6.2-sol high, clientRequestId 0031-review-r3, taskId node:delegated-task:command%3Amcp%3Ab57bc45b-2e51-4f00-9d36-d7e72e8e2484%3Adelegate-task%3A0031-review-r3, childThreadId thread:delegated-task:command%3Amcp%3Ab57bc45b-2e51-4f00-9d36-d7e72e8e2484%3Adelegate-task%3A0031-review-r3.

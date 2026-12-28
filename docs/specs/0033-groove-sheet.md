@@ -37,7 +37,7 @@ People can only make a groove in Drumlet on a screen. The owner wants someone to
   - a short line: "Mark a box for a hit. Then open drumlet.app and choose Scan sheet."
   - marks for finding the corners, and a QR code
 - It prints well in black and white. Track colours are a small swatch beside the name and never fill a box.
-- Boxes are at least 6 mm in each direction. If a page has too many tracks for that, Drumlet says so and gives the most it can print.
+- Boxes are square, like the pads in the app, and at least 6 mm in each direction. If a page has too many tracks for that, Drumlet says so and gives the most it can print.
 - The QR code holds a sheet version, what's needed to rebuild that page without its hits (the same fields as a share link), its page number and the number of pages, and an id shared by all sheets of one PDF. It holds nothing about the person.
 
 ### Reading a photo
