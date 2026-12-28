@@ -8,6 +8,8 @@ All notable changes to Drumlet are documented here.
 
 - The light theme is white with a hint of light blue instead of cream, in the app,
   the player and the editor. Unlit pads are cool too. Dark is unchanged.
+- Names, icons and key hints on the challenge tap pads can be read in dark themes.
+  They are black or white to suit the pad, as in light themes.
 
 ### Added
 

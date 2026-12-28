@@ -4,7 +4,7 @@
 - **Type:** dispatch (quick item)
 - **Ledger:** 0038 (from S83) · **Spec:** none; this brief defines it
 - **Branch:** orch/0038-dark-tap-pads, from `main` · **Worktree:** created by T3 · **Port:** 5580
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -42,3 +42,5 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-28-0038-dark-ta
 
 ---
 ## Receiver ack
+
+In a dark theme, every tap pad's name and icon should turn black or white to suit the pad, and the key hint should be black on its half-white badge, as #75 did for light. I'll widen the light rules to every theme instead of copying them, then measure which dark pads lose any lighting and check that each one needs to. Light, and dark outside the tap pads, must not change by a pixel. Only CSS and docs change. No questions.
