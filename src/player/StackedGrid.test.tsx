@@ -81,6 +81,14 @@ describe('StackedGrid', () => {
     expect(onSeek).toHaveBeenLastCalledWith(9);
   });
 
+  it('leaves the top of a small split pad clear of its hand letter', () => {
+    const state = groove(1, 1);
+    state.pages[0]!.tracks[0]!.steps[0] = [3, 0, 2, 1];
+    const top = (width: number, step: number) => show(state, width, 800, step).all('.full-view-pad-letter')[0]!.style.top;
+    expect(top(320, 0)).toBe('30%');
+    expect([top(320, 1), top(1280, 0)]).toEqual(['', '']);
+  });
+
   it('keeps letters inside the smallest pads', () => {
     const letterSize = (width: number) => px(show(groove(4, 2), width, 800).all('.full-view-pad-letter')[0]!.style.fontSize);
     expect(letterSize(320)).toBeLessThan(11);

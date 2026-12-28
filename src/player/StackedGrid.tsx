@@ -8,7 +8,7 @@ import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js
 import { NOTE_VALUES, type SequencerState, type Step, type Track } from '../state/sequencerReducer.js';
 import { effectiveStep, masterVelocity } from '../util/stepHelpers.js';
 import { afterFrame } from './afterFrame.js';
-import { BEAT_GAP, labelWidth, PAD_GAP, ROW_PADDING, rowLayout, rowWidth, shortLabels, type Row } from './rowLayout.js';
+import { BEAT_GAP, gridWidth, labelWidth, PAD_GAP, ROW_PADDING, rowLayout, shortLabels, type Row } from './rowLayout.js';
 
 const HEADING_HEIGHT = 14;
 const ROW_GAP = 5;
@@ -64,7 +64,8 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
   const split = Array.isArray(effective);
   const lit = velocity > 0 && !split;
   const hand = sticking && HANDS[sticking] ? sticking : '';
-  const letter = hand || (split || size < 28 ? '' : getVelocityLabel(velocity, velMode));
+  const small = size < 28;
+  const letter = hand || (split || small ? '' : getVelocityLabel(velocity, velMode));
   return (
     <span
       className={`full-view-pad pad relative flex shrink-0 items-stretch justify-center overflow-hidden ${lit ? 'pad-on' : 'pad-off'} ${active ? 'playhead-active' : ''}`}
@@ -83,7 +84,8 @@ const Pad = memo(function Pad({ data, sticking, color, velMode, size, beatStart,
       {letter && (
         <span
           className={`full-view-pad-letter absolute inset-0 flex items-center justify-center font-mono font-semibold leading-none ${velocity > 0 ? 'text-slate-900' : 'text-text'}`}
-          style={{ fontSize: Math.min(14, size * 0.75) }}
+          // On a small split pad the letter sits low, so that every part shows above it.
+          style={{ fontSize: Math.min(14, size * 0.75), ...(split && small && { top: '30%', bottom: 1 }) }}
         >
           {letter}
         </span>
@@ -319,7 +321,7 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
   const padHeight = Math.min(fitted[0]!.pitch - PAD_GAP, Math.max(MIN_PAD, room));
   const pitch = padHeight + PAD_GAP;
   const rows = useMemo(() => fitted.map(row => ({ ...row, pitch })), [fitted, pitch]);
-  const blockWidth = labelColumn + Math.max(...rows.map(row => rowWidth(row, meter.stepsPerBeat)));
+  const blockWidth = labelColumn + gridWidth(rows, meter.stepsPerBeat);
   const left = Math.max(ROW_PADDING, Math.floor((width - blockWidth) / 2));
   const rowHeight = Math.ceil(HEADING_HEIGHT + Math.max(MIN_TARGET, tracks.length * pitch) + ROW_GAP);
   const rowAt = useCallback((target: number) => {

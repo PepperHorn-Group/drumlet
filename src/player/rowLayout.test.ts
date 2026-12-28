@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowLayout, rowWidth, shortLabels } from './rowLayout.js';
+import { gridWidth, rowLayout, shortLabels } from './rowLayout.js';
 
 type Case = [width: number, stepsPerBar: number, stepsPerBeat: number, steps: number[], pitch: number];
 
@@ -27,7 +27,7 @@ describe('rowLayout', () => {
     const mixed = layout(375, 24);
     expect(mixed.map(row => row.steps)).toEqual([16, 8, 16, 8, 16, 8]);
     expect(new Set(mixed.map(row => row.pitch)).size).toBe(1);
-    expect(rowWidth(mixed[0]!, 4)).toBeCloseTo(375 - 44 - 16);
+    expect(gridWidth(mixed, 4)).toBeCloseTo(375 - 44 - 16);
     expect(layout(1920, 16).map(row => row.pitch)).toEqual([46, 46]);
   });
 
@@ -36,6 +36,23 @@ describe('rowLayout', () => {
       rowLayout({ width: 320, pages: 1, stepsPerPage: stepsPerBar, stepsPerBar, stepsPerBeat });
     expect(layout(24, 8).map(row => row.steps)).toEqual([16, 8]);
     expect(layout(64, 32).map(row => row.steps)).toEqual([32, 32]);
+  });
+
+  it('splits a long bar evenly, in as few rows as the smallest pad allows', () => {
+    const steps = (width: number, stepsPerBar: number, stepsPerBeat: number, stepsPerPage = stepsPerBar) =>
+      rowLayout({ width, pages: 1, stepsPerPage, stepsPerBar, stepsPerBeat }).map(row => row.steps);
+    expect(steps(390, 24, 2)).toEqual([12, 12]);
+    expect(steps(320, 20, 4)).toEqual([12, 8]);
+    expect(steps(320, 28, 4)).toEqual([16, 12]);
+    // The page cuts the last beat short, which is the only way its row fits.
+    expect(steps(230, 20, 4, 18)).toEqual([8, 10]);
+    expect(rowLayout({ width: 390, pages: 4, stepsPerPage: 24, stepsPerBar: 24, stepsPerBeat: 2 })[0]!.pitch).toBeCloseTo(26.7, 1);
+  });
+
+  it('lays out a groove with 300,000 steps', () => {
+    const rows = rowLayout({ width: 320, pages: 1, stepsPerPage: 300_000, stepsPerBar: 1, stepsPerBeat: 1 });
+    expect(rows).toHaveLength(150_000);
+    expect(gridWidth(rows, 1)).toBe(2 * 46 + 2);
   });
 
   it('keeps a bar cut short by its page apart from the next page', () => {

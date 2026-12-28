@@ -19,11 +19,18 @@ export function labelWidth(width: number) {
   return width < 600 ? 44 : 112;
 }
 
-export function rowWidth({ steps, pitch }: Row, stepsPerBeat: number) {
-  return steps * pitch + BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1);
+// A loop, because a long groove has more rows than Math.max takes arguments.
+const mostSteps = (rows: Pick<Row, 'steps'>[]) => rows.reduce((most, { steps }) => Math.max(most, steps), 1);
+
+export function gridWidth(rows: Row[], stepsPerBeat: number) {
+  const steps = mostSteps(rows);
+  return steps * rows[0]!.pitch + BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1);
 }
 
-/** Rows of whole bars where they fit, with the largest pads that fit the width of the longest row. */
+/**
+ * Rows of whole bars where they fit. A longer bar shares its beats evenly between rows. The pads are the largest that
+ * fit the width of the longest row.
+ */
 export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBeat }: {
   width: number;
   pages: number;
@@ -34,6 +41,9 @@ export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBea
   const usable = width - labelWidth(width) - 2 * ROW_PADDING;
   const pitch = (steps: number) => (usable - BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1)) / steps;
   const twoBars = pitch(2 * stepsPerBar) >= TWO_BAR_PITCH;
+  let beatsPerRow = 1;
+  while (pitch((beatsPerRow + 1) * stepsPerBeat) >= MIN_PITCH) beatsPerRow++;
+  const fits = (steps: number) => steps <= stepsPerBeat || pitch(steps) >= MIN_PITCH;
   const rows: Omit<Row, 'pitch'>[] = [];
   let canPair = false;
 
@@ -48,19 +58,18 @@ export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBea
         canPair = false;
         continue;
       }
-      while (start < end) {
-        let steps = end - start;
-        while (pitch(steps) < MIN_PITCH && steps > stepsPerBeat) {
-          steps = (Math.ceil(steps / stepsPerBeat) - 1) * stepsPerBeat;
-        }
+      let parts = 1;
+      while (!fits(end - start - (parts - 1) * beatsPerRow * stepsPerBeat)) parts++;
+      for (; parts > 0; parts--) {
+        const beats = Math.min(beatsPerRow, Math.ceil(Math.ceil((end - start) / stepsPerBeat) / parts));
+        const steps = parts === 1 ? end - start : beats * stepsPerBeat;
         rows.push({ start, steps });
         start += steps;
       }
       canPair = whole && twoBars;
     }
   }
-  const widest = Math.max(...rows.map(row => row.steps));
-  const shared = Math.min(MAX_PAD + PAD_GAP, pitch(widest));
+  const shared = Math.min(MAX_PAD + PAD_GAP, pitch(mostSteps(rows)));
   return rows.map(row => ({ ...row, pitch: shared }));
 }
 
