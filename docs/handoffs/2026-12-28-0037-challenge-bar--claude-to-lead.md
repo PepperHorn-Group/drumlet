@@ -7,6 +7,33 @@
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
+## Fix round 4 (review of dca6483)
+
+- **Outcome:** both items are done. #80 hasn't merged, so `main` isn't merged again.
+- **Code tested:** `80628644110dcff7d28276c1dd6d825dcacca831`. Later commits touch only docs.
+
+### What changed
+
+- **Silent scored run (P2).** `loadTrackInstrument` gives null for a sound that's already loading, and the app took that as ready. A run now asks again every 0.1 s until every sound it needs is there. After 20 s it takes the failed-load path: unlock, settings, message. Stop and Escape work while it waits. The fix is on the app's side, so the player's entry is still 30,706 of 30,716 bytes.
+- **"Getting ready…"** shows in the bar when the microphone or the sounds take longer than 0.3 s, and is announced once. A normal start is faster, so it doesn't flash.
+- **First beat (finding 1).** Left as built, on the lead's decision: a tap up to 100 ms early on the first beat counts, because every other beat accepts early taps too. A test showed that the limit was 100 ms plus the reported output delay. A tap 110 ms early counted with 80 ms of delay. I added one line to `recordPadEvent` that keeps it at 100 ms. The microphone path is unchanged.
+
+### Decisions
+
+- **Only the sounds a run plays are needed.** A muted or empty track no longer holds up or fails a run.
+- **A sample file that's gone stops the run at once.** Sample files aren't saved, so after a reload such a track has no sound, and waiting can't help. The message names the track and says to drop the file again or mute the track. Before, it was silent and scored.
+
+### Evidence
+
+- **Tests.** `appChallengeSounds.test.tsx` (new) runs the app with the real audio engine and a held sound request: released after 7 s, never released, and stopped while waiting. All 3 fail at dca6483. Taps 90 and 110 ms early are tested with 0 and 80 ms of delay.
+- **Browser, production build, headless Chromium 1248.** With the snare's file held: no click while waiting, then the count-in, 8 of 8 notes, the score and a Retry with 8 more. With the file never released: the message after about 20 s, then a new try and Stop. "Getting ready…" fits at 320 and 390. The 4/4 count-in to the score, Stop in a pause, Retry and the fake microphone pass again.
+- **Verify.** Typecheck, build, `build:lib` and `verify:lib` pass. Lint has 0 errors and the same 2 warnings. 566 tests pass in 37 files.
+- **Not tested:** as in round 3.
+
+### Follow-up
+
+- A dropped sample belongs to the track on one page. Pages added earlier can have their own track ids, so a run over several pages can now ask for the file on a page where the track is silent. The message doesn't name the page.
+
 ## Fix round 3 (review of 9d97684, and the two-bar count-in)
 
 - **Outcome:** both P2 findings, the mute line and the count-in are done.
@@ -30,7 +57,7 @@ Pictures of "2" in its pause and of the last "4", at 390 and 1280 in both themes
 ### Decisions
 
 - **The microphone and the sounds come before the count-in.** They used to come after it, which would have put a gap or a permission prompt between "4" and the first step. The bar shows no count while they load. This settles round 1's follow-up about the microphone prompt.
-- **A tap on the first beat counts even if the screen lags.** Taps were ignored until React had drawn the run. Under load the first tap was sometimes lost, here and on 9d97684. Taps still count from 0.1 s before the first beat, as before.
+- **A tap on the first beat counts even if the screen lags.** Taps were ignored until React had drawn the run. Under load the first tap was sometimes lost, here and on 9d97684. How early a tap may be is under round 4.
 - **5/4 and 7/8** say 1 for the whole first bar, then count every beat, as you described.
 
 ### Files beyond the brief
@@ -207,7 +234,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `42a9378772786ad8861af029260ba2a404dfeaca`: this branch with `main` at f7cb692. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `80628644110dcff7d28276c1dd6d825dcacca831`: this branch with `main` at f7cb692. I made no merge worktree.
 
 ### Not tested
 
