@@ -7,6 +7,69 @@
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/77
 - **Status:** open
 
+## Fix round 2 (review of 2b06dbd)
+
+- **Outcome:** all three items are fixed.
+- **Code tested:** `08ed4803da803181fdc9d1d6b94b055087a654fd`. Later commits touch only docs. GitHub reported no conflict, so `main` isn't merged again.
+
+### The groove is locked during a session (P2, both findings)
+
+**Cause.** A run plays and scores a copy of the groove made at the start, while the app went on editing the live one. The run also remembered which page it had last shown, so it didn't notice when a change of view or a page key moved it.
+
+**Fix.**
+
+- **One guard.** `SequencerContext.tsx` holds the lock. While it's on, the reducer ignores every action except mute, volume and the run's own page changes. That covers edits, undo, redo, loading, Chain and pages, whichever button, key or dialog they come from.
+- **The run sets it.** `useRunTransport` turns it on when a session takes the transport and off when it gives it back, so the score, Stop, Escape, Space and errors all unlock it.
+- **Controls.** `GrooveLock.tsx` (new) wraps the controls that change the groove. It makes them `inert` and half strength, and it has no box, so nothing moves. Cells, step numbers and track names are inert at full strength.
+- **Pages.** The run compares the page with the live one on every frame. When it ends it shows the page it started from, whatever the view is.
+- **Dialogs.** The library, sound picker and delete dialog are hidden during a session.
+
+**Decisions.**
+
+- **Tempo is locked.** A run keeps the tempo it started with, so a change would only show a wrong number. The same goes for swing, humanize, meter, step value, solo and velocity levels.
+- **Save, New, Import, Share, the theme button and the Pads/Edit button are locked too.** Most are in the header, which the bar mostly covers. Pads/Edit would take the pads away.
+- **Mute** now silences a track during a run. Before, it did nothing until the next run. A muted track is still scored. A track that was muted at the start stays silent and unscored if it's unmuted.
+- **Mute and volume work in Pads mode during a session only.** Outside one they still do nothing there, as on `main`.
+- **Play is disabled in the count-in**, where it was already ignored.
+
+**Two more gaps I found and closed.**
+
+- The closed library waits below the screen, and Tab could reach it during a run. Loading from it would have stopped the run and replaced the groove.
+- Closing a full view that was opened during a run put back the page that had been playing, so Retry could have used another page.
+
+### The other two items
+
+- **Tap guard.** The 0.7 s guard now starts only when a score appears.
+- **Close button.** The X is centred. It was 11 px off.
+
+Pictures at 1280: [light, microphone](2026-12-28-0037-challenge-bar--1280-light-locked.png), [dark, pads](2026-12-28-0037-challenge-bar--1280-dark-locked.png).
+
+### Files outside my list
+
+- App controls that needed the wrapper: `Grid`, `TrackRow`, `TrackControls`, `PageTabs`, `Transport`, `AppFullView` and `SequencerContext`.
+- Shared with the player: `FullView.tsx` (wraps tempo and Loop), `EndlessGrid.tsx` (an optional `inert` prop) and one `@source` line in `src/player/styles/tailwind.css`. The player never sets the lock. Its static entry is 30,683 of 30,716 gzip bytes.
+
+### Evidence
+
+- **Tests that fail on 2b06dbd.** `appChallengeLock.test.tsx` (new) renders the whole app. All 9 of its tests fail there and pass now, and so does the new tap guard test.
+- **Browser, production build, headless Chromium 1248.**
+  - With the edit grid showing, clicks on every locked control in reach (59 at 390, 70 at 1280) and six shortcuts left the saved groove unchanged.
+  - Paged to Endless and back, then key 2: page 1 throughout, and on Retry. On 2b06dbd it's page 2.
+  - A Telephone run with the full view open across the end returns to page 1. On 2b06dbd it stays on page 2.
+  - The position and size of about 300 to 390 elements are the same before the session, in the count-in, in the run and at the score, at 390 and 1280, with pads and with the microphone. The page doesn't scroll. Focus goes from the bar or Stop to the result.
+  - Tab reaches only the controls that work. Endless still scrolls by hand.
+  - A muted groove is silent (peak under 0.01).
+  - A click on Pads / Keyboard about 0.45 s after a refused microphone works.
+  - Pads 12 of 12. Stop, Escape, Retry, full view, late taps, scoring, page plans and microphone cases pass. The bar has no axe violations.
+- **Verify.** Typecheck and build pass. Lint has 0 errors and the same 2 warnings. 524 tests pass in 35 files. `build:lib` and `verify:lib` pass, as do `app-full-view.check.mjs --behaviour` and `check:embed-route`.
+- **`check:embed` doesn't pass here.** Its note-timing part reported notes submitted late, by up to 119 ms. The machine's load was 14 to 25 on 12 cores, and 2b06dbd fails the same part at that load (up to 105 ms), so this machine can't settle it. CI runs the check. With only the note-timing parts left out, the rest of it passes.
+- **Not tested:** a real phone or microphone, a screen reader, WebKit and Firefox in this round.
+
+### Follow-ups
+
+- The closed library can be reached with Tab outside a session too, as on `main`.
+- Mute, solo and volume look live in Pads mode but do nothing there, as on `main`.
+
 ## Fix round 1 (review of 20d215e)
 
 - **Outcome:** items 1 to 5 are fixed. Finding 4 is recorded as accepted.
@@ -64,7 +127,6 @@ Tested at `88de6f309523353a1c2b52b2cef0693681261cab`.
 - **The other fixed colours.** `bg-white` was the only one that ignored the theme. `gray-50`, `gray-100` and `gray-200`, which includes the cards' hover, already come from the theme's surface colours, so I kept them. White text on `sky` is the same in both built-in themes.
 - **Light theme.** Pictures of the window before and after are identical, pixel for pixel: settings, Telephone with Audio and results at 390 and 1280, and hover at 1280.
 - **Still low in the dark theme.** Grey text on grey buttons is 3.93:1 and white on `sky` is 2.23:1. Both come from the palette, which is the owner's to change.
-- **Seen, not changed.** The X in the window's Close button sits at its left edge in both themes.
 - **Verify.** Typecheck and build pass, lint has 0 errors and the same 2 warnings, and 514 tests pass. I didn't rerun the session browser checks, because only a colour class changed.
 
 ## Return (round 1, at da77a77)
@@ -99,7 +161,7 @@ Screenshots: 390 [light](2026-12-28-0037-challenge-bar--390-light-run.png), [dar
 
 ### Preview
 
-`~/.local/state/drumlet-0037-preview/build/` holds a production build of `88de6f309523353a1c2b52b2cef0693681261cab`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
+`~/.local/state/drumlet-0037-preview/build/` holds a production build of `08ed4803da803181fdc9d1d6b94b055087a654fd`: this branch alone, with `main` at 3a844c8. I made no merge worktree.
 
 ### Not tested
 
