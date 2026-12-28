@@ -12,9 +12,38 @@
 
 **Outcome: partial.** Look B is the only step pad in the app, the player and the editor, with warmer unlit pads in light. One check misses: in the full view on wide pads (28 px and up, so 1280 px screens), the `●` sits 1.83 px below the middle of the top face. The limit is 1 px, and main has it at 1.33 px. The fix needs a `data-vel` attribute on the letter in `src/player/StackedGrid.tsx`, which #68 owns, so I stopped there.
 
-**Commits:** 5c13397 to de98a35, plus this handoff. 320 lines added and 149 removed outside `docs/`, tests and the check script included.
+**Commits:** 5c13397 to 6069ba8, plus this handoff. 356 lines added and 150 removed outside `docs/`, tests and the check script included.
 
-@@R3@@
+### Fix round 3
+
+The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullrequestreview-6524533438), at bb0b7ab. Both findings were real and are fixed at 6069ba8, in `hardware.css`. They only affect registered themes.
+
+1. **`cell` and `cellHover` work again.** When a theme sets them, the unlit rubber and its hover are exactly those colours. When it doesn't, they are mixed from `card` and `text` as before. I checked this with the real `registerTheme()` in light and dark, including `cellHover` alone and going back to a theme without either.
+2. **Every letter reaches 4.5:1.** The letter on an unlit pad is black or white, picked from the rubber's own lightness. The lowest measured is 4.57:1. The review's grey card with no `cell` was 3.11 at bb0b7ab in my test and is now 5.77. Three more things had to change to hold that:
+   - The middle of an unlit pad is flat. On a mid-grey, no single ink reads on both the lighter and the darker part of the built-in pads' gradient.
+   - With a dark `cell`, quiet lit pads take white letters, which fell to 3.53 near the bright rim. Those pads now lose the light on their rim and shoulder.
+   - A flaring pad's glow lightened the pads beside it in the 390 px full view, down to 4.36. In registered themes that glow is now tighter and misses their letters.
+
+Lowest contrast for each theme, over the app (Paged, Endless), the player (grid, full view) and the editor at 1280, and the app, player and full view at 390. "Playhead" includes the pads beside it.
+
+| Theme (light and dark) | Unlit, rest | Unlit, hover | Unlit, playhead | Lit |
+|---|---|---|---|---|
+| Required colours only | 9.60 | 7.59 | 5.51 | 4.70 |
+| Grey card `#737373`, white text | 5.77 | 6.66 | 6.19 | 6.28 |
+| Light `cell` `#E5DCC4`, hover `#D8CFB7` | 15.23 | 13.50 | 10.98 | 7.57 |
+| Mid `cell` `#767676`, hover `#757575` | 4.62 | 4.61 | 4.57 | 5.66 |
+| Dark `cell` `#202020`, hover `#303030` | 16.10 | 13.20 | 8.48 | 4.57 |
+
+The mid colours sit on either side of the point where the ink switches. Over every grey and 2 million random colours, the calculated lowest is 4.57:1.
+
+**Older browsers.** Without relative colours, a registered theme's unlit pads are lightened (light) or darkened (dark) by about half and take black or white letters: at least 5.91:1 unlit and 4.71:1 lit. Without `color-mix()`: at least 5.91:1 and 7.57:1.
+
+**The built-in themes are unchanged.** 56 pictures against a fresh build of bb0b7ab, with every pixel compared exactly: 0 differ. They cover the app (Paged, Endless), the player, its full view and the editor, in light and dark at 1280 and 390, at rest and under the playhead, plus a real mouse over a lit and an unlit pad at 1280 (full view pads don't react to the mouse). So the preview was not rebuilt.
+
+**CI on bb0b7ab is green** (run 52190294423), including the full `check:embed`.
+
+Picture: `build-registered-cell-colours.png`.
+
 ### Fix round 2
 
 The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullrequestreview-6524275530), at 56c80ce. All four findings were real and are fixed at de98a35.
@@ -37,7 +66,7 @@ The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullreq
 
 ### For the owner
 
-- Preview: `~/.local/state/drumlet-0031-pads/build/`, built from code at de98a35 merged with #68 at 06df25b, and served on 5514. The folder also keeps the previous build's asset files, so a page that was already open can still load its parts.
+- Preview: `~/.local/state/drumlet-0031-pads/build/`, built from code at de98a35 (built-in themes identical to 6069ba8) merged with #68 at 06df25b, and served on 5514. The folder also keeps the previous build's asset files, so a page that was already open can still load its parts.
 - Unlit pads in light: `#E3D9C5`. Beside the design round's grey: `build-unlit-grey-vs-warm-1280.png` and `build-unlit-grey-vs-warm-390.png`.
 
 ### What changed
@@ -50,7 +79,7 @@ The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullreq
 
 ### Proof of done
 
-Fix round 2 reran contrast, resting styles, layout, tap pads, speed, sizes and the repo checks at de98a35. The other lines were tested at 36bd4a4, and pads at rest look the same at both. Browser checks ran on production builds in headless Chromium, plus WebKit where named. "Merge" is a local merge with #68 at 06df25b, now removed and never pushed. Screenshots are in `~/.local/state/drumlet-0031-pads/shots/`.
+Fix round 3 reran contrast, resting styles, layout, tap pads, speed, sizes and the repo checks at 6069ba8. The other lines were tested at 36bd4a4. Built-in pads at rest look the same at both. Browser checks ran on production builds in headless Chromium, plus WebKit where named. "Merge" is a local merge with #68 at 06df25b, now removed and never pushed. Screenshots are in `~/.local/state/drumlet-0031-pads/shots/`.
 
 - **Views and themes: pass.** Compared with `fable-b-*` by eye.
   - `build-{app-paged,app-endless,app-full,player,player-full,editor}-{light,dark}-{1280,390}.png`
@@ -70,12 +99,8 @@ Fix round 2 reran contrast, resting styles, layout, tap pads, speed, sizes and t
   |---|---|---|---|---|
   | Light | 7.57 | 12.31 | 15.31 | 17.12 |
   | Dark | 4.66 | 6.26 | 4.75 | 5.02 |
-  | Registered light | 7.57 | 9.54 | 10.95 | 13.18 |
-  | Registered dark | 4.85 | 6.39 | 4.58 | 5.84 |
-  | Light, required colours only | 7.57 | 9.54 | 10.95 | 13.18 |
-  | Dark, required colours only (two themes) | 4.58 | 5.97 | 4.55 | 6.01 |
 
-  Lit pads under the playhead are at least 9.25. The fallbacks were measured at 1280 by switching off the matching `@supports` blocks in the built CSS: `build-fallback-{no-relative,no-color-mix}-{light,dark}.png`. A muted row is drawn at 40% opacity, so its letters were 1.9 to 3.3 at 36bd4a4. That is deferred to 0029.
+  Registered themes are in the fix round 3 table. Lit pads under the playhead are at least 9.25. The fallbacks were measured at 1280 by switching off the matching `@supports` blocks in the built CSS: `build-fallback-{no-relative,no-color-mix}-{light,dark}.png`. A muted row is drawn at 40% opacity, so its letters were 1.9 to 3.3 at 36bd4a4. That is deferred to 0029.
 - **Nothing drawn at rest: pass.** Computed styles of every resting pad and its children, in 20 combinations of view, groove and width: none has a `box-shadow`, `filter`, `text-shadow` or border. Main has 178 to 648 per combination.
 - **WebKit 2359 speed: pass.** Full view at 390 × 844, 16 tracks and 1,040 pads playing at 120 bpm, 7 seconds a run. Each cell is frames a second, then the load.
 
@@ -88,18 +113,21 @@ Fix round 2 reran contrast, resting styles, layout, tap pads, speed, sizes and t
   | 3 | Player | new 10.2 (31), main 0.2 (28), main 0.4 (26), new 7.5 (24) |
   | 3 | App, merge | main 0.2 (27), new 8.8 (27), new 9.3 (25), main 0.3 (26) |
 
-  Round 1 ran before the last two small CSS commits, round 2 at 36bd4a4 and round 3 at de98a35. For the app, "main" is main merged with #68. My time limit cut off round 2's app series after two runs, so its last two were a separate start.
+  | 4 | Player | new 25.3 (21), main 0.2 (21), main 0.3 (22), new 24.0 (20) |
+  | 4 | App, merge | main 0.1 (19), new 12.5 (28), new 11.3 (26), main 0.2 (22) |
+
+  Round 1 ran before the last two small CSS commits, round 2 at 36bd4a4, round 3 at de98a35 and round 4 at ef1a539, one registered-theme rule before the head. A registered theme in the player at 6069ba8 ran at 14.2 (22) and 24.7 (23), in 4-second runs. A first version that kept the glow off with `z-index` ran at 2.4 to 11.2 there, so I dropped it. For the app, "main" is main merged with #68. My time limit cut off round 2's app series after two runs, so its last two were a separate start.
 - **Reduced motion and layout: pass.** With reduced motion no animation runs and one label shows. No pad box moved or changed size against main in the same 20 combinations. Pressing drops the letter 3 px inside an unchanged box.
 - **MPC tap pads: pass.** No pixel differs from main at rest, focus, hover or pressed, in light, dark and both registered themes. Five runs agree with web fonts blocked. With them on, some runs differed in the label text, because the font had loaded in one page and not the other.
 - **Player size: pass.** `verify:lib` passes on both.
 
   | | Static entry (limit 30,716) | `style.css` | `style.css`, gzip |
   |---|---|---|---|
-  | main → branch | 30,682 → 30,619 | 55,383 → 59,633 | 8,250 → 9,016 |
-  | main + #68 → merge | 30,700 → 30,637 | 55,461 → 59,711 | 8,258 → 9,025 |
+  | main → branch | 30,682 → 30,619 | 55,383 → 60,963 | 8,250 → 9,246 |
+  | main + #68 → merge | 30,700 → 30,637 | 55,461 → 61,041 | 8,258 → 9,256 |
 
 - **Repo checks: pass.** Typecheck, lint (0 errors, the 2 existing `AuthModal` warnings), build, `build:lib`, `verify:lib`, `smoke:pack`, and 441 of 441 tests.
-- **Not run:** a real phone, Firefox, forced colours, and `check:embed`, which the brief leaves to CI.
+- **Not run:** a real phone, Firefox, forced colours, and the full `check:embed` at this head, which the brief leaves to CI. Its editor part passes here, and still fails when `L` is not painted.
 
 ### Decisions made
 
@@ -109,7 +137,7 @@ Fix round 2 reran contrast, resting styles, layout, tap pads, speed, sizes and t
 - **Press has no transition**, so nothing can slow a pad that follows the beat.
 - **Split pads in the full view put a light chip behind the hand letter**, because the parts under it can differ in colour.
 - **An unlit pad in a registered theme has a flat middle**, without the built-in pads' slightly lighter centre. On a mid-grey, no single ink reads on both the lighter and the darker part of it.
-- **In a browser without relative colours, a registered theme's unlit pads are lightened (light) or darkened (dark) by about half**, with black or white letters. CSS can't tell how light the theme's colour is there, so this is the only way to promise 4.5:1.
+- **In a browser without relative colours, a registered theme's unlit pads are lightened (light) or darkened (dark) by about half**, with black or white letters. CSS can't tell how light the theme's colour is there, so moving the pad away from the letter is what keeps 4.5:1.
 - `track-row-muted` is only a hook. No CSS uses it, since #68's opacity is enough.
 
 ### Follow-ups
