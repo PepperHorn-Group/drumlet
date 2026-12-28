@@ -1,6 +1,7 @@
 import {
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { AddToDrumlet } from './drumlet/AddToDrumlet.js';
 import { SequencerProvider, useSequencer } from './state/SequencerContext.js';
 import { useAudioEngine } from './audio/useAudioEngine.js';
@@ -153,7 +154,11 @@ function Drumlet() {
     if (grooveSurfaceRef.current) grooveSurfaceRef.current.style.minHeight = '';
   }, []);
 
+  /** Carries out, and forgets, a restore that's still due for a closed full view. Set below, with the restore. */
+  const settleViewRef = useRef(() => {});
+
   const handleSetPage = useCallback((pageIndex: number) => {
+    settleViewRef.current();
     releaseSurfaceHeight();
     setSelectedStep(null);
     dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
@@ -195,6 +200,7 @@ function Drumlet() {
   const handleToggleGrooveLoop = () => dispatch({ type: 'SET_LOOP_GROOVE', loopGroove: !loopGroove });
 
   const handleEndlessToggleStep = useCallback((pageIndex: number, trackIndex: number, stepIndex: number) => {
+    settleViewRef.current();
     // TOGGLE_CELL addresses the selected page. Selecting it is not an undo step.
     if (pageIndex !== stateRef.current.currentPageIndex) {
       setSelectedStep(null);
@@ -272,6 +278,17 @@ function Drumlet() {
   });
   // Runs before the browser draws, however the view went.
   useLayoutEffect(() => handleFullViewChange(fullViewOpen), [fullViewOpen]);
+  // The view stays mounted for a moment after its dialog has closed. Whatever moves the page or the start
+  // position puts the place back first, or that would later undo it.
+  useLayoutEffect(() => {
+    settleViewRef.current = () => {
+      if (!document.querySelector('dialog.full-view[open]')) flushSync(() => handleFullViewChange(false));
+    };
+  }, []);
+  const handleEndlessSeek = useCallback((globalStep: number) => {
+    settleViewRef.current();
+    seek(globalStep);
+  }, [seek]);
 
   const padKeyMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -748,8 +765,7 @@ function Drumlet() {
 
       // The view stays mounted for a moment after its dialog has closed, so go by the dialog.
       const inFullView = !!document.querySelector('dialog.full-view[open]');
-      // Put the place back first, or that would later undo what this key does.
-      if (!inFullView) handleFullViewChange(false);
+      settleViewRef.current();
 
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !inFullView) {
@@ -1435,7 +1451,7 @@ function Drumlet() {
                     editable={!playMode}
                     onToggleStep={handleEndlessToggleStep}
                     onSetSticking={playMode ? undefined : handleSetSticking}
-                    onSeek={seek}
+                    onSeek={handleEndlessSeek}
                   />
                 ) : (
                   <Grid

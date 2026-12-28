@@ -247,6 +247,35 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     expect(transport.state?.currentPageIndex).toBe(1);
   });
 
+  it.each([
+    ['a page tab', () => document.querySelectorAll('.page-tab[aria-pressed]')[1]!, false],
+    ['a pad', () => document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!, false],
+    ['a seek', () => document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!, true],
+  ])('keeps the page picked with %s the moment the dialog closes', async (_, target, padsOn) => {
+    transport.seek.mockImplementation((step: number) => {
+      Object.assign(transport.position, { currentGlobalStep: step });
+      (transport.state as SequencerState & { _onPageAdvance(page: number): void })._onPageAdvance(Math.floor(step / 16));
+    });
+    transport.position.currentGlobalStep = 5;
+    render(<App />);
+    press('Endless');
+    if (padsOn) fireEvent.click(document.querySelector('.mobile-mode-btn')!);
+    await openFullView();
+    const dialog = document.querySelector('dialog')!;
+    const close = dialog.close;
+    dialog.close = () => {
+      if (!dialog.open) return;
+      close.call(dialog);
+      fireEvent.click(target());
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    expect(transport.state?.currentPageIndex).toBe(1);
+    expect(transport.position.currentGlobalStep).toBe(padsOn ? 16 : 5);
+    transport.seek.mockReset();
+  });
+
   it('goes by when Close was tapped, not when the app got round to it', async () => {
     render(<App />);
     await openFullView();

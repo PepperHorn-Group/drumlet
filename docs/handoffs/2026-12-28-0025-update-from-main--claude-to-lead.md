@@ -67,3 +67,7 @@ All three findings of review 6528821770 are fixed. This replaces "Not a reason t
 
 ### Follow-ups
 - A pointer press in the same frame or so after the dialog closes can still be undone by the later restore, if it changes the page. Not part of the findings, and not changed.
+
+## Review round 4 fix (2026-12-28)
+
+- Closes the page-tab gap of review 6529068624, with pad taps and Endless seeks, which had it too: all restore and forget the place first, through `settleViewRef` in `App.tsx`. The new test's three cases failed on `5c71e2a` (page 0, expected 1) and pass now. It uses `flushSync`: without it, a pad tap after a beat tap during closing edited the wrong page (temporary check, not committed). `typecheck`, `build` pass, `lint` 0 errors and 2 old warnings, `npm test` 448 of 449 and `--behaviour` 16 of 17; both misses were timeouts at load 70 to 105 (the editor test; `Paged: the groove, tempo and loop`) and passed alone.
