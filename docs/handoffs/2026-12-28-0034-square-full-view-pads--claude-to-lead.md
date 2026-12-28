@@ -12,7 +12,29 @@
 
 **Outcome: done.** Full-view pads are square at every size. With 16 tracks WebKit is about as fast as `main`. With four tracks, where the new shape draws more pads, it was slower in most runs (figures below).
 
-The code was tested at 6a3d132. The commit after it changes one test comment and adds this handoff.
+The first round was tested at 6a3d132. Fix round 1 comes first below. Where the two differ, fix round 1 is current.
+
+### Fix round 1
+
+The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/74#pullrequestreview-6529118000), at 18760b2. Both findings were real. The fixes are at 3e3bc37.
+
+1. **Long grooves no longer throw.** The widest row is found with a reduction, in one helper that both places use. The new test lays out 300,000 steps in 150,000 rows. It failed first with `RangeError: Maximum call stack size exceeded`. I tested the layout only, not a full view with that many rows on screen.
+2. **A hand letter leaves the split visible.** On split pads under 28 px, the letter and its chip start 30% of the way down and reach over the pad's wall. All parts of the split show above them: strips of about 2.6, 3.2 and 4.5 px on 12, 14 and 18 px pads, below the pad's 1 px edge. The letter keeps its size. The change is in `StackedGrid.tsx`, and `hardware.css` is untouched.
+   - Picture: `~/.local/state/drumlet-0031-pads/shots/0034-r1-split-letters.png`. It shows four-way and two-way splits with and without a letter, before and after, at 12.0, 13.9 and 18.3 px in light and dark. The page used a fallback font, not JetBrains Mono.
+3. **S80: long bars split evenly.** 24 steps at 390 px are now 12 and 12, with 24.7 px pads instead of 12.1. The number of rows is still the fewest that keeps pads at 12 px or more, except where one beat alone is wider than that. A throwaway test compared 5,376 combinations of width, beat and bar length with the old layout: the same number of rows every time, never more than one beat apart. The change is about 10 lines in `rowLayout.ts`.
+
+**Checked again on this code**
+
+- 208 size and groove combinations in Chromium: square in all of them, no sideways scrolling, and two whole rows for up to eight tracks.
+- 129 taps, 129 playhead positions and 332 focused beats in Chromium: all right. 8 taps needed another try under load.
+- The packed `checkFullViewRows` passes. With #68 merged at 5c71e2a, its check of the groove, tempo and loop passes in all three app views.
+- `verify:lib` passes: 30,618 bytes on the branch and 30,637 merged with #68, 79 under the limit.
+- Typecheck, lint (the 2 existing warnings) and both builds pass. 455 of 456 tests pass here. The other, the editor's stock-groove test, ran for 101 seconds under load, as it did in the review. CI has the last word on it.
+- `StackedGrid.test.tsx` against `main`'s code: 12 of 12 fail. Here 12 of 12 pass.
+- Not run again: WebKit, because 4/4 rows are unchanged. Not measured: speed with long 12/8 bars, whose pads are now bigger.
+- The previews are untouched, so the one on 5514 doesn't have these fixes from me.
+
+## First round
 
 ### What changed
 
@@ -57,9 +79,9 @@ Browser checks ran on production builds in headless Chromium 1248, and WebKit 23
 
 ### Follow-ups
 
-- **Break long bars evenly.** 12/8 in sixteenths at 390 px breaks into 22 and 2 steps, as before. One pad size for all rows makes that cost more: 12.1 px pads, where 12 and 12 would allow about 23.7 px. It is a small change in `rowLayout.ts`.
+- **Break long bars evenly:** done in fix round 1 (S80).
 - **Possible bug, not from this branch:** in the packed test page, changing the player's `groove` from one groove to another left the old one showing, on both `main` and this branch. Going through `null` first worked. I suspect `useEffectEvent` inside `forwardRef` in `DrumletPlayer.tsx` reads the previous groove with React 19.2.4. I didn't confirm the cause.
-- On a split pad with a hand letter, the light chip behind the letter hides most of the split at 18 px, as before. It is in `hardware.css`, which 0035 owns.
+- **Letters over splits:** fixed in fix round 1.
 
 ### For GBrain
 

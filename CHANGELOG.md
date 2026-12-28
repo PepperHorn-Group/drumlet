@@ -36,7 +36,7 @@ All notable changes to Drumlet are documented here.
 ### Changed
 
 - The full view draws square pads, the same size in every row, and centres them
-  with the track names on wide screens.
+  with the track names on wide screens. A bar too long for one row splits evenly.
 - Step pads look like thick rubber drum-machine pads in the app, the player and
   the editor. Unlit pads are warm rubber, and hits glow in the track colour.
   Letters turn black or white to suit the pad.
