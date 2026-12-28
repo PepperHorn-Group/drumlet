@@ -12,6 +12,8 @@
 
 **Outcome: done.** Every tap pad's name, icon and key hint reads in dark themes. The names and icons are black or white to suit the pad, and the key hint is black on a half-white badge.
 
+**Fix round 1** ([review](https://github.com/PepperHorn-Group/drumlet/pull/78#pullrequestreview-6530456945)): both findings were real. The shared light defaults now set `--pad-ease`, so the nearest theme decides: a light player in a dark page had 24 of 24 test pads shaded wrongly and now has 0, a dark player in a light page has 0 before and after, the app's own tap pads don't change by a pixel, and the `DESIGN.md` row says which part is about Dark Studio. Nothing in the player package renders tap pads. Typecheck, lint, build, `build:lib` and `verify:lib` (30,671 bytes) pass.
+
 ### What changed
 
 - `hardware.css`: #75's four tap pad rules now apply to every theme. One new variable, `--pad-ease`, sets which pads lose shade at their ends in dark.

@@ -69,6 +69,8 @@
   /* MPC tap pads */
   --pad-off-solid: #F1F8FC;
   --pad-bloom-strength: 45%;
+  /* tap pads lighter than the first number keep all the shade at their ends */
+  --pad-ease: (0.3 - y) / 0.06;
 }
 
 :root[data-theme="dark"],
@@ -116,7 +118,6 @@
 
   --pad-off-solid: #2A3142;
   --pad-bloom-strength: 70%;
-  /* tap pads lighter than this luminance keep all the shade at their ends */
   --pad-ease: (0.235 - y) / 0.02;
 }
 
@@ -534,7 +535,7 @@
      enough for it needs the ends no darker. */
   .mpc-pad {
     --shine: clamp(0, (y - 0.18) * 1e6, 1);
-    --ease: clamp(0, min((y - 0.18) * 1e6, var(--pad-ease, (0.3 - y) / 0.06)), 1);
+    --ease: clamp(0, min((y - 0.18) * 1e6, var(--pad-ease)), 1);
     --pad-shine: color(from var(--pad-lit) xyz-d65
       calc(x + var(--shine) * (0.9505 - x)) calc(y + var(--shine) * (1 - y)) calc(z + var(--shine) * (1.0891 - z)));
     --pad-shade: color(from var(--pad-lit) xyz-d65
