@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0035 · **Brief:** [lead to claude](2026-12-28-0035-cool-light-theme--lead-to-claude.md)
 - **Branch:** orch/0035-cool-light-theme · **Worktree:** `/home/shaun/.t3/worktrees/drumlet/t3-d56f6d37-4cdb9248df8cec8e`
-- **PR:** PR_URL
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/75
 - **Base commit:** a47d188
 - **Status:** open
 
