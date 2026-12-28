@@ -3,11 +3,15 @@ export interface Row {
   /** Global step of the first pad. */
   start: number;
   steps: number;
+  /** From one pad to the next. The same in every row. */
   pitch: number;
 }
 
 export const ROW_PADDING = 8;
 export const BEAT_GAP = 2;
+export const PAD_GAP = 2;
+/** The app's largest pad. */
+const MAX_PAD = 44;
 const MIN_PITCH = 14;
 const TWO_BAR_PITCH = 18;
 
@@ -15,6 +19,11 @@ export function labelWidth(width: number) {
   return width < 600 ? 44 : 112;
 }
 
+export function rowWidth({ steps, pitch }: Omit<Row, 'start'>, stepsPerBeat: number) {
+  return steps * pitch + BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1);
+}
+
+/** Rows of whole bars where they fit, with the largest pads that fit the width of the longest row. */
 export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBeat }: {
   width: number;
   pages: number;
@@ -25,7 +34,7 @@ export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBea
   const usable = width - labelWidth(width) - 2 * ROW_PADDING;
   const pitch = (steps: number) => (usable - BEAT_GAP * (Math.ceil(steps / stepsPerBeat) - 1)) / steps;
   const twoBars = pitch(2 * stepsPerBar) >= TWO_BAR_PITCH;
-  const rows: Row[] = [];
+  const rows: Omit<Row, 'pitch'>[] = [];
   let canPair = false;
 
   for (let page = 0; page < pages; page++) {
@@ -35,7 +44,7 @@ export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBea
       const whole = end - start === stepsPerBar;
       if (whole && canPair) {
         const steps = 2 * stepsPerBar;
-        rows[rows.length - 1] = { start: start - stepsPerBar, steps, pitch: pitch(steps) };
+        rows[rows.length - 1] = { start: start - stepsPerBar, steps };
         canPair = false;
         continue;
       }
@@ -44,13 +53,15 @@ export function rowLayout({ width, pages, stepsPerPage, stepsPerBar, stepsPerBea
         while (pitch(steps) < MIN_PITCH && steps > stepsPerBeat) {
           steps = (Math.ceil(steps / stepsPerBeat) - 1) * stepsPerBeat;
         }
-        rows.push({ start, steps, pitch: pitch(steps) });
+        rows.push({ start, steps });
         start += steps;
       }
       canPair = whole && twoBars;
     }
   }
-  return rows;
+  const widest = Math.max(...rows.map(row => row.steps));
+  const shared = Math.min(MAX_PAD + PAD_GAP, pitch(widest));
+  return rows.map(row => ({ ...row, pitch: shared }));
 }
 
 /** Labels of up to four characters, different for every track. */
