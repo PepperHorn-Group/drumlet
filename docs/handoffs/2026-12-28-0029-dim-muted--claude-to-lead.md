@@ -10,35 +10,34 @@
 
 ## Return
 
-**Outcome: done, with one script for you to update.** A muted track is dimmed by one rule in Paged, Endless, the player's grid and the full view. `scripts/app-full-view.check.mjs` still expects the old 40% opacity and now fails at line 433. CI doesn't run it and I don't own it. See "Needs you".
+**Outcome: done.** A muted track is dimmed by one rule in Paged, Endless, the player's grid and the full view.
+
+### Size and the merge with #77
+
+The lead asked for 30 bytes or less, a trial merge with #77, and a clear difference between muted and locked.
+
+- **Static entry:** 30,694 of 30,716 bytes, 23 more than `main` (it was 37). Endless now fades a name with `:has()` in CSS. A browser without `:has()` still dims the pads but not the Endless name.
+- **Merged locally** with `orch/0037-challenge-bar` at 9d97684 and `main` at cd93e40, not pushed: **30,706 bytes**, 10 to spare. `verify:lib`, typecheck, the app build and 528 of 528 tests pass.
+- **One conflict:** `CHANGELOG.md`, under "Fixed". Keep both sets of entries. `TrackRow.tsx`, `EndlessGrid.tsx` and `DESIGN.md` merge by themselves.
+- **Muted and locked look different.** #77 dims locked buttons to 50% and leaves names, pads, mute and volume alone. A muted track dims its name and pads and leaves its controls alone. I stopped fading the volume row on a muted track, because it looked locked. Checked in the merged build during a Practice Follow count-in: `muted-and-locked-with-0037-{light,dark}-1280.png`.
+- **Nothing else looks different from 4f9be1e.** 12 pictures of Paged, Endless and the player's grid: Paged at 1280 differs in the volume row. Two of Endless differ only in the corner where "Loading sounds" shows. The rest are identical.
 
 ### What changed
 
 - `hardware.css`: the class `track-muted` lays a 60% veil in the panel's colour over the pads and fades the name to 55%. Letters are drawn above the veil at 85% of the text colour.
-- `EndlessGrid.tsx`: each page takes its own mute. The name fades when every page is muted. A muted pad reads "Snare (muted), bar 1 beat 1, …".
+- `EndlessGrid.tsx`: each page takes its own mute. The name fades once every page is muted. A muted pad reads "Snare (muted), bar 1 beat 1, …".
 - `StackedGrid.tsx`: each pad takes the mute of its own page (S71). When a row's pages differ, the screen reader text says "muted" after each hit on a muted page.
+- `app-full-view.check.mjs`: with the lead's permission, the muted check looks for the class on the pads, not 40% opacity. `--behaviour` passes 17 of 17.
 - S79: pad letters have an opacity of 1, and `cellHover` works without relative colours.
 - S78: the notes on `cell` and `cellHover` match the CSS.
 - S74: the double-tap step waits one task between the two clicks. Before, React hadn't handled the first click when the second came, so the 300 ms rule was never reached.
 - `●`: it was 1.4 to 1.9 px low in the full view on pads of 28 px and up. It is now at most 0.9 px low, muted or not. Smaller pads have no `●`.
 
-### Needs you
-
-`scripts/app-full-view.check.mjs:427-433` reads the opacity of the row. It should look for the class on the pads:
-
-```js
-const muted = selector => [...dialog.querySelectorAll(selector)]
-  .map(track => [...track.querySelectorAll('.full-view-pad')].every(pad => pad.classList.contains('track-muted')));
-// expected: { rows: [false, true, false, false], playhead: [false, true, false, false] }
-```
-
-With that change in a scratch copy, `--behaviour` passes 17 of 17.
-
 ### Proof of done
 
-Browser checks ran in headless Chromium on production builds. "Before" is 3261980.
+Browser checks ran in headless Chromium on production builds. "Before" is 3261980. Muting while playing, contrast, the `●` and the double tap were measured at 4f9be1e, before the size changes above.
 
-- **Pictures: pass.** 26 files in `~/.local/state/drumlet-0031-pads/shots-muted/`: before and after for each grid, light and dark, at 390 and 1280. `all-grids-after-{light,dark}-1280.png` puts the grids together. `mixed*` shows a groove whose pages differ.
+- **Pictures: pass.** 28 files in `~/.local/state/drumlet-0031-pads/shots-muted/`: before and after for each grid, light and dark, at 390 and 1280. `all-grids-after-{light,dark}-1280.png` puts the grids together. `mixed*` shows a groove whose pages differ.
 - **Muting while playing: pass in Paged.** Six toggles at 140 bpm, at 1280 and 390: the look changes by the next frame, no row or pad moves, and 0 of 99 and 0 of 98 notes were late. A muted pad under the playhead has a full-strength edge, and a hit also glows.
   - Endless and the full view have no mute button, so I muted in Paged and switched to Endless while playing. In three runs each, alone on the machine, this branch had no late notes and `main` had 5, 9 and 0. One earlier run of this branch had 11 late, while 40 screenshots were being taken.
 - **Different mutes per page: pass.** The new tests in `StackedGrid.test.tsx` fail on `main` in both directions (`expected [ false, false ] to deeply equal [ true, false ]`), with the class name swapped for the old `opacity-40`. They pass here.
@@ -65,7 +64,7 @@ Browser checks ran in headless Chromium on production builds. "Before" is 326198
   | Light, `cell` 20% black on white | 1.10 → **1.61** | 4.31 → 7.57 | 14.59 |
 
   The last row is still unreadable. The letter is solid, but CSS picks white because the colour is black, and can't see the white card through it. The note on `cell` says so.
-- **`verify:lib`: pass.** The static entry is 30,708 of 30,716 bytes, so 8 are left. `style.css` went from 62,157 to about 65,200 bytes.
+- **`verify:lib`: pass.** The static entry is 30,694 of 30,716 bytes, so 22 are left. `style.css` went from 62,157 to about 65,200 bytes.
 - **Preview: done.** `build-cool/` holds this branch and 5515 serves it. The previous build is in `build-before-0029/`.
 - **Double tap (S74): pass.** Packed build, only the slow-frames check:
 
@@ -81,15 +80,14 @@ Browser checks ran in headless Chromium on production builds. "Before" is 326198
 ### Decisions made
 
 - **A veil instead of opacity.** Opacity on the row fades the letters with the pads. The veil is one more background layer, so a pad at rest still has no shadow or filter. I didn't measure drawing speed in WebKit.
-- **The mute, solo and velocity buttons keep their full strength.** The volume row fades with the name. In the phone's track panel nothing fades.
+- **All of a muted track's controls keep their full strength**, volume included.
 - **Paged has its own veil colour**, because its panel isn't the card's colour.
 - **A muted split pad loses the light chip behind its hand letter.** The veil makes its parts even enough to read across.
 - **The `●` moved for unmuted tracks as well**, or the dots in neighbouring rows would not line up.
 
 ### Follow-ups
 
-- Update `app-full-view.check.mjs` as above.
-- 8 bytes are left in the player's static entry. The next change there needs room first.
+- With #77 merged, 10 bytes are left in the player's static entry. The next change there needs room first.
 - In Paged on a phone, a muted track has no words for it until its panel is open. The pads could say "(muted)" there too.
 
 ### For GBrain
