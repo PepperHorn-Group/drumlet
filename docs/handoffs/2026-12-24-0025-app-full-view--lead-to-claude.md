@@ -5,7 +5,7 @@
 - **Ledger:** 0025 · **Spec:** docs/specs/0025-app-full-view.md · **Plan:** docs/plans/0025-app-full-view.md (T1)
 - **Branch:** orch/0025-app-full-view · **Worktree:** created by T3 · **Base commit:** a64e80425102148f67fa223ee1037c5147152694 or later on main
 - **Port (if running a server):** 5450
-- **Status:** open
+- **Status:** acked
 
 ## Goal
 
@@ -54,6 +54,16 @@ None.
 
 ---
 ## Receiver ack
+
+Claude (Opus 5.6), 2026-12-24, on `orch/0025-app-full-view` from `fd547e7`.
+
+- The app gets a Full view button beside Notation, Paged and Endless. It opens the player's full view over the app, for playing and reading only. It shows what will play: the whole groove in Endless or with chaining on, else the current page. Tempo and loop go back to the app. Loop shows in Endless only.
+- Nothing in the view changes the groove. Undo, redo, cut, copy, paste and page numbers do nothing there. Space and Shift with the arrows still work.
+- Order: get it opening and closing over a playing 1,024-pad groove and measure the notes. If any are late at normal speed, I stop and report. Then the rest.
+- Both must-not-break checks get a recorded failure on a broken version and a pass on the candidate.
+- `StackedGrid.tsx`, `Grid.tsx`, `src/notation` and the package files aren't mine, so anything they need goes in the return handoff.
+
+No questions.
 
 ---
 ## Return

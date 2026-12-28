@@ -33,17 +33,17 @@ People can only make a groove in Drumlet on a screen. The owner wants someone to
 - Each sheet shows:
   - the groove's name, the page name, the meter and the tempo
   - every track on that page, muted ones included, in grid order, with its name as it reads in the app
-  - one empty box per step, with counts along the top and heavier lines where beats and bars start
+  - one empty rounded square per step, separate from its neighbours like the pads in the app, with counts along the top and a heavier outline where beats and bars start
   - a short line: "Mark a box for a hit. Then open drumlet.app and choose Scan sheet."
   - marks for finding the corners, and a QR code
 - It prints well in black and white. Track colours are a small swatch beside the name and never fill a box.
-- Boxes are square, like the pads in the app, and at least 6 mm in each direction. If a page has too many tracks for that, Drumlet says so and gives the most it can print.
+- Boxes are square, with at least 6 mm clear inside. The gap between them is 2 mm, or less where a page has many steps. If a page has too many tracks for that, Drumlet says so and gives the most it can print.
 - The QR code holds a sheet version, what's needed to rebuild that page without its hits (the same fields as a share link), its page number and the number of pages, and an id shared by all sheets of one PDF. It holds nothing about the person.
 
 ### Reading a photo
 
 - "Scan sheet" sits next to "Print sheet". On a phone it offers the camera or a saved picture; on a computer it opens a file picker.
-- Any mark in a box counts as a hit: a fill, a tick, a cross or a dot, in pen or pencil. A hit is medium (`M`, or its nearest equal when the track uses another level setting).
+- Any mark in a box counts as a hit: a fill, a tick, a cross, a ring, a dot or a single stroke, in pen, pencil or coloured pencil, however small or off-centre. A stroke that runs out of its box counts only for the box it came from. A hit is medium (`M`, or its nearest equal when the track uses another level setting).
 - Drumlet works out which way up the photo is and corrects for its angle.
 - When it has read the sheet, it opens the result as a **new groove**: the tracks, sounds, meter, steps, tempo, swing and humanize come from the QR code. If the open groove has unsaved changes, it asks first and offers to save.
 - Each box it isn't sure about is highlighted, holding its best guess, and a message gives the number ("3 boxes to check"). Changing or tapping a highlighted box, or choosing "All good", clears the highlight. The highlight isn't colour alone, and a screen reader hears "check this step".
