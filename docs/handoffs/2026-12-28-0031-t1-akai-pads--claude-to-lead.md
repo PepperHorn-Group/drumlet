@@ -14,6 +14,7 @@
 
 **Commits:** 5c13397 to de98a35, plus this handoff. 320 lines added and 149 removed outside `docs/`, tests and the check script included.
 
+@@R3@@
 ### Fix round 2
 
 The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullrequestreview-6524275530), at 56c80ce. All four findings were real and are fixed at de98a35.
@@ -30,11 +31,9 @@ The review is [here](https://github.com/PepperHorn-Group/drumlet/pull/73#pullreq
 
 2. **Dark playhead on an unlit pad.** Now at least 4.75:1, from 3.28 in the review. The pad looks the same. Its letter turns black while the playhead is on it. Hover had the same fault (4.03) and now has a white letter, at 5.02.
 3. **Older browsers.** Without relative colours, the ink is black and quiet pads hold more colour: at least 5.23:1. An unlit pad shows the playhead as an accent edge without the tint, and has no hover tint. Without `color-mix()`, pads are flat and solid: at least 7.57:1.
-4. **Registered themes.** The rubber now comes from `card` and `text`, which every theme must set. Themes with only the required colours measure at least 4.55:1, light and dark, in the app and the player. A dark theme with a cream `cell` measures the same. Using the real `registerTheme()` in the app, with `--color-cell` unset, the unlit letter is 9.43:1 in light and 7.79:1 in dark.
+4. **Registered themes.** The rubber came from `card` and `text` only. Round 3 replaced this.
 
 **What changed to look at in the built-in themes:** only the letter on an unlit pad, under the playhead or the mouse. In dark it goes from ivory to black under the playhead, and to white on hover. In light it goes from near-black to black in both. Pictures: `build-fix2-playhead-before-after.png` and `build-fix2-hover-before-after.png`. At rest, no pixel differs from 56c80ce in the app's Paged view, the player or the editor, in light and dark at 1280 and 390.
-
-A registered theme's pads do change colour, because `cell` no longer sets them. No registered theme ships today.
 
 ### For the owner
 
@@ -109,14 +108,15 @@ Fix round 2 reran contrast, resting styles, layout, tap pads, speed, sizes and t
 - **Quiet pads in dark keep more of their colour** (`--pad-floor` 40%, against 20% in light). At 20%, white letters on coral and lavender fell to 3.96.
 - **Press has no transition**, so nothing can slow a pad that follows the beat.
 - **Split pads in the full view put a light chip behind the hand letter**, because the parts under it can differ in colour.
-- **`cell` no longer colours step pads in a registered theme.** It is optional, and the built-in dark theme sets a cream one. It still colours the tap pads.
+- **An unlit pad in a registered theme has a flat middle**, without the built-in pads' slightly lighter centre. On a mid-grey, no single ink reads on both the lighter and the darker part of it.
+- **In a browser without relative colours, a registered theme's unlit pads are lightened (light) or darkened (dark) by about half**, with black or white letters. CSS can't tell how light the theme's colour is there, so this is the only way to promise 4.5:1.
 - `track-row-muted` is only a hook. No CSS uses it, since #68's opacity is enough.
 
 ### Follow-ups
 
 - After #68 merges, add `data-vel` to the full-view letter in `StackedGrid.tsx` and lift the `●` in `hardware.css`. Then measure it in both fonts.
 - #68 also appends a row to the `DESIGN.md` log. The second to merge gets a small conflict: keep both rows.
-- `src/themes/types.ts` still describes `cell` and `cellHover` as the step pad's face. I don't own that file.
+- `src/themes/types.ts` says `cell` defaults to white and `cellHover` to `surface1`. Without them the pads use a mix of `card` and `text`. I don't own that file.
 - The step numbers in `Grid.tsx` still use a dashed line at a bar start. I don't own that file.
 
 ### For GBrain

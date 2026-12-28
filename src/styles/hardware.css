@@ -325,9 +325,9 @@
 .pad.playhead-active {
   z-index: 2;
 }
-/* Above the flare of the lit pads round it, which would lighten a mid-grey under
-   its letter. */
-:root[data-theme-custom] .pad-off {
+/* Over the flare of a pad beside it, which could lighten a registered theme's
+   colours too much for white ink. */
+:root[data-theme-custom] .pad:not(.pad-on.playhead-active) {
   z-index: 3;
 }
 .pad-off.playhead-active {
