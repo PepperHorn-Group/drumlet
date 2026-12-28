@@ -20,6 +20,9 @@ export const DEFAULT_SCORE_POLICY: ScorePolicy = {
   extraPenalty: 10,
 };
 
+/** How far Humanize at 100% moves a note, in seconds. The same as in `useTransport`. */
+const MAX_HUMANIZE = 0.03;
+
 interface TimingValues {
   beatNv: (typeof NOTE_VALUES)[number];
   stepNv: (typeof NOTE_VALUES)[number];
@@ -51,9 +54,22 @@ function getSwingOffsetMs(state: SequencerState, stepIndex: number, stepsPerBeat
   return stepDuration * ((state.swing / 100) * 0.5);
 }
 
-export function getSequenceDurationSeconds(state: SequencerState, loops = 1): number {
+export function getSequenceDurationSeconds(state: SequencerState, turns = state.pages.length): number {
   const { stepDuration } = getTimingValues(state);
-  return state.pages.length * state.stepsPerPage * stepDuration * loops;
+  return turns * state.stepsPerPage * stepDuration;
+}
+
+/** The pages a run plays, in order. It plays them, and scores them, from this one list. */
+export function planPages(
+  { pages, currentPageIndex, chainMode }: Pick<SequencerState, 'pages' | 'currentPageIndex' | 'chainMode'>,
+  { everyPage, loops }: { everyPage: boolean; loops: number },
+): number[] {
+  const all = pages.map((_, index) => index);
+  const start = all.includes(currentPageIndex) ? currentPageIndex : 0;
+  let loop = [start];
+  if (everyPage) loop = all;
+  else if (chainMode) loop = [...all.slice(start), ...all.slice(0, start)];
+  return Array.from({ length: loops }, () => loop).flat();
 }
 
 export interface ExpectedHit {
@@ -66,68 +82,48 @@ export interface ExpectedHit {
   timeSec: number;
 }
 
-interface BuildExpectedHitsOptions {
-  trackIds?: string[] | null;
-  loops?: number;
-}
-
-export function buildExpectedHits(state: SequencerState, { trackIds = null, loops = 1 }: BuildExpectedHitsOptions = {}): ExpectedHit[] {
-  if (!state?.pages?.length) return [];
-
+/** Every note the pages play, in the order it's heard. Humanize moves the notes here, so what plays is what counts. */
+export function buildExpectedHits(state: SequencerState, pages: number[]): ExpectedHit[] {
   const { stepsPerBeat, stepDuration } = getTimingValues(state);
+  const pageDuration = getSequenceDurationSeconds(state, 1);
+  const maxJitter = ((state.humanize || 0) / 100) * MAX_HUMANIZE;
   const expectedHits: ExpectedHit[] = [];
-  const activeTrackIds = trackIds ? new Set(trackIds) : null;
-  const pageStepCount = state.stepsPerPage;
-  const baseSequenceDuration = getSequenceDurationSeconds(state, 1);
 
-  for (let loopIndex = 0; loopIndex < loops; loopIndex += 1) {
-    const loopOffset = baseSequenceDuration * loopIndex;
+  pages.forEach((pageIndex, turn) => {
+    const tracks = state.pages[pageIndex]?.tracks ?? [];
+    const hasSolo = tracks.some((track) => track.solo);
 
-    state.pages.forEach((page, pageIndex) => {
-      const pageOffset = loopOffset + (pageIndex * pageStepCount * stepDuration);
-      page.tracks.forEach((track) => {
-        if (activeTrackIds && !activeTrackIds.has(track.id)) return;
-        if (track.mute) return;
+    for (const track of tracks) {
+      if (track.mute || (hasSolo && !track.solo)) continue;
 
-        track.steps.slice(0, pageStepCount).forEach((rawStep, stepIndex) => {
-          const stepData = effectiveStepFn(rawStep);
-          const stepOffset = pageOffset + (stepIndex * stepDuration);
-          const swingOffset = getSwingOffsetMs(state, stepIndex, stepsPerBeat, stepDuration);
+      track.steps.slice(0, state.stepsPerPage).forEach((rawStep, stepIndex) => {
+        const stepData = effectiveStepFn(rawStep);
+        const stepOffset = turn * pageDuration + stepIndex * stepDuration
+          + getSwingOffsetMs(state, stepIndex, stepsPerBeat, stepDuration);
+        const add = (velocity: number, subStepIndex: number | null, offset: number) => {
+          if (velocity <= 0) return;
+          const jitter = (Math.random() * 2 - 1) * maxJitter;
+          expectedHits.push({
+            id: [turn, pageIndex, track.id, stepIndex, ...(subStepIndex === null ? [] : [subStepIndex])].join('-'),
+            trackId: track.id,
+            pageIndex,
+            stepIndex,
+            subStepIndex,
+            velocity,
+            timeSec: Math.max(0, stepOffset + offset + jitter),
+          });
+        };
 
-          if (Array.isArray(stepData)) {
-            const subDuration = stepDuration / stepData.length;
-            stepData.forEach((subVelocity, subStepIndex) => {
-              if (subVelocity <= 0) return;
-              expectedHits.push({
-                id: `${loopIndex}-${pageIndex}-${track.id}-${stepIndex}-${subStepIndex}`,
-                trackId: track.id,
-                pageIndex,
-                stepIndex,
-                subStepIndex,
-                velocity: subVelocity,
-                timeSec: stepOffset + swingOffset + (subStepIndex * subDuration),
-              });
-            });
-            return;
-          }
-
-          if (stepData > 0) {
-            expectedHits.push({
-              id: `${loopIndex}-${pageIndex}-${track.id}-${stepIndex}`,
-              trackId: track.id,
-              pageIndex,
-              stepIndex,
-              subStepIndex: null,
-              velocity: stepData,
-              timeSec: stepOffset + swingOffset,
-            });
-          }
-        });
+        if (Array.isArray(stepData)) {
+          stepData.forEach((velocity, index) => add(velocity, index, index * (stepDuration / stepData.length)));
+        } else {
+          add(stepData, null, 0);
+        }
       });
-    });
-  }
+    }
+  });
 
-  return expectedHits;
+  return expectedHits.sort((a, b) => a.timeSec - b.timeSec);
 }
 
 export interface PerformanceEvent {

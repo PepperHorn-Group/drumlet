@@ -5,21 +5,25 @@ import {
   getSequenceDurationSeconds,
 } from './timeline.js';
 import type { ExpectedHit, PerformanceEvent, ScorePolicy, ScoreResult } from './timeline.js';
+import { planCountIn, type CountIn } from './countIn.js';
 import type { SequencerState } from '../state/sequencerReducer.js';
 import type { CapabilityPlugin } from './runtime.js';
+
+/** Time to schedule the first click before it sounds, in seconds. */
+const CLICK_LEAD = 0.1;
 
 interface AudioEngine {
   ensureRunning: () => Promise<AudioContext>;
   getContext: () => AudioContext;
 }
 
-function createMetronomeClick(ctx: AudioContext, when: number): void {
+function createMetronomeClick(ctx: AudioContext, when: number, accent: boolean): void {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';
-  oscillator.frequency.value = 880;
+  oscillator.frequency.value = accent ? 1320 : 880;
   gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.exponentialRampToValueAtTime(0.12, when + 0.01);
+  gain.gain.exponentialRampToValueAtTime(accent ? 0.2 : 0.12, when + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.1);
   oscillator.connect(gain);
   gain.connect(ctx.destination);
@@ -34,7 +38,7 @@ interface AudioInputHandle {
 async function createBasicAudioInput(
   audioEngine: AudioEngine,
   onEvent: (event: PerformanceEvent) => void,
-  getReferenceTimeSec: () => number,
+  getReferenceTimeSec: () => number | null,
 ): Promise<AudioInputHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const ctx = await audioEngine.ensureRunning();
@@ -56,13 +60,13 @@ async function createBasicAudioInput(
     }
     const rms = Math.sqrt(energy / samples.length);
     const now = ctx.currentTime;
-    if (rms > 0.12 && (lastOnsetAt < 0 || now - lastOnsetAt > 0.09)) {
+    const referenceTimeSec = getReferenceTimeSec();
+    if (referenceTimeSec !== null && rms > 0.12 && (lastOnsetAt < 0 || now - lastOnsetAt > 0.09)) {
       lastOnsetAt = now;
-      const referenceTimeSec = getReferenceTimeSec();
       onEvent({
         source: 'audio',
         trackId: null,
-        timeSec: Math.max(0, now - referenceTimeSec),
+        timeSec: now - referenceTimeSec,
         confidence: Math.min(1, rms * 4),
       });
     }
@@ -84,8 +88,8 @@ async function createBasicAudioInput(
 export interface CreateSessionOptions {
   state: SequencerState;
   mode: string;
-  trackIds?: string[] | null;
-  loops?: number;
+  /** The pages to play, in order. See `planPages`. */
+  pages: number[];
   scorePolicy?: ScorePolicy;
   audioEngine: AudioEngine;
 }
@@ -93,8 +97,12 @@ export interface CreateSessionOptions {
 export interface AudioFollowSession {
   expectedHits: ExpectedHit[];
   getDurationSeconds: () => number;
-  startCountIn: (countInBars?: number) => Promise<number>;
+  /** When it's too late for any more hits to count. */
+  getEndSeconds: () => number;
+  /** Schedules the clicks. `startsAt` is when the first one plays, on the audio clock. */
+  startCountIn: () => Promise<CountIn & { startsAt: number }>;
   recordEvent: (event: PerformanceEvent) => void;
+  /** Sets when the first step is heard. The microphone isn't listened to until then. */
   setReferenceTime: (referenceTime: number) => void;
   startAudioCapture: () => Promise<AudioInputHandle | null>;
   score: () => ScoreResult;
@@ -116,34 +124,42 @@ export const audioFollowCorePlugin: CapabilityPlugin & {
   createSession({
     state,
     mode,
-    trackIds = null,
-    loops = 1,
+    pages,
     scorePolicy = DEFAULT_SCORE_POLICY,
     audioEngine,
   }: CreateSessionOptions): AudioFollowSession {
-    const expectedHits = buildExpectedHits(state, { trackIds, loops });
+    const expectedHits = buildExpectedHits(state, pages);
     const performanceEvents: PerformanceEvent[] = [];
-    let referenceTimeSec = 0;
+    let referenceTimeSec: number | null = null;
+    // A track can have another id on each page, but it keeps its row, and so its pad.
+    const firstPageIds = new Map(state.pages.flatMap((page) => (
+      page.tracks.map((track, row) => [track.id, state.pages[0]?.tracks[row]?.id ?? track.id] as const)
+    )));
+    const byRow = <T extends { trackId: string | null }>(hit: T): T => (
+      { ...hit, trackId: hit.trackId && (firstPageIds.get(hit.trackId) ?? hit.trackId) }
+    );
 
     return {
       expectedHits,
       getDurationSeconds(): number {
-        return getSequenceDurationSeconds(state, loops);
+        return getSequenceDurationSeconds(state, pages.length);
       },
-      async startCountIn(countInBars = 1): Promise<number> {
+      getEndSeconds(): number {
+        const lastHit = expectedHits.at(-1)?.timeSec ?? 0;
+        return Math.max(getSequenceDurationSeconds(state, pages.length), lastHit + scorePolicy.missMs / 1000);
+      },
+      async startCountIn() {
         const ctx = await audioEngine.ensureRunning();
-        const beatDuration = 60 / (state.bpm || 120);
-        const beatCount = countInBars * (state.beatsPerBar || 4);
-        for (let i = 0; i < beatCount; i += 1) {
-          createMetronomeClick(ctx, ctx.currentTime + (i * beatDuration));
-        }
-        return beatCount * beatDuration;
+        const startsAt = ctx.currentTime + CLICK_LEAD;
+        const countIn = planCountIn(state);
+        for (const { time, accent } of countIn.counts) createMetronomeClick(ctx, startsAt + time, accent);
+        return { ...countIn, startsAt };
       },
       recordEvent(event: PerformanceEvent): void {
         performanceEvents.push(event);
       },
       setReferenceTime(referenceTime: number): void {
-        referenceTimeSec = referenceTime || 0;
+        referenceTimeSec = referenceTime;
       },
       async startAudioCapture(): Promise<AudioInputHandle | null> {
         if (mode !== 'audio') return null;
@@ -153,8 +169,8 @@ export const audioFollowCorePlugin: CapabilityPlugin & {
       },
       score(): ScoreResult {
         return scorePerformance({
-          expectedHits,
-          performanceEvents,
+          expectedHits: expectedHits.map(byRow),
+          performanceEvents: performanceEvents.map(byRow),
           scorePolicy,
           allowAnyTrack: mode === 'audio',
         });
