@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0029 · **Brief:** [lead to claude](2026-12-28-0029-dim-muted--lead-to-claude.md)
 - **Branch:** orch/0029-dim-muted · **Worktree:** `/home/shaun/.t3/worktrees/drumlet/t3-b7c5a7be-0b8157635fd6b375`
-- **PR:** PR_URL
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/79
 - **Base commit:** 3261980
 - **Status:** open
 
@@ -51,7 +51,7 @@ Browser checks ran in headless Chromium on production builds. "Before" is 326198
   | Dark | 3.26 | 3.58 | 5.97 |
   | Light, no relative colours | 7.49 | 11.66 | 9.68 |
   | Dark, no relative colours | 3.49 | 3.90 | 7.06 |
-  | Registered themes (7) | 3.95 | 4.02 | 4.01 |
+  | Registered themes (7) | 4.01 | 4.02 | 4.01 |
   | Registered themes (4), no relative colours | 5.24 | 6.48 | 5.24 |
 
   Before, they were 1.9 to 3.3 (measured in 0031). The registered rows were measured at 1280 in Paged, Endless and the full view.
