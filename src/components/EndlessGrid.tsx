@@ -99,7 +99,7 @@ function getRow(pad: HTMLButtonElement | null) {
 }
 
 function getStep(pad: HTMLButtonElement) {
-  return pad.closest<HTMLElement>('.endless-step')!.dataset.globalStep;
+  return Number(pad.closest<HTMLElement>('.endless-step')!.dataset.globalStep);
 }
 
 function activatePad(event: FocusEvent) {
@@ -109,7 +109,7 @@ function activatePad(event: FocusEvent) {
   const previous = row.querySelector<HTMLButtonElement>('.step-cell[tabindex="0"]');
   if (previous && previous !== pad) previous.tabIndex = -1;
   pad.tabIndex = 0;
-  row.dataset.focusStep = getStep(pad);
+  row.dataset.focusStep = `${getStep(pad)}`;
 }
 
 function movePadFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -150,7 +150,6 @@ export default function EndlessGrid({
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [BarMarks, setBarMarks] = useState<typeof import('./BarMarks.js').default>();
   function getTarget(element: HTMLElement) {
-    if (currentGlobalStep < 0) return null;
     const cell = element.querySelector(`[data-global-step="${currentGlobalStep}"]`);
     if (!cell) return null;
 
@@ -182,7 +181,7 @@ export default function EndlessGrid({
     const pad = getPad(event.target);
     const row = getRow(pad);
     if (!row || !pad || !isTap(event.detail)) return;
-    const globalStep = Number(getStep(pad));
+    const globalStep = getStep(pad);
     if (pad.classList.contains('playhead-active')) resume();
     if (!editable) {
       onSeek?.(globalStep);
@@ -203,7 +202,7 @@ export default function EndlessGrid({
     if (!row || !pad) return;
     event.preventDefault();
     event.stopPropagation();
-    const { page, step } = fromGlobalStep(Number(getStep(pad)), stepsPerPage);
+    const { page, step } = fromGlobalStep(getStep(pad), stepsPerPage);
     onSetSticking(page, Number(row.dataset.trackIndex), step, symbol);
   }
 
@@ -263,7 +262,7 @@ export default function EndlessGrid({
       </div>
     </div>
   );
-  // In the grid, the marks would make WebKit draw every scrolled frame more slowly.
+  // Beside the grid, so that scrolling it doesn't draw the marks again.
   return (
     <>
       {grid}

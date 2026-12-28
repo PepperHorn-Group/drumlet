@@ -212,6 +212,7 @@ export function useBarMarks(row: RefObject<HTMLElement | null>, {
     scrollEl.setAttribute('data-bar-marks', '');
     return () => {
       listeners.abort();
+      press.current = null;
       scrollEl.removeAttribute('data-bar-marks');
     };
   }, [row, scrollEl, visible]);

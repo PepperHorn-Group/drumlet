@@ -40,8 +40,8 @@
 }
 
 .bar-marks {
-  --mark: color-mix(in srgb, var(--color-muted) 65%, var(--color-card));
-  --mark-lit: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+  --mark: var(--color-muted);
+  --mark-lit: var(--color-text);
   display: flex;
   justify-content: center;
   height: 28px;
@@ -94,16 +94,28 @@
   opacity: 0;
 }
 .bar-mark-playing {
-  --mark: color-mix(in srgb, var(--color-play) 55%, var(--color-card));
-  --mark-lit: color-mix(in srgb, var(--color-play) 80%, var(--color-text));
+  --mark: var(--color-play);
+  --mark-lit: var(--color-play);
 }
 .bar-mark-playing::before,
 .bar-mark-playing > .bar-mark-lit {
   inset: calc(50% - 11px) calc(50% - 3px);
 }
 
-@media (forced-colors: active) {
+@supports (color: color-mix(in srgb, red, red)) {
   .bar-marks {
+    --mark: color-mix(in srgb, var(--color-muted) 65%, var(--color-card));
+    --mark-lit: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+  }
+  .bar-mark-playing {
+    --mark: color-mix(in srgb, var(--color-play) 55%, var(--color-card));
+    --mark-lit: color-mix(in srgb, var(--color-play) 80%, var(--color-text));
+  }
+}
+
+@media (forced-colors: active) {
+  .bar-marks,
+  .bar-mark-playing {
     --mark: GrayText;
     --mark-lit: Highlight;
     forced-color-adjust: none;
