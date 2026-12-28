@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { prefetchNotation } from './notationPrefetch.js';
 import SectionHeadingEditor from './SectionHeadingEditor.js';
 import type { Page, SectionHeading, SplitCount } from '../state/sequencerReducer.js';
@@ -69,6 +69,9 @@ interface PageTabsProps {
   onToggleNotation?: () => void;
   viewMode: ViewMode;
   onSetViewMode: (mode: ViewMode) => void;
+  onOpenFullView?: () => void;
+  fullViewLoading?: boolean;
+  fullViewButtonRef?: RefObject<HTMLButtonElement | null>;
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
@@ -96,6 +99,9 @@ function PageTabs({
   onToggleNotation,
   viewMode,
   onSetViewMode,
+  onOpenFullView,
+  fullViewLoading = false,
+  fullViewButtonRef,
   canUndo = false,
   canRedo = false,
   onUndo,
@@ -202,6 +208,25 @@ function PageTabs({
             </button>
           ))}
         </div>
+        {onOpenFullView && (
+          <button
+            ref={fullViewButtonRef}
+            type="button"
+            className="full-view-open-btn hw-btn size-10 md:size-8 inline-flex shrink-0 items-center justify-center rounded-xl md:rounded-lg text-muted hover:text-text cursor-pointer"
+            aria-label="Full view"
+            aria-busy={fullViewLoading}
+            title="Full view"
+            onClick={onOpenFullView}
+          >
+            {fullViewLoading ? (
+              <span className="full-view-open-spinner size-4 rounded-full border-2 border-text/30 border-t-text motion-safe:animate-spin" aria-hidden="true" />
+            ) : (
+              <svg className="full-view-open-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path className="full-view-open-glyph" d="M10 2h4v4M14 2 9.5 6.5M6 14H2v-4M2 14l4.5-4.5" />
+              </svg>
+            )}
+          </button>
+        )}
       </div>
       <div className="page-divider hidden md:block w-px h-6 bg-border shrink-0" />
 

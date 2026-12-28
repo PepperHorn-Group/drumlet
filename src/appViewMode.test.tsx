@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { flushSync } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.js';
 import { createInitialState, type SequencerState } from './state/sequencerReducer.js';
@@ -13,6 +14,8 @@ const { transport } = vi.hoisted(() => ({
     stop: vi.fn(),
   },
 }));
+
+vi.mock('react-dom', { spy: true });
 
 vi.mock('./audio/useTransport.js', () => ({
   useTransport: (ref: { current: SequencerState }) => {
@@ -169,5 +172,206 @@ describe('App view mode', { timeout: 30_000 }, () => {
     expect(app.container.querySelector('.playhead-active')).toBeNull();
     press('Notation');
     expect(screen.getByTestId('notation').dataset.step).toBe('-1');
+  });
+});
+
+describe('Full view in the app', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement) { this.open = true; },
+      close(this: HTMLDialogElement) {
+        if (!this.open) return;
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    });
+    Element.prototype.scrollTo = () => {};
+    for (const size of ['clientWidth', 'clientHeight'] as const) {
+      vi.spyOn(HTMLElement.prototype, size, 'get').mockReturnValue(400);
+    }
+  });
+
+  async function openFullView() {
+    press('Full view');
+    // The controls come a moment after the dialog. Role queries are slow on a page this big.
+    await waitFor(() => expect(document.querySelector('.full-view-display')).not.toBeNull(), { timeout: 10_000 });
+    return within(document.querySelector('dialog')!);
+  }
+
+  const steps = () => transport.state!.pages.map(page => page.tracks.map(track => track.steps));
+
+  it('ignores shortcuts that edit or change page, and keeps the ones for playback', async () => {
+    render(<App />);
+    press('Endless');
+    fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
+    const before = steps();
+    const bpm = transport.state!.bpm;
+    await openFullView();
+    for (const [key, shiftKey] of [['z', false], ['z', true], ['y', false]] as const) {
+      fireEvent.keyDown(window, { key, ctrlKey: true, shiftKey });
+    }
+    fireEvent.keyDown(window, { key: '2' });
+    expect(steps()).toEqual(before);
+    expect(transport.state?.currentPageIndex).toBe(0);
+
+    transport.toggle.mockClear();
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(transport.toggle).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { code: 'ArrowRight', key: 'ArrowRight', shiftKey: true });
+    expect(transport.state?.bpm).toBe(bpm + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(steps()).not.toEqual(before);
+  });
+
+  it('takes shortcuts from the moment the dialog closes, and keeps what they did', async () => {
+    render(<App />);
+    press('Endless');
+    fireEvent.click(document.querySelector('.endless-grid .step-cell')!);
+    const edited = steps();
+    await openFullView();
+    const dialog = document.querySelector('dialog')!;
+    const close = dialog.close;
+    dialog.close = () => {
+      if (!dialog.open) return;
+      close.call(dialog);
+      // The dialog has gone, but React hasn't taken the view away yet.
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+      fireEvent.keyDown(window, { key: '2' });
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    expect(steps()).not.toEqual(edited);
+    expect(transport.state?.currentPageIndex).toBe(1);
+  });
+
+  it.each([
+    ['a page tab', () => fireEvent.click(document.querySelectorAll('.page-tab[aria-pressed]')[1]!), false],
+    ['a pad', () => fireEvent.click(document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!), false],
+    ['a seek', () => fireEvent.click(document.querySelector('.endless-grid [data-global-step="16"] .step-cell')!), true],
+    ['removing an earlier page', () => fireEvent.contextMenu(document.querySelector('.page-tab[aria-pressed]')!), false],
+  ])('keeps what %s did the moment the dialog closes', async (action, act, padsOn) => {
+    if (action === 'removing an earlier page') {
+      // With the second of three pages selected, its place in the list stays selected, now holding the third.
+      const saved = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+      saved.pages.push({ ...saved.pages[1]!, id: 'third-bar' });
+      localStorage.setItem('drumlet-state-v2', JSON.stringify({ ...saved, currentPageIndex: 1 }));
+    }
+    transport.seek.mockImplementation((step: number) => {
+      Object.assign(transport.position, { currentGlobalStep: step });
+      (transport.state as SequencerState & { _onPageAdvance(page: number): void })._onPageAdvance(Math.floor(step / 16));
+    });
+    transport.position.currentGlobalStep = 5;
+    render(<App />);
+    press('Endless');
+    if (padsOn) fireEvent.click(document.querySelector('.mobile-mode-btn')!);
+    await openFullView();
+    const dialog = document.querySelector('dialog')!;
+    const close = dialog.close;
+    dialog.close = () => {
+      if (!dialog.open) return;
+      close.call(dialog);
+      act();
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+    expect(transport.state?.currentPageIndex).toBe(1);
+    expect(transport.position.currentGlobalStep).toBe(padsOn ? 16 : 5);
+    transport.seek.mockReset();
+  });
+
+  it('flushes nothing for a pad tap, page click, seek or number key with no view to settle', () => {
+    render(<App />);
+    press('Endless');
+    const pad = (step: number) => document.querySelector(`.endless-grid [data-global-step="${step}"] .step-cell`)!;
+    vi.mocked(flushSync).mockClear();
+
+    const before = steps();
+    fireEvent.click(pad(0));
+    expect(steps()).not.toEqual(before);
+    fireEvent.click(document.querySelectorAll('.page-tab[aria-pressed]')[1]!);
+    expect(transport.state?.currentPageIndex).toBe(1);
+    fireEvent.keyDown(window, { key: '1' });
+    expect(transport.state?.currentPageIndex).toBe(0);
+    fireEvent.click(document.querySelector('.mobile-mode-btn')!);
+    transport.seek.mockClear();
+    fireEvent.click(pad(16));
+    expect(transport.seek).toHaveBeenCalledWith(16);
+
+    expect(flushSync).not.toHaveBeenCalled();
+  });
+
+  it('goes by when Close was tapped, not when the app got round to it', async () => {
+    render(<App />);
+    await openFullView();
+    const button = screen.getByRole('button', { name: 'Close full view' });
+    const tappedAt = performance.now();
+    const tap = (timeStamp: number) => {
+      const click = createEvent.click(button);
+      Object.defineProperty(click, 'timeStamp', { value: timeStamp });
+      fireEvent(button, click);
+    };
+
+    tap(tappedAt);
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 1000);
+    // The second half of a double tap, handled a second late.
+    tap(tappedAt + 60);
+    expect(document.querySelector('dialog')?.open).toBe(true);
+    vi.mocked(performance.now).mockRestore();
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+  });
+
+  it('shows and seeks in what will play: one page without chaining, the whole groove with it', async () => {
+    const saved = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+    localStorage.setItem('drumlet-state-v2', JSON.stringify({ ...saved, currentPageIndex: 1, chainMode: false }));
+    const { stepsPerPage } = saved;
+    render(<App />);
+    const bars = () => document.querySelectorAll('.full-view-row').length;
+    let view = await openFullView();
+    await waitFor(() => expect(bars()).toBe(1), { timeout: 10_000 });
+    expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
+    fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+
+    press('Loop mode');
+    view = await openFullView();
+    await waitFor(() => expect(bars()).toBe(2), { timeout: 10_000 });
+    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    expect(transport.seek).toHaveBeenLastCalledWith(0);
+  });
+
+  it('puts the page and the start position back on closing, unless playing', async () => {
+    const { stepsPerPage } = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
+    transport.seek.mockImplementation((step: number) => {
+      Object.assign(transport.position, { currentGlobalStep: step });
+      (transport.state as SequencerState & { _onPageAdvance(page: number): void })._onPageAdvance(Math.floor(step / stepsPerPage));
+    });
+    transport.position.currentGlobalStep = 5;
+    render(<App />);
+    press('Loop mode');
+    for (const playing of [false, true]) {
+      transport.position.isPlaying = false;
+      const view = await openFullView();
+      await waitFor(() => expect(document.querySelectorAll('.full-view-row').length).toBe(2), { timeout: 10_000 });
+      transport.position.isPlaying = playing;
+      fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
+      expect(transport.state?.currentPageIndex).toBe(1);
+      transport.stop.mockClear();
+      fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
+      await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+      expect(transport.position.currentGlobalStep).toBe(playing ? stepsPerPage : 5);
+      expect(transport.state?.currentPageIndex).toBe(playing ? 1 : 0);
+      expect(transport.stop).not.toHaveBeenCalled();
+    }
+    transport.seek.mockReset();
   });
 });
