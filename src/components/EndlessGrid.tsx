@@ -18,11 +18,11 @@ interface EndlessGridProps {
   currentGlobalStep: number;
   isPlaying: boolean;
   editable: boolean;
-  /** One page of a paged view. It keeps the ticks and the scroll bar, not bar lines and marks. */
-  paged?: boolean;
   onToggleStep?(page: number, track: number, step: number): void;
   onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
+  /** One page of a paged view. It keeps the ticks and the scroll bar, not bar lines and marks. */
+  paged?: boolean;
 }
 
 const EndlessStep = memo(function EndlessStep({
@@ -133,10 +133,10 @@ export default function EndlessGrid({
   currentGlobalStep,
   isPlaying,
   editable,
-  paged,
   onToggleStep,
   onSetSticking,
   onSeek,
+  paged,
 }: EndlessGridProps) {
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [BarMarks, setBarMarks] = useState<typeof import('./BarMarks.js').default>();
