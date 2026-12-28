@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 interface ChallengeBarProps {
   modeName: string;
+  isPreparing: boolean;
   /** How long the run lasts, or null while its rhythm isn't playing. */
   runSeconds: number | null;
   /** With pads as input, Space would press a focused Stop, so focus stays on the bar, where the keys play pads. */
@@ -10,7 +11,7 @@ interface ChallengeBarProps {
 }
 
 /** Stands in for the plugin window during a count-in and a run, so the pads and the grid can be pressed. */
-export default function ChallengeBar({ modeName, runSeconds, focusStop, onStop }: ChallengeBarProps) {
+export default function ChallengeBar({ modeName, isPreparing, runSeconds, focusStop, onStop }: ChallengeBarProps) {
   const barRef = useRef<HTMLDivElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
 
@@ -38,6 +39,7 @@ export default function ChallengeBar({ modeName, runSeconds, focusStop, onStop }
     >
       <div className="challenge-bar-row mx-auto flex h-13 max-w-[1280px] items-center gap-3 px-3 md:px-6">
         <span className="challenge-bar-name min-w-0 flex-1 truncate font-display text-base font-semibold text-text md:text-lg">{modeName}</span>
+        {isPreparing && <span className="challenge-bar-preparing shrink-0 text-sm font-medium text-text">Getting ready…</span>}
         {runSeconds !== null && <RunProgress seconds={runSeconds} />}
         <button
           ref={stopRef}

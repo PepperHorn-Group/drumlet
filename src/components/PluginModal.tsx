@@ -34,6 +34,8 @@ interface PluginModalProps {
   turnLengthSteps: number;
   onSetTurnLengthSteps: (steps: number) => void;
   status: string;
+  /** Whether the run is still waiting for the microphone or the sounds. */
+  isPreparing: boolean;
   countIn: RunningCountIn | null;
   /** Whether the full view covers the app. */
   inFullView: boolean;
@@ -70,6 +72,7 @@ function PluginSession({
   turnLengthSteps,
   onSetTurnLengthSteps,
   status,
+  isPreparing,
   countIn,
   inFullView,
   result,
@@ -98,8 +101,8 @@ function PluginSession({
   let announcement = error || (hasStopped ? `${modeName} stopped.` : '');
   if (isRunning) {
     if (count) announcement = count.last ? 'Last beat.' : `${modeName} is starting. Count-in.`;
-    // Before the count-in there may be a wait, such as for permission to use the microphone.
-    else announcement = status === 'running' ? 'Last beat.' : '';
+    else if (status === 'running') announcement = 'Last beat.';
+    else announcement = isPreparing ? 'Getting ready…' : '';
   } else if (status === 'results' && result) announcement = `${modeName} finished. ${result.accuracy}%.`;
 
   const windowRef = useRef<HTMLDivElement>(null);
@@ -125,6 +128,7 @@ function PluginSession({
       {isRunning ? (
         <ChallengeBar
           modeName={modeName}
+          isPreparing={isPreparing}
           runSeconds={runSeconds}
           focusStop={inputMode !== 'pads'}
           onStop={onStop}

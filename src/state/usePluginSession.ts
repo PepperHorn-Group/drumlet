@@ -49,8 +49,14 @@ interface AudioFollowCore {
 
 /** Time to submit a run's first notes before they sound, in seconds. */
 const RHYTHM_LEAD = 0.1;
+/** How early a tap on the first beat still counts, in seconds. */
+const EARLY_TAP = 0.1;
 /** In seconds. */
 const FADE = 0.03;
+/** How long a run waits for its sounds, in milliseconds. */
+const SOUNDS_TIMEOUT = 20_000;
+/** How long the person waits before being told, in milliseconds. */
+const PREPARING_DELAY = 300;
 
 /** How long sound takes to come out, in seconds. Zero if the browser doesn't say, or says something no speaker does. */
 function getOutputDelay({ outputLatency }: AudioContext): number {
@@ -69,6 +75,25 @@ function describeMicrophoneError(error: unknown): string {
     return 'There’s no microphone. Connect one, then start again. Or set Input to Pads / Keyboard.';
   }
   return 'The microphone didn’t start. Close other apps that use it, then start again. Or set Input to Pads / Keyboard.';
+}
+
+/** A sound that no amount of waiting will load. The message says what to do. */
+export class MissingSoundError extends Error {}
+
+/** Loads the sounds and waits for them all. `load` gives null for one that was already loading, so it's asked again. */
+async function waitForSounds(load: () => Promise<unknown[]>, ended: () => boolean) {
+  let timer = 0;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error('The sounds took too long to load.')), SOUNDS_TIMEOUT);
+  });
+  const ready = async () => {
+    while (!(await load()).every(Boolean) && !ended()) await new Promise((resolve) => window.setTimeout(resolve, 100));
+  };
+  try {
+    await Promise.race([ready(), timeout]);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 /**
@@ -134,7 +159,8 @@ interface UsePluginSessionParams {
   isPlaying: boolean;
   stop: () => void;
   run: RunControls;
-  loadInstruments: (tracks: Track[]) => Promise<void>;
+  /** Gives each track's instrument, or null for one that was already loading. */
+  loadInstruments: (tracks: Track[]) => Promise<unknown[]>;
   activePreset: ActivePreset | null;
   setPlayMode: (mode: boolean) => void;
 }
@@ -157,6 +183,8 @@ export function usePluginSession({
   const [selectedModeId, setSelectedModeId] = useState<string>(PRACTICE_ID);
   const [pluginSourceItem, setPluginSourceItem] = useState<{ title?: string } | null>(null);
   const [pluginStatus, setPluginStatus] = useState<PluginStatus>('setup');
+  /** Whether the run has kept the person waiting for the microphone or the sounds. */
+  const [pluginPreparing, setPluginPreparing] = useState(false);
   /** The count-in, once its clicks are scheduled. */
   const [pluginCountIn, setPluginCountIn] = useState<RunningCountIn | null>(null);
   const [pluginResult, setPluginResult] = useState<unknown>(null);
@@ -218,6 +246,7 @@ export function usePluginSession({
     sessionIdRef.current += 1;
     run.release();
     setPluginRunSeconds(null);
+    setPluginPreparing(false);
     setPluginCountIn(null);
     clearPluginTimers();
     muteCountInRef.current?.();
@@ -333,6 +362,7 @@ export function usePluginSession({
       setPluginStatus('countdown');
       if (pluginInputMode === 'pads') setPlayMode(true);
 
+      pluginTimerRefs.current.push(window.setTimeout(() => setPluginPreparing(true), PREPARING_DELAY));
       // Get everything ready first, so that nothing comes between the count-in and the rhythm.
       if (pluginInputMode === 'audio') {
         try {
@@ -348,15 +378,22 @@ export function usePluginSession({
         }
       }
       try {
-        await loadInstruments([...new Set(pages)].flatMap((page) => sessionState.pages[page]!.tracks));
+        const needed = new Map(session.expectedHits.map(({ trackId, pageIndex }) => (
+          [trackId, sessionState.pages[pageIndex]!.tracks.find(({ id }) => id === trackId)!]
+        )));
+        await waitForSounds(() => loadInstruments([...needed.values()]), ended);
       } catch (error) {
-        fail(error, 'The sounds didn’t load. Check your connection, then start again.');
+        fail(error, error instanceof MissingSoundError
+          ? error.message
+          : 'The sounds didn’t load. Check your connection, then start again.');
         return;
       }
       if (ended()) return;
 
       const countIn = await session.startCountIn();
       if (ended()) return;
+      clearPluginTimers();
+      setPluginPreparing(false);
       const ctx = audioEngine.getContext();
       setPluginCountIn({ ...countIn, getTime: () => ctx.currentTime - getOutputDelay(ctx) - countIn.startsAt });
 
@@ -390,6 +427,7 @@ export function usePluginSession({
   }, [
     audioEngine,
     audioFollowCore,
+    clearPluginTimers,
     cutOff,
     endSession,
     endless,
@@ -415,11 +453,12 @@ export function usePluginSession({
     // Set only while a run plays. The status can still say count-in on the first beat if the screen lags.
     const referenceTime = pluginReferenceTimeRef.current;
     if (pluginInputMode !== 'pads' || !pluginSessionRef.current || referenceTime === null) return;
-    const ctx = audioEngine.getContext();
+    const timeSec = audioEngine.getContext().currentTime - referenceTime;
+    if (timeSec < -EARLY_TAP) return;
     pluginSessionRef.current.recordEvent({
       source: 'pad',
       trackId,
-      timeSec: ctx.currentTime - referenceTime,
+      timeSec,
       confidence: 1,
     });
   }, [audioEngine, pluginInputMode]);
@@ -447,6 +486,7 @@ export function usePluginSession({
     selectedModeId,
     pluginSourceItem,
     pluginStatus,
+    pluginPreparing,
     pluginCountIn,
     pluginResult,
     pluginError,

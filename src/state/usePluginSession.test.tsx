@@ -5,7 +5,7 @@ import type { AudioEngineApi } from '../audio/useAudioEngine.js';
 import { audioFollowCorePlugin, type AudioFollowSession, type CreateSessionOptions } from '../plugins/audioFollowCore.js';
 import { CHALLENGE_PLUGIN_ID, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
 import type { ScoreResult } from '../plugins/timeline.js';
-import { createInitialState, type SequencerState } from './sequencerReducer.js';
+import { createInitialState, type SequencerState, type Track } from './sequencerReducer.js';
 import { useCount } from './useCount.js';
 import { usePluginSession } from './usePluginSession.js';
 import { useRunTransport } from './useRunTransport.js';
@@ -96,7 +96,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     },
     instrumentsRef: { current: new Map(trackIds.map((id) => [id, { instrument, type: 'kit', key: id }])) },
   } as unknown as AudioEngineApi;
-  const loadInstruments = vi.fn(async () => {});
+  const loadInstruments = vi.fn(async (tracks: Track[]): Promise<unknown[]> => tracks.map(() => ({})));
   const onClaimChange = vi.fn();
 
   const hook = renderHook(() => {
@@ -330,6 +330,19 @@ describe('scoring', () => {
     expect(result(app).matches).toHaveLength(1);
   });
 
+  it.each([
+    ['110 ms, with no delay', 0, 0.11, 0], ['110 ms, with 80 ms of delay', 0.08, 0.11, 0],
+    ['90 ms, with no delay', 0, 0.09, 1], ['90 ms, with 80 ms of delay', 0.08, 0.09, 1],
+  ])('allows a tap on the first beat to be 100 ms early: %s', async (_what, outputLatency, early, matches) => {
+    const app = setup({ outputLatency });
+    await app.start();
+    // The first step is heard two bars and the delay after the first click.
+    await wait(Math.round((app.countInClicks[0]!.time - app.now() + outputLatency - early) * 1000) + COUNT_IN);
+    act(() => app.view().session.recordPadEvent(TRACK));
+    await wait(RUN + 1_000);
+    expect(result(app)).toMatchObject({ matches: { length: matches }, extras: [] });
+  });
+
   /** Taps the pad of the current page as each note is heard. */
   async function playAlong(app: ReturnType<typeof setup>, delay: number, notes: number[]) {
     let at = -delay * 1000 - 100;
@@ -490,6 +503,50 @@ describe('a run that can\'t start', () => {
     await app.startFailing();
     expect(app.view().session).toMatchObject({ pluginStatus: 'setup', pluginError: expect.stringMatching(/sound didn’t start/) });
     expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('waits for a sound that was already loading, and says so', async () => {
+    const app = setup();
+    app.loadInstruments.mockResolvedValue([null]);
+    act(() => { void app.view().session.handleStartPlugin(); });
+    await wait(200);
+    expect(app.view().session.pluginPreparing).toBe(false);
+    await wait(5_000);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'countdown', pluginPreparing: true });
+    expect(app.countInClicks).toEqual([]);
+    app.loadInstruments.mockResolvedValue([{}]);
+    await wait(150);
+    expect(app.view().session.pluginPreparing).toBe(false);
+    expect(app.countInClicks).toHaveLength(6);
+    await wait(COUNT_IN + RUN + 500);
+    expect(app.view().session.pluginStatus).toBe('results');
+  });
+
+  it('needs only the sounds it plays', async () => {
+    const app = setup();
+    const page = app.view().state.pages[0]!;
+    page.tracks = [...page.tracks, { ...page.tracks[0]!, id: 'muted', mute: true }, { ...page.tracks[0]!, id: 'empty', steps: Array(16).fill(0) }];
+    await app.start();
+    expect(app.loadInstruments.mock.calls.map(([tracks]) => tracks.map(({ id }) => id))).toEqual([[TRACK]]);
+  });
+
+  it.each([
+    ['its own', () => new Promise<unknown[]>(() => {})],
+    ['one that was already under way', async () => [null]],
+  ])('gives up on a request that never ends: %s', async (_whose, load) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = setup();
+    app.loadInstruments.mockImplementation(load);
+    act(() => { void app.view().session.handleStartPlugin(); });
+    await wait(19_000);
+    expect(app.view().session.pluginStatus).toBe('countdown');
+    await wait(1_100);
+    expect(app.view().session).toMatchObject({ pluginStatus: 'setup', pluginPreparing: false, pluginError: expect.stringMatching(/sounds didn’t load/) });
+    expect(app.onClaimChange).toHaveBeenLastCalledWith(false);
+    const asked = app.loadInstruments.mock.calls.length;
+    await wait(5_000);
+    expect(app.loadInstruments).toHaveBeenCalledTimes(asked);
+    expect(app.countInClicks).toEqual([]);
   });
 
   it('returns to the settings when a sound doesn\'t load', async () => {

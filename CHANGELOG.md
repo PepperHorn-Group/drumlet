@@ -74,6 +74,8 @@ All notable changes to Drumlet are documented here.
   read.
 - If the microphone or the sound doesn't start, a challenge returns to its
   settings and says what to do. The microphone starts before the count-in.
+- A challenge waits for its sounds before it counts in, and says "Getting ready…".
+  If one doesn't load within 20 s, the settings come back with a message.
 - Stop in a challenge also drops a swung note that hasn't sounded yet.
 - The groove can't be changed while a challenge plays it, so what you see, hear and
   are scored on stay the same. Mute, volume, the view buttons and the full view

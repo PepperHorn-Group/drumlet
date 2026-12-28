@@ -10,7 +10,7 @@ const result = { accuracy: 85, totalScore: 850, maxScore: 1000, matches: [], mis
 function setup(props: Partial<ComponentProps<typeof PluginModal>> = {}) {
   const all: ComponentProps<typeof PluginModal> = {
     isOpen: true, modePlugins, selectedModeId: PRACTICE_PLUGIN_ID, inputMode: 'pads', loops: 1, targetScore: 85,
-    performerName: '', turnLengthSteps: 32, status: 'setup', countIn: null, inFullView: false, result: null, runSeconds: null,
+    performerName: '', turnLengthSteps: 32, status: 'setup', isPreparing: false, countIn: null, inFullView: false, result: null, runSeconds: null,
     onClose: vi.fn(), onSelectMode: vi.fn(), onSetInputMode: vi.fn(), onSetLoops: vi.fn(), onSetTargetScore: vi.fn(),
     onSetPerformerName: vi.fn(), onSetTurnLengthSteps: vi.fn(), onStart: vi.fn(), onRetry: vi.fn(), onStop: vi.fn(),
     ...props,
@@ -50,6 +50,11 @@ describe('PluginModal', () => {
     expect(app.announced()).toBe('');
     app.update({ status: 'countdown' });
     expect(app.announced()).toBe('');
+    app.update({ isPreparing: true });
+    expect(app.announced()).toBe('Getting ready…');
+    expect(bar()?.textContent).toBe('Practice FollowGetting ready…Stop');
+    app.update({ isPreparing: false });
+    expect(bar()?.textContent).toBe('Practice FollowStop');
     const plan = planCountIn({ bpm: 60, beatsPerBar: 4, noteValue: '1/4' });
     const at = (time: number) => app.update({ countIn: { ...plan, getTime: () => time } });
     at(-0.1);

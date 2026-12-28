@@ -24,7 +24,7 @@ vi.mock('./audio/useAudioEngine.js', () => {
       if (audio.startError) throw new Error('no audio');
       return ctx;
     },
-    loadTrackInstrument: async () => {},
+    loadTrackInstrument: async () => ({}),
     loadCustomSample: audio.decode,
     previewSound: async () => {},
     triggerNote: ({ id }: { id: string }, _velocity: number, time: number) => { audio.played.push({ id, time }); },
@@ -247,6 +247,21 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     await wait(100);
     expect(one('.plugin-error').textContent).toContain('sound didn’t start');
     expect(locked()).toBe(false);
+  });
+
+  it('doesn\'t score a track whose sample file is gone, and says what to do', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open((state) => { Object.assign(state.pages[0]!.tracks[1]!, { sourceType: 'custom', customSampleName: 'Clap.wav' }); });
+    await start();
+    await wait(100);
+    expect(one('.plugin-error').textContent).toContain('“Track 1” has no sound');
+    expect(locked()).toBe(false);
+    press('Close');
+    press('Edit');
+    fireEvent.click(all('.track-mute-btn')[1]!);
+    await start();
+    await wait(COUNT_IN + BAR + 500);
+    expect(result()).toBeTruthy();
   });
 
   it('says in the settings that a muted track still counts', async () => {

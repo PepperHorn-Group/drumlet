@@ -36,7 +36,7 @@ import { useLibraryActions } from './state/useLibraryActions.js';
 import { useAuth } from './state/useAuth.js';
 import AuthModal from './components/AuthModal.js';
 import UserMenu from './components/UserMenu.js';
-import { usePluginSession } from './state/usePluginSession.js';
+import { MissingSoundError, usePluginSession } from './state/usePluginSession.js';
 import { ACTION_KINDS, getFieldValue } from './plugins/librarySchema.js';
 import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
@@ -492,7 +492,7 @@ function Drumlet() {
   }, [audioEngine, soundPickerTrackIndex]);
 
   const loadInstruments = useCallback(async (tracks: Track[]) => {
-    await Promise.all(tracks.map((t) => {
+    return Promise.all(tracks.map((t) => {
       const buffer = customBuffersRef.current.get(t.id);
       const tw = buffer ? { ...t, _audioBuffer: buffer } : t;
       return audioEngine.loadTrackInstrument(tw);
@@ -521,12 +521,21 @@ function Drumlet() {
     }
   }, [isPlaying, loadInstruments, run, toggle, startAudioIfNeeded]);
 
+  /** A run scores every note it plays, so it can't go on without a sound, as Play can. */
+  const loadRunInstruments = useCallback(async (tracks: Track[]) => {
+    const lost = tracks.find(({ id, sourceType }) => sourceType === 'custom' && !customBuffersRef.current.has(id));
+    if (lost) {
+      throw new MissingSoundError(`“${lost.name}” has no sound, because its sample file isn’t loaded. Drop the file on the track again or mute the track, then start again.`);
+    }
+    return loadInstruments(tracks);
+  }, [loadInstruments]);
+
   const plugin = usePluginSession({
     audioEngine, audioFollowCore: audioFollowCore as never, state, endless,
-    isPlaying, stop, run, loadInstruments, activePreset, setPlayMode,
+    isPlaying, stop, run, loadInstruments: loadRunInstruments, activePreset, setPlayMode,
   });
   const {
-    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCountIn,
+    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginPreparing, pluginCountIn,
     pluginResult, pluginError, pluginRunSeconds, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
@@ -1650,6 +1659,7 @@ function Drumlet() {
         turnLengthSteps={pluginTurnLengthSteps}
         onSetTurnLengthSteps={setPluginTurnLengthSteps}
         status={pluginStatus}
+        isPreparing={pluginPreparing}
         countIn={pluginCountIn}
         inFullView={fullViewOpen}
         result={pluginResult as never}
