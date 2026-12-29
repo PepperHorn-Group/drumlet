@@ -1,0 +1,142 @@
+/* Mute, solo and velocity on each track: a rubber cap in a dark slot. Off, it
+   stands up on its wall. A press pushes it all the way in. On, it stays most of
+   the way in and lights all over. Like the pads, nothing fades. Inline,
+   --latch-color is the light. Only the app has these buttons, so the player's
+   stylesheet leaves this file out. The --pad-* values come from hardware.css. */
+
+:root {
+  /* the unlit cap and the wall under it */
+  --latch-cap: #F7FBFD;
+  --latch-wall: #9DB2C1;
+}
+:root[data-theme="dark"],
+:root[data-theme-mode="dark"] {
+  --latch-cap: #414B61;
+  --latch-wall: #20263A;
+}
+:root[data-theme-custom] {
+  --latch-cap: var(--color-card-elevated);
+  --latch-wall: var(--color-border);
+}
+
+.latch-btn {
+  --latch-side: 3px;
+  --latch-sink: 0px;
+  --latch-drop: var(--latch-sink);
+  --latch-ink: var(--color-text);
+  --latch-tint: var(--latch-cap);
+  --latch-face: var(--latch-tint);
+  --latch-under: var(--latch-wall);
+  --latch-top: linear-gradient(var(--latch-face), var(--latch-face));
+  --latch-foot: calc(1px + var(--latch-side) - var(--latch-drop));
+  position: relative;
+  isolation: isolate;
+  border-radius: 7px;
+  padding: calc(1px + var(--latch-drop)) 1px var(--latch-foot);
+  background: var(--pad-gap);
+  color: var(--latch-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.track-mobile-panel .latch-btn {
+  --latch-side: 4px;
+  border-radius: 10px;
+}
+.latch-btn::before,
+.latch-soft::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(1px + var(--latch-drop)) 1px var(--latch-foot);
+  border-radius: 6px;
+  background: var(--latch-shade, none), var(--latch-top);
+}
+.latch-btn::before {
+  box-shadow: 0 calc(var(--latch-side) - var(--latch-sink)) 0 var(--latch-under);
+}
+.track-mobile-panel .latch-btn::before,
+.track-mobile-panel .latch-soft::after {
+  border-radius: 9px;
+}
+.latch-on {
+  --latch-sink: calc(var(--latch-side) - 1px);
+  --latch-ink: #000;
+  --latch-tint: var(--latch-color);
+  --latch-under: var(--latch-color);
+}
+/* Softly lit: the light at 60% over the unlit cap. */
+.latch-soft {
+  --latch-tint: var(--latch-cap);
+}
+.latch-soft::after {
+  background: var(--latch-shade, none), linear-gradient(var(--latch-color), var(--latch-color));
+  opacity: 0.6;
+}
+.latch-btn:is(:active:hover, [data-down]) {
+  --latch-sink: var(--latch-side);
+}
+.latch-btn:is(.latch-on, :active:hover, [data-down]) {
+  --latch-shade: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 4px);
+}
+/* Close in: the track's column clips whatever is further out. */
+.latch-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+@supports (color: color-mix(in srgb, red, red)) {
+  :root[data-theme-custom] {
+    --latch-cap: color-mix(in srgb, var(--color-text) 8%, var(--color-card-elevated));
+    --latch-wall: color-mix(in srgb, black 42%, var(--latch-cap));
+  }
+  .latch-btn {
+    --latch-top: radial-gradient(farthest-corner at 50% 36%,
+      color-mix(in srgb, white var(--pad-dome), var(--latch-face)) 0%,
+      var(--latch-face) 55%,
+      color-mix(in srgb, black 9%, var(--latch-face)) 100%);
+  }
+  .latch-on {
+    --latch-under: color-mix(in srgb, black 30%, var(--latch-face));
+    --latch-top: radial-gradient(closest-side, var(--latch-face) 62%, color-mix(in srgb, var(--latch-hot, white) 20%, var(--latch-face)) 100%);
+    background: color-mix(in srgb, var(--latch-face) 30%, var(--pad-gap-lit));
+  }
+  .latch-soft {
+    --latch-tint: color-mix(in srgb, var(--latch-color) 60%, var(--latch-cap));
+  }
+  .latch-soft::after {
+    content: none;
+  }
+  @media (hover: hover) {
+    .latch-btn:not(.latch-on):hover {
+      --latch-tint: color-mix(in srgb, white 5%, var(--latch-cap));
+    }
+  }
+}
+
+@supports (color: color(from red xyz-d65 y y y)) {
+  /* A registered colour can be see-through or outside sRGB. The cap is solid and
+     clipped to sRGB, so the ink is picked from the colour that is painted: black
+     or white, whichever reads better. The huge factor leaves no colour near
+     enough to 0.18 for a grey, and a tie goes to white. The rim is the opposite
+     of the ink. */
+  .latch-btn {
+    --latch-face: color(from var(--latch-tint) srgb clamp(0, r, 1) clamp(0, g, 1) clamp(0, b, 1) / 1);
+  }
+  .latch-on,
+  :root[data-theme-custom] .latch-btn {
+    --latch-ink: color(from var(--latch-face) xyz-d65 calc((0.18 - y) * 1e12 + 2) calc((0.18 - y) * 1e12 + 2) calc((0.18 - y) * 1e12 + 2) / 1);
+    --latch-hot: color(from var(--latch-ink) xyz-d65 clamp(0, 1 - y, 0.9505) clamp(0, 1 - y, 1) clamp(0, 1 - y, 1.0891));
+  }
+}
+@supports not (color: color(from red xyz-d65 y y y)) {
+  /* The ink can't suit the cap, so the cap moves away from it. */
+  :root[data-theme-custom] .latch-btn {
+    --latch-ink: var(--pad-plain-ink);
+    --latch-shade: linear-gradient(var(--pad-plain-veil), var(--pad-plain-veil));
+  }
+}
+
+/* The cap keeps its place. The wall still sinks, so on and off look different. */
+@media (prefers-reduced-motion: reduce) {
+  .latch-btn {
+    --latch-drop: 0px;
+  }
+}

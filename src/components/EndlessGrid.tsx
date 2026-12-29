@@ -18,6 +18,8 @@ interface EndlessGridProps {
   currentGlobalStep: number;
   isPlaying: boolean;
   editable: boolean;
+  /** Nothing in it can be pressed or focused. It still scrolls. */
+  inert?: boolean;
   onToggleStep?(page: number, track: number, step: number): void;
   onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
@@ -133,6 +135,7 @@ export default function EndlessGrid({
   currentGlobalStep,
   isPlaying,
   editable,
+  inert,
   onToggleStep,
   onSetSticking,
   onSeek,
@@ -214,6 +217,7 @@ export default function EndlessGrid({
     >
       <div
         className="endless-grid-strip grid w-max py-2"
+        inert={inert}
         style={{ gridTemplateColumns: `max-content repeat(${pages.length}, max-content)` }}
       >
         <div className={`endless-label-spacer ${STICKY_LABEL}`} aria-hidden="true" />

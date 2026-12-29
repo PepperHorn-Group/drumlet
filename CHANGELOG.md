@@ -19,6 +19,10 @@ All notable changes to Drumlet are documented here.
   They hide while the groove plays, until you touch, point at or scroll the grid.
 - Playback follows the groove again when you scroll the strip and then press Play.
   Three or more scroll movements used to stop it.
+- Mute, solo and velocity on each track are rubber buttons like the pads. They push
+  in under your finger, stay in while they're on, and light up all over. Velocity
+  is up and unlit at 1 level, softly lit at 3 and fully lit at 7, and screen
+  readers hear its level.
 
 ### Added
 
@@ -51,6 +55,11 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- While Practice Follow, Rhythm Challenge or Telephone counts in and runs, the
+  plugin window shrinks to a slim bar at the top, so you can tap the pads. The
+  bar shows the time left and Stop. Escape stops too.
+- A challenge counts in for two bars, with a large number over the grid that
+  changes with each click. In 4/4 it goes 1, 2, then 1 2 3 4.
 - The full view draws square pads, the same size in every row, and centres them
   with the track names on wide screens. A bar too long for one row splits evenly.
 - Step pads look like thick rubber drum-machine pads in the app, the player and
@@ -63,6 +72,30 @@ All notable changes to Drumlet are documented here.
 
 ### Fixed
 
+- A challenge always plays its rhythm, once through its loops and from the first
+  step: on Retry, when the groove was already playing, and when Play is pressed
+  during the count-in. Play and Space can't restart it before the score shows.
+- Challenge scores are timed from the notes you hear, and allow for the delay your
+  browser reports, such as on Bluetooth headphones. They were timed from about
+  0.1 s before the first note, so playing with the rhythm scored as late.
+- A challenge scores the pages it plays: the selected page in Paged, every page
+  from the selected one with Chain, and every page in Endless and Telephone.
+- In the dark theme, the plugin window's mode cards are dark, so their names can be
+  read.
+- If the microphone or the sound doesn't start, a challenge returns to its
+  settings and says what to do. The microphone starts before the count-in.
+- A challenge waits for its sounds before it counts in, and says "Getting ready…".
+  If one doesn't load within 20 s, the settings come back with a message.
+- Stop in a challenge also drops a swung note that hasn't sounded yet.
+- The groove can't be changed while a challenge plays it, so what you see, hear and
+  are scored on stay the same. Mute, volume, the view buttons and the full view
+  still work, and the grid shows the page that's playing.
+- A sample file dropped on a track around a challenge can't change the track
+  afterwards or vanish. A message says it wasn't loaded.
+- A challenge's settings say that a track you mute during a run still counts.
+- The plugin window takes taps straight away after Stop or a microphone problem.
+- A long share link no longer pushes a challenge's score and buttons off the
+  screen.
 - In the full view, a row that holds two pages dims a track only on the page where it
   is muted. The dot on a hit without dynamics sits in the middle of its pad.
 - Letters on pads stay solid when a registered theme's pad colours are see-through.

@@ -5,12 +5,13 @@ import { flushSync } from 'react-dom';
 import { AddToDrumlet } from './drumlet/AddToDrumlet.js';
 import { SequencerProvider, useSequencer } from './state/SequencerContext.js';
 import { useAudioEngine } from './audio/useAudioEngine.js';
-import { useTransport } from './audio/useTransport.js';
+import { useRunTransport } from './state/useRunTransport.js';
 import { exportToFile, importFromFile, loadDottlFromHash } from './state/projectSerializer.js';
 import { exportMidi } from './state/midiExport.js';
 import { maxLevel } from './audio/velocityConfig.js';
 import { isSplit, isMulti, effectiveStep } from './util/stepHelpers.js';
 import Grid from './components/Grid.js';
+import GrooveLock from './components/GrooveLock.js';
 import EndlessGrid from './components/EndlessGrid.js';
 import AppFullView from './components/AppFullView.js';
 import Transport, { GrooveLoopButton, MobileTempoControl } from './components/Transport.js';
@@ -35,7 +36,7 @@ import { useLibraryActions } from './state/useLibraryActions.js';
 import { useAuth } from './state/useAuth.js';
 import AuthModal from './components/AuthModal.js';
 import UserMenu from './components/UserMenu.js';
-import { usePluginSession } from './state/usePluginSession.js';
+import { MissingSoundError, usePluginSession } from './state/usePluginSession.js';
 import { ACTION_KINDS, getFieldValue } from './plugins/librarySchema.js';
 import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
@@ -65,7 +66,7 @@ function scrollToEndlessPage(view: HTMLElement, page: number): boolean {
 }
 
 function Drumlet() {
-  const { state, dispatch, canUndo, canRedo, undo, redo } = useSequencer();
+  const { state, locked, dispatch, canUndo, canRedo, undo, redo } = useSequencer();
   const userLibrary = useUserLibrary();
   const { entries, bookmarks, toggleBookmark } = userLibrary;
   const audioEngine = useAudioEngine();
@@ -140,11 +141,12 @@ function Drumlet() {
     // View preference is independent of the loaded pattern and its undo history.
     playMode: endless ? 'groove' : 'page',
     _onPageAdvance: (nextPage: number) => {
-      dispatch({ type: 'SET_CURRENT_PAGE', pageIndex: nextPage });
+      dispatch({ type: 'FOLLOW_PAGE', pageIndex: nextPage });
     },
   };
 
-  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop } = useTransport(stateRef, audioEngine);
+  const setLocked = useCallback((claimed: boolean) => dispatch({ type: 'SET_LOCKED', locked: claimed }), [dispatch]);
+  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop, run } = useRunTransport(stateRef, audioEngine, setLocked);
   const playingGlobalStep = isPlaying ? currentGlobalStep : -1;
   const pagedGridStep = isPlaying && currentPlayPage === state.currentPageIndex ? currentStep : -1;
   const loopGroove = state.loopGroove ?? true;
@@ -188,7 +190,7 @@ function Drumlet() {
     if (mode === viewMode) return;
     releaseSurfaceHeight();
     if (mode === 'paged' && isPlaying && currentPlayPage >= 0 && currentPlayPage < state.pages.length) {
-      dispatch({ type: 'SET_CURRENT_PAGE', pageIndex: currentPlayPage });
+      dispatch({ type: 'FOLLOW_PAGE', pageIndex: currentPlayPage });
     }
     setSelectedStep(null);
     setPageJump(null);
@@ -270,7 +272,8 @@ function Drumlet() {
     if (moved || pageIndex !== state.currentPageIndex) dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
   };
   const handleFullViewChange = useEffectEvent((open: boolean) => {
-    if (open) placeBeforeView.current = { pageId: currentPage?.id, step: isPlaying ? -1 : currentGlobalStep };
+    // A challenge moves the page itself, and puts it back when it ends.
+    if (open) placeBeforeView.current = locked ? null : { pageId: currentPage?.id, step: isPlaying ? -1 : currentGlobalStep };
     else {
       restorePlace();
       placeBeforeView.current = null;
@@ -488,6 +491,14 @@ function Drumlet() {
     await audioEngine.loadTrackInstrument(track, { force: true });
   }, [audioEngine, soundPickerTrackIndex]);
 
+  const loadInstruments = useCallback(async (tracks: Track[]) => {
+    return Promise.all(tracks.map((t) => {
+      const buffer = customBuffersRef.current.get(t.id);
+      const tw = buffer ? { ...t, _audioBuffer: buffer } : t;
+      return audioEngine.loadTrackInstrument(tw);
+    }));
+  }, [audioEngine]);
+
   const handlePlay = useCallback(async () => {
     try {
       await startAudioIfNeeded();
@@ -498,31 +509,38 @@ function Drumlet() {
           ? [...new Map(pages.flatMap((page) => page.tracks.map((track) => [track.id, track] as const))).values()]
           : pages[currentPageIndex]?.tracks ?? [];
         console.log('[app] Verifying', tracks.length, 'instruments before play...');
-        await Promise.all(tracks.map((t) => {
-          const buffer = customBuffersRef.current.get(t.id);
-          const tw = buffer ? { ...t, _audioBuffer: buffer } : t;
-          return audioEngine.loadTrackInstrument(tw);
-        }));
+        await loadInstruments(tracks);
         console.log('[app] All instruments ready');
+        // A challenge may have started while they loaded.
+        if (run.isClaimed()) return;
       }
 
       toggle();
     } catch (err) {
       console.error('[app] handlePlay failed:', err);
     }
-  }, [isPlaying, audioEngine, toggle, startAudioIfNeeded]);
+  }, [isPlaying, loadInstruments, run, toggle, startAudioIfNeeded]);
+
+  /** A run scores every note it plays, so it can't go on without a sound, as Play can. */
+  const loadRunInstruments = useCallback(async (tracks: Track[]) => {
+    const lost = tracks.find(({ id, sourceType }) => sourceType === 'custom' && !customBuffersRef.current.has(id));
+    if (lost) {
+      throw new MissingSoundError(`“${lost.name}” has no sound, because its sample file isn’t loaded. Drop the file on the track again or mute the track, then start again.`);
+    }
+    return loadInstruments(tracks);
+  }, [loadInstruments]);
 
   const plugin = usePluginSession({
-    audioEngine, audioFollowCore: audioFollowCore as never, state, currentPage,
-    isPlaying, stop, handlePlay, activePreset, setPlayMode,
+    audioEngine, audioFollowCore: audioFollowCore as never, state, endless,
+    isPlaying, stop, run, loadInstruments: loadRunInstruments, activePreset, setPlayMode,
   });
   const {
-    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginCountdown,
-    pluginResult, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
+    pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginPreparing, pluginCountIn,
+    pluginResult, pluginError, pluginRunSeconds, pluginShareUrl, pluginInputMode, pluginLoops, pluginTargetScore,
     pluginPerformerName, pluginTurnLengthSteps,
     setSelectedModeId, setPluginInputMode, setPluginLoops, setPluginTargetScore,
     setPluginPerformerName, setPluginTurnLengthSteps,
-    openPluginModal, closePluginModal: closePluginModalBase, handleStartPlugin, handleRetryPlugin,
+    openPluginModal, closePluginModal: closePluginModalBase, stopPluginSession, handleStartPlugin, handleRetryPlugin,
     recordPadEvent, initFromSharedPayload,
   } = plugin;
 
@@ -538,19 +556,40 @@ function Drumlet() {
     recordPadEvent(track.id);
   }, [audioEngine, pulsePadTrack, recordPadEvent, startAudioIfNeeded]);
 
+  /** Why a dropped file wasn't loaded. During a run it's easily missed, so it stays for a while after. */
+  const [dropNotice, setDropNotice] = useState('');
+  useEffect(() => {
+    if (!dropNotice || locked) return;
+    const timer = window.setTimeout(() => setDropNotice(''), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [dropNotice, locked]);
+
   const handleDrop = useCallback(async (file: File, trackIndex: number) => {
+    if (run.isClaimed()) {
+      setDropNotice('A track can’t change during a challenge. Drop the file again afterwards.');
+      return;
+    }
+    setDropNotice('');
+    const trackId = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks[trackIndex]?.id;
     try {
       setLoadingTracks((prev) => new Set([...prev, `drop-${trackIndex}`]));
       const audioBuffer = await audioEngine.loadCustomSample(file);
-      const track = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks[trackIndex];
-      if (!track) return;
+      // The page, the tracks and their order can change while the file is decoded.
+      const tracks = stateRef.current.pages.find((page) => page.tracks.some(({ id }) => id === trackId))?.tracks;
+      const track = tracks?.find(({ id }) => id === trackId);
+      if (!tracks || !track || run.isClaimed()) {
+        setDropNotice(track
+          ? `“${file.name}” wasn’t loaded, because a challenge started. Drop it again afterwards.`
+          : `“${file.name}” wasn’t loaded, because its track is gone.`);
+        return;
+      }
 
       customBuffersRef.current.set(track.id, audioBuffer);
 
       const name = file.name.replace(/\.[^.]+$/, '');
       dispatch({
         type: 'SET_TRACK_SOURCE',
-        trackIndex,
+        trackIndex: tracks.indexOf(track),
         sourceType: 'custom',
         customSampleName: file.name,
         name,
@@ -572,7 +611,7 @@ function Drumlet() {
         return next;
       });
     }
-  }, [audioEngine, dispatch]);
+  }, [audioEngine, dispatch, run]);
 
   const handleExport = useCallback(() => exportToFile(state, activePreset ? {
     name: activePreset.name,
@@ -768,6 +807,7 @@ function Drumlet() {
       // The view stays mounted for a moment after its dialog has closed, so go by the dialog.
       const inFullView = !!document.querySelector('dialog.full-view[open]');
       settleViewRef.current();
+      if (locked && e.code !== 'Space') return;
 
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !inFullView) {
@@ -833,6 +873,7 @@ function Drumlet() {
     currentPage?.tracks,
     dispatch,
     handleMpcTrigger,
+    locked,
     playMode,
     pluginInputMode,
     pluginStatus,
@@ -855,244 +896,247 @@ function Drumlet() {
   return (
     <div className={`drumlet-app min-h-screen bg-bg ${embed ? 'p-2 md:p-3' : 'p-3 md:p-6 lg:p-8'}`}>
       {/* Header — on mobile landscape, includes mini transport */}
-      <div className="drumlet-header flex items-center justify-between mb-2 md:mb-6 gap-2" style={embed ? { display: 'none' } : undefined}>
-        <div className="drumlet-header-left flex items-center gap-2 md:gap-3 shrink-0">
-          <h1 className="drumlet-title text-xl md:text-3xl lg:text-4xl font-display font-bold text-text tracking-tight">
-            drumlet
-          </h1>
-          <span className="drumlet-version text-[9px] md:text-xs lg:text-sm font-mono text-muted bg-gray-100 px-1.5 py-0.5 rounded-full hidden md:inline">
-            v0.1
-          </span>
-          <span className="drumlet-songline hidden md:inline-flex items-baseline gap-1.5 min-w-0 pl-2 ml-1 border-l border-border">
-            <input
-              className="drumlet-songline-name bg-gray-50 hover:bg-gray-100 focus:bg-white border-b border-dotted border-border focus:border-solid focus:border-sky focus:outline-none rounded-sm px-1.5 py-0.5 text-sm lg:text-base font-display font-semibold text-text placeholder:text-muted placeholder:font-normal w-36 lg:w-48 transition-colors"
-              type="text"
-              value={activePreset?.name ?? ''}
-              placeholder="Untitled pattern"
-              onChange={(e) => {
-                const name = e.target.value;
-                setActivePreset((prev) => ({
-                  sourceEntryId: prev?.sourceEntryId ?? null,
-                  sourcePreset: prev?.sourcePreset ?? null,
-                  name,
-                  inTheStyleOf: prev?.inTheStyleOf ?? false,
-                  credit: prev?.credit ?? '',
-                  creditUrl: prev?.creditUrl ?? '',
-                  cover: prev?.cover ?? '',
-                  links: prev?.links ?? {},
-                  bpm: prev?.bpm ?? null,
-                  body: prev?.body ?? null,
-                  notes: prev?.notes ?? null,
-                }));
-              }}
-            />
-            <span className="drumlet-songline-by text-xs lg:text-sm text-muted shrink-0 font-medium">by</span>
-            <input
-              className="drumlet-songline-credit bg-gray-50 hover:bg-gray-100 focus:bg-white border-b border-dotted border-border focus:border-solid focus:border-sky focus:outline-none rounded-sm px-1.5 py-0.5 text-xs lg:text-sm text-text placeholder:text-muted w-28 lg:w-36 transition-colors"
-              type="text"
-              value={activePreset?.credit ?? ''}
-              placeholder="credit"
-              onChange={(e) => {
-                const credit = e.target.value;
-                setActivePreset((prev) => ({
-                  sourceEntryId: prev?.sourceEntryId ?? null,
-                  sourcePreset: prev?.sourcePreset ?? null,
-                  name: prev?.name ?? '',
-                  inTheStyleOf: prev?.inTheStyleOf ?? false,
-                  credit,
-                  creditUrl: prev?.creditUrl ?? '',
-                  cover: prev?.cover ?? '',
-                  links: prev?.links ?? {},
-                  bpm: prev?.bpm ?? null,
-                  body: prev?.body ?? null,
-                  notes: prev?.notes ?? null,
-                }));
-              }}
-            />
-          </span>
-          <button
-            className="action-btn action-library-btn-mobile md:hidden h-10 px-3 rounded-xl bg-sky/10 text-sm font-medium text-sky cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform"
-            onClick={openLibrary}
-            title="Library"
-            aria-label="Library"
-          >
-            <svg className="action-library-icon-mobile" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <rect x="2" y="2" width="4" height="5" rx="0.5" /><rect x="2" y="9" width="4" height="5" rx="0.5" />
-              <rect x="8" y="2" width="6" height="12" rx="0.5" /><line x1="10" y1="5" x2="12" y2="5" />
-              <line x1="10" y1="7" x2="12" y2="7" /><line x1="10" y1="9" x2="12" y2="9" />
-            </svg>
-            <span className="action-library-label-mobile max-[379px]:hidden">Library</span>
-          </button>
-          <button
-            className="action-btn action-plugins-btn-mobile md:hidden h-10 px-3 rounded-xl bg-coral/10 text-sm font-medium text-coral cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform"
-            onClick={() => openPluginModal(PRACTICE_PLUGIN_ID)}
-            title="Plugins"
-            aria-label="Plugins"
-          >
-            <svg className="action-plugins-icon-mobile" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <path d="M8 1.5v13" />
-              <path d="M1.5 8h13" />
-              <path d="M3 3l10 10" />
-              <path d="M13 3L3 13" />
-            </svg>
-            <span className="action-plugins-label-mobile max-[379px]:hidden">Plugins</span>
-          </button>
-        </div>
-
-        <div className="mobile-header-icons flex items-center gap-1.5 md:hidden">
-          {/* User icon — mobile */}
-          <button
-            className={`mobile-user-btn w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border
-              ${auth.isLoggedIn
-                ? 'bg-sky/15 text-sky border-sky/30'
-                : 'bg-gray-100 text-muted border-border'}`}
-            onClick={() => auth.isLoggedIn ? setUserMenuOpen((v) => !v) : setAuthOpen(true)}
-            title={auth.isLoggedIn ? auth.user?.user_handle : 'Sign in'}
-            aria-label={auth.isLoggedIn ? `Account: ${auth.user?.user_handle ?? ''}` : 'Sign in'}
-          >
-            {auth.isLoggedIn ? (
-              <span className="mobile-user-initials text-sm font-bold">
-                {(auth.user?.first_name?.[0] || auth.user?.user_handle?.[0] || '').toUpperCase()}
-              </span>
-            ) : (
-              <svg className="mobile-user-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="8" cy="5.5" r="3" />
-                <path d="M2.5 14.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
-              </svg>
-            )}
-          </button>
-          {/* More controls (new, theme, swing, humanize, share/export) */}
-          <button
-            className={`mobile-more-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors
-              ${showFullTransport ? 'bg-sky/15 text-sky' : 'bg-gray-100 text-muted hover:text-text'}`}
-            onClick={() => setShowFullTransport((v) => !v)}
-            title="More controls"
-            aria-label="More controls"
-            aria-expanded={showFullTransport}
-          >
-            <svg className="mobile-more-icon" width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="drumlet-actions hidden md:flex items-center gap-2">
-          <button
-            className="action-btn action-new-btn px-3 py-1.5 rounded-lg bg-mint/10 text-xs lg:text-sm font-medium text-mint hover:bg-mint/20 transition-colors cursor-pointer flex items-center gap-1.5"
-            onClick={handleNewPattern}
-            title="New empty pattern (hi-hat / snare / kick, TR-808)"
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-              <path d="M8 3v10" /><path d="M3 8h10" />
-            </svg>
-            New
-          </button>
-          <button
-            className="action-btn px-3 py-1.5 rounded-lg bg-sky/10 text-xs lg:text-sm font-medium text-sky hover:bg-sky/20 transition-colors cursor-pointer flex items-center gap-1.5"
-            onClick={openLibrary}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <rect x="2" y="2" width="4" height="5" rx="0.5" /><rect x="2" y="9" width="4" height="5" rx="0.5" />
-              <rect x="8" y="2" width="6" height="12" rx="0.5" /><line x1="10" y1="5" x2="12" y2="5" />
-              <line x1="10" y1="7" x2="12" y2="7" /><line x1="10" y1="9" x2="12" y2="9" />
-            </svg>
-            Library
-          </button>
-          <button
-            className="action-btn px-3 py-1.5 rounded-lg bg-coral/10 text-xs lg:text-sm font-medium text-coral hover:bg-coral/20 transition-colors cursor-pointer flex items-center gap-1.5"
-            onClick={() => openPluginModal(PRACTICE_PLUGIN_ID)}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <path d="M8 1.5v13" />
-              <path d="M1.5 8h13" />
-              <path d="M3 3l10 10" />
-              <path d="M13 3L3 13" />
-            </svg>
-            Plugins
-          </button>
-          <button
-            className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer flex items-center gap-1.5"
-            onClick={() => setShareOpen(true)}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="4" r="2.5" /><circle cx="12" cy="12" r="2.5" /><circle cx="4" cy="8" r="2.5" />
-              <line x1="6.2" y1="6.8" x2="9.8" y2="5.2" /><line x1="6.2" y1="9.2" x2="9.8" y2="10.8" />
-            </svg>
-            Share
-          </button>
-          <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleImport}>Import</button>
-          <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleExport}>Export</button>
-          <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleMidiExport}>MIDI</button>
-          {auth.isLoggedIn && (
-            <AddToDrumlet
-              preset={state}
-              presetName={activePreset?.name ?? 'Untitled preset'}
-            />
-          )}
-          <button
-            className={`action-btn px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium cursor-pointer transition-colors flex items-center gap-1.5
-              ${playMode ? 'bg-coral/15 text-coral' : 'bg-gray-50 text-muted hover:bg-gray-100 hover:text-text'}`}
-            onClick={() => setPlayMode((p) => !p)}
-          >
-            {playMode ? 'Edit' : 'Pads'}
-          </button>
-          {/* Theme toggle */}
-          <button
-            className="theme-toggle-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border bg-gray-50 text-muted border-border hover:bg-gray-100 hover:text-text"
-            onClick={() => setPreference(isDark ? 'light' : 'dark')}
-            title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-          >
-            {isDark ? (
-              <svg className="theme-icon-sun" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="8" cy="8" r="3" />
-                <path d="M8 1.5v1.5M8 13v1.5M1.5 8h1.5M13 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M3.3 12.7l1.1-1.1M11.6 4.4l1.1-1.1" />
-              </svg>
-            ) : (
-              <svg className="theme-icon-moon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
-              </svg>
-            )}
-          </button>
-
-          {/* User icon */}
-          <div className="user-icon-wrapper relative">
+      <GrooveLock>
+        <div className="drumlet-header flex items-center justify-between mb-2 md:mb-6 gap-2" style={embed ? { display: 'none' } : undefined}>
+          <div className="drumlet-header-left flex items-center gap-2 md:gap-3 shrink-0">
+            <h1 className="drumlet-title text-xl md:text-3xl lg:text-4xl font-display font-bold text-text tracking-tight">
+              drumlet
+            </h1>
+            <span className="drumlet-version text-[9px] md:text-xs lg:text-sm font-mono text-muted bg-gray-100 px-1.5 py-0.5 rounded-full hidden md:inline">
+              v0.1
+            </span>
+            <span className="drumlet-songline hidden md:inline-flex items-baseline gap-1.5 min-w-0 pl-2 ml-1 border-l border-border">
+              <input
+                className="drumlet-songline-name bg-gray-50 hover:bg-gray-100 focus:bg-white border-b border-dotted border-border focus:border-solid focus:border-sky focus:outline-none rounded-sm px-1.5 py-0.5 text-sm lg:text-base font-display font-semibold text-text placeholder:text-muted placeholder:font-normal w-36 lg:w-48 transition-colors"
+                type="text"
+                value={activePreset?.name ?? ''}
+                placeholder="Untitled pattern"
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setActivePreset((prev) => ({
+                    sourceEntryId: prev?.sourceEntryId ?? null,
+                    sourcePreset: prev?.sourcePreset ?? null,
+                    name,
+                    inTheStyleOf: prev?.inTheStyleOf ?? false,
+                    credit: prev?.credit ?? '',
+                    creditUrl: prev?.creditUrl ?? '',
+                    cover: prev?.cover ?? '',
+                    links: prev?.links ?? {},
+                    bpm: prev?.bpm ?? null,
+                    body: prev?.body ?? null,
+                    notes: prev?.notes ?? null,
+                  }));
+                }}
+              />
+              <span className="drumlet-songline-by text-xs lg:text-sm text-muted shrink-0 font-medium">by</span>
+              <input
+                className="drumlet-songline-credit bg-gray-50 hover:bg-gray-100 focus:bg-white border-b border-dotted border-border focus:border-solid focus:border-sky focus:outline-none rounded-sm px-1.5 py-0.5 text-xs lg:text-sm text-text placeholder:text-muted w-28 lg:w-36 transition-colors"
+                type="text"
+                value={activePreset?.credit ?? ''}
+                placeholder="credit"
+                onChange={(e) => {
+                  const credit = e.target.value;
+                  setActivePreset((prev) => ({
+                    sourceEntryId: prev?.sourceEntryId ?? null,
+                    sourcePreset: prev?.sourcePreset ?? null,
+                    name: prev?.name ?? '',
+                    inTheStyleOf: prev?.inTheStyleOf ?? false,
+                    credit,
+                    creditUrl: prev?.creditUrl ?? '',
+                    cover: prev?.cover ?? '',
+                    links: prev?.links ?? {},
+                    bpm: prev?.bpm ?? null,
+                    body: prev?.body ?? null,
+                    notes: prev?.notes ?? null,
+                  }));
+                }}
+              />
+            </span>
             <button
-              className={`user-icon-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border
+              className="action-btn action-library-btn-mobile md:hidden h-10 px-3 rounded-xl bg-sky/10 text-sm font-medium text-sky cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform"
+              onClick={openLibrary}
+              title="Library"
+              aria-label="Library"
+            >
+              <svg className="action-library-icon-mobile" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <rect x="2" y="2" width="4" height="5" rx="0.5" /><rect x="2" y="9" width="4" height="5" rx="0.5" />
+                <rect x="8" y="2" width="6" height="12" rx="0.5" /><line x1="10" y1="5" x2="12" y2="5" />
+                <line x1="10" y1="7" x2="12" y2="7" /><line x1="10" y1="9" x2="12" y2="9" />
+              </svg>
+              <span className="action-library-label-mobile max-[379px]:hidden">Library</span>
+            </button>
+            <button
+              className="action-btn action-plugins-btn-mobile md:hidden h-10 px-3 rounded-xl bg-coral/10 text-sm font-medium text-coral cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform"
+              onClick={() => openPluginModal(PRACTICE_PLUGIN_ID)}
+              title="Plugins"
+              aria-label="Plugins"
+            >
+              <svg className="action-plugins-icon-mobile" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M8 1.5v13" />
+                <path d="M1.5 8h13" />
+                <path d="M3 3l10 10" />
+                <path d="M13 3L3 13" />
+              </svg>
+              <span className="action-plugins-label-mobile max-[379px]:hidden">Plugins</span>
+            </button>
+          </div>
+
+          <div className="mobile-header-icons flex items-center gap-1.5 md:hidden">
+            {/* User icon — mobile */}
+            <button
+              className={`mobile-user-btn w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border
                 ${auth.isLoggedIn
                   ? 'bg-sky/15 text-sky border-sky/30'
-                  : 'bg-gray-50 text-muted border-border hover:bg-gray-100 hover:text-text'}`}
+                  : 'bg-gray-100 text-muted border-border'}`}
               onClick={() => auth.isLoggedIn ? setUserMenuOpen((v) => !v) : setAuthOpen(true)}
               title={auth.isLoggedIn ? auth.user?.user_handle : 'Sign in'}
+              aria-label={auth.isLoggedIn ? `Account: ${auth.user?.user_handle ?? ''}` : 'Sign in'}
             >
               {auth.isLoggedIn ? (
-                <span className="user-icon-initials text-[11px] font-bold">
+                <span className="mobile-user-initials text-sm font-bold">
                   {(auth.user?.first_name?.[0] || auth.user?.user_handle?.[0] || '').toUpperCase()}
                 </span>
               ) : (
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <svg className="mobile-user-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="8" cy="5.5" r="3" />
                   <path d="M2.5 14.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
                 </svg>
               )}
             </button>
-            <UserMenu
-              isOpen={userMenuOpen}
-              onClose={() => setUserMenuOpen(false)}
-              user={auth.user}
-              onSignOut={auth.logout}
-            />
+            {/* More controls (new, theme, swing, humanize, share/export) */}
+            <button
+              className={`mobile-more-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors
+                ${showFullTransport ? 'bg-sky/15 text-sky' : 'bg-gray-100 text-muted hover:text-text'}`}
+              onClick={() => setShowFullTransport((v) => !v)}
+              title="More controls"
+              aria-label="More controls"
+              aria-expanded={showFullTransport}
+            >
+              <svg className="mobile-more-icon" width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="drumlet-actions hidden md:flex items-center gap-2">
+            <button
+              className="action-btn action-new-btn px-3 py-1.5 rounded-lg bg-mint/10 text-xs lg:text-sm font-medium text-mint hover:bg-mint/20 transition-colors cursor-pointer flex items-center gap-1.5"
+              onClick={handleNewPattern}
+              title="New empty pattern (hi-hat / snare / kick, TR-808)"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M8 3v10" /><path d="M3 8h10" />
+              </svg>
+              New
+            </button>
+            <button
+              className="action-btn px-3 py-1.5 rounded-lg bg-sky/10 text-xs lg:text-sm font-medium text-sky hover:bg-sky/20 transition-colors cursor-pointer flex items-center gap-1.5"
+              onClick={openLibrary}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <rect x="2" y="2" width="4" height="5" rx="0.5" /><rect x="2" y="9" width="4" height="5" rx="0.5" />
+                <rect x="8" y="2" width="6" height="12" rx="0.5" /><line x1="10" y1="5" x2="12" y2="5" />
+                <line x1="10" y1="7" x2="12" y2="7" /><line x1="10" y1="9" x2="12" y2="9" />
+              </svg>
+              Library
+            </button>
+            <button
+              className="action-btn px-3 py-1.5 rounded-lg bg-coral/10 text-xs lg:text-sm font-medium text-coral hover:bg-coral/20 transition-colors cursor-pointer flex items-center gap-1.5"
+              onClick={() => openPluginModal(PRACTICE_PLUGIN_ID)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M8 1.5v13" />
+                <path d="M1.5 8h13" />
+                <path d="M3 3l10 10" />
+                <path d="M13 3L3 13" />
+              </svg>
+              Plugins
+            </button>
+            <button
+              className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer flex items-center gap-1.5"
+              onClick={() => setShareOpen(true)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="4" r="2.5" /><circle cx="12" cy="12" r="2.5" /><circle cx="4" cy="8" r="2.5" />
+                <line x1="6.2" y1="6.8" x2="9.8" y2="5.2" /><line x1="6.2" y1="9.2" x2="9.8" y2="10.8" />
+              </svg>
+              Share
+            </button>
+            <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleImport}>Import</button>
+            <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleExport}>Export</button>
+            <button className="action-btn px-3 py-1.5 rounded-lg bg-gray-50 text-xs lg:text-sm font-medium text-muted hover:bg-gray-100 hover:text-text transition-colors cursor-pointer" onClick={handleMidiExport}>MIDI</button>
+            {auth.isLoggedIn && (
+              <AddToDrumlet
+                preset={state}
+                presetName={activePreset?.name ?? 'Untitled preset'}
+              />
+            )}
+            <button
+              className={`action-btn px-3 py-1.5 rounded-lg text-xs lg:text-sm font-medium cursor-pointer transition-colors flex items-center gap-1.5
+                ${playMode ? 'bg-coral/15 text-coral' : 'bg-gray-50 text-muted hover:bg-gray-100 hover:text-text'}`}
+              onClick={() => setPlayMode((p) => !p)}
+            >
+              {playMode ? 'Edit' : 'Pads'}
+            </button>
+            {/* Theme toggle */}
+            <button
+              className="theme-toggle-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border bg-gray-50 text-muted border-border hover:bg-gray-100 hover:text-text"
+              onClick={() => setPreference(isDark ? 'light' : 'dark')}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              {isDark ? (
+                <svg className="theme-icon-sun" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="8" cy="8" r="3" />
+                  <path d="M8 1.5v1.5M8 13v1.5M1.5 8h1.5M13 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M3.3 12.7l1.1-1.1M11.6 4.4l1.1-1.1" />
+                </svg>
+              ) : (
+                <svg className="theme-icon-moon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
+                </svg>
+              )}
+            </button>
+
+            {/* User icon */}
+            <div className="user-icon-wrapper relative">
+              <button
+                className={`user-icon-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-all active:scale-95 border
+                  ${auth.isLoggedIn
+                    ? 'bg-sky/15 text-sky border-sky/30'
+                    : 'bg-gray-50 text-muted border-border hover:bg-gray-100 hover:text-text'}`}
+                onClick={() => auth.isLoggedIn ? setUserMenuOpen((v) => !v) : setAuthOpen(true)}
+                title={auth.isLoggedIn ? auth.user?.user_handle : 'Sign in'}
+              >
+                {auth.isLoggedIn ? (
+                  <span className="user-icon-initials text-[11px] font-bold">
+                    {(auth.user?.first_name?.[0] || auth.user?.user_handle?.[0] || '').toUpperCase()}
+                  </span>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="8" cy="5.5" r="3" />
+                    <path d="M2.5 14.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
+                  </svg>
+                )}
+              </button>
+              <UserMenu
+                isOpen={userMenuOpen}
+                onClose={() => setUserMenuOpen(false)}
+                user={auth.user}
+                onSignOut={auth.logout}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </GrooveLock>
 
       {!embed && (
         <div className="mobile-transport md:hidden mb-2 bg-card rounded-2xl shadow-sm border border-border p-2 flex flex-col gap-2">
           <div className="mobile-transport-main flex items-center gap-2">
             <button
-              className={`mobile-play-btn w-14 h-14 rounded-2xl flex items-center justify-center text-white cursor-pointer transition-all active:scale-95 shrink-0
+              className={`mobile-play-btn w-14 h-14 rounded-2xl flex items-center justify-center text-white cursor-pointer transition-all active:scale-95 shrink-0 disabled:cursor-default disabled:opacity-50
                 ${isPlaying ? 'bg-stop shadow-[0_2px_6px_rgba(239,68,68,0.25)]' : 'bg-play shadow-[0_2px_6px_rgba(34,197,94,0.25)]'}`}
               onClick={handlePlay}
+              disabled={locked && !isPlaying}
               title={isPlaying ? 'Stop' : 'Play'}
               aria-label={isPlaying ? 'Stop' : 'Play'}
             >
@@ -1102,208 +1146,214 @@ function Drumlet() {
                 <svg className="mobile-play-icon-play" width="24" height="24" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.2 L14 8 L4.5 13.8 Z" /></svg>
               )}
             </button>
-            <MobileTempoControl bpm={state.bpm} onSetBpm={(v) => dispatch({ type: 'SET_BPM', bpm: v })} />
-            <label className="mobile-time-sig-wrap flex flex-col items-center justify-center h-14 w-16 shrink-0 rounded-xl bg-gray-100">
-              <select
-                className="mobile-time-sig w-full bg-transparent text-center text-lg font-mono font-bold text-text cursor-pointer border-none outline-none appearance-none leading-none"
-                aria-label="Time signature"
-                value={`${state.beatsPerBar}/${TIME_SIGNATURES.find(ts => ts.num === state.beatsPerBar && ts.noteValue === state.noteValue)?.denom ?? 4}`}
-                onChange={(e) => {
-                  const ts = TIME_SIGNATURES.find((t) => t.label === e.target.value);
-                  if (ts) dispatch({ type: 'SET_TIME_SIG', beatsPerBar: ts.num, noteValue: ts.noteValue as NoteValueKey });
-                }}
-              >
-                {TIME_SIGNATURES.map((ts) => (
-                  <option className="mobile-time-sig-option" key={ts.label} value={ts.label}>{ts.label}</option>
-                ))}
-              </select>
-              <span className="mobile-time-sig-label text-sm font-display font-semibold text-muted leading-none mt-1">Meter</span>
-            </label>
-          </div>
-          <div className="mobile-transport-secondary flex flex-wrap items-center gap-1.5">
-            {endless && <GrooveLoopButton loop={loopGroove} onToggle={handleToggleGrooveLoop} />}
-            <div className="mobile-step-div flex items-center h-10 rounded-xl bg-gray-100 p-0.5" role="group" aria-label="Step value">
-              {[
-                { key: '1/16' as NoteValueKey, glyph: '\uE1D9', label: '16th notes' },
-                { key: '1/8'  as NoteValueKey, glyph: '\uE1D7', label: '8th notes' },
-                { key: '1/4'  as NoteValueKey, glyph: '\uE1D5', label: 'Quarter notes' },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  className={`mobile-step-btn w-10 h-full flex items-center justify-center cursor-pointer rounded-lg transition-colors
-                    ${state.stepValue === opt.key ? 'bg-sky/15 text-sky' : 'text-muted hover:text-text'}`}
-                  onClick={() => dispatch({ type: 'SET_STEP_VALUE', stepValue: opt.key })}
-                  title={opt.label}
-                  aria-label={opt.label}
-                  aria-pressed={state.stepValue === opt.key}
+            <GrooveLock>
+              <MobileTempoControl bpm={state.bpm} onSetBpm={(v) => dispatch({ type: 'SET_BPM', bpm: v })} />
+              <label className="mobile-time-sig-wrap flex flex-col items-center justify-center h-14 w-16 shrink-0 rounded-xl bg-gray-100">
+                <select
+                  className="mobile-time-sig w-full bg-transparent text-center text-lg font-mono font-bold text-text cursor-pointer border-none outline-none appearance-none leading-none"
+                  aria-label="Time signature"
+                  value={`${state.beatsPerBar}/${TIME_SIGNATURES.find(ts => ts.num === state.beatsPerBar && ts.noteValue === state.noteValue)?.denom ?? 4}`}
+                  onChange={(e) => {
+                    const ts = TIME_SIGNATURES.find((t) => t.label === e.target.value);
+                    if (ts) dispatch({ type: 'SET_TIME_SIG', beatsPerBar: ts.num, noteValue: ts.noteValue as NoteValueKey });
+                  }}
                 >
-                  <span className="mobile-step-glyph block" style={{ fontFamily: 'Petaluma', fontSize: '24px', lineHeight: 0 }}>{opt.glyph}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              className={`mobile-preview-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0
-                ${previewMode
-                  ? 'bg-sky/15 text-sky'
-                  : 'bg-gray-100 text-muted'
-                }`}
-              onClick={() => setPreviewMode((p) => !p)}
-              title={previewMode ? 'Preview on' : 'Preview off'}
-              aria-label={previewMode ? 'Preview on' : 'Preview off'}
-              aria-pressed={previewMode}
-            >
-              <svg className="mobile-preview-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 8 A6 6 0 0 1 16 8" />
-                <rect x="3" y="8" width="3.5" height="5.5" rx="1" />
-                <rect x="13.5" y="8" width="3.5" height="5.5" rx="1" />
-                <line x1="10" y1="2" x2="10" y2="5" />
-              </svg>
-            </button>
-            <button
-              className={`mobile-mode-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors shrink-0
-                ${playMode ? 'bg-coral/15 text-coral' : 'bg-gray-100 text-muted'}`}
-              onClick={() => setPlayMode((p) => !p)}
-              title={playMode ? 'Switch to edit mode' : 'Switch to pad mode'}
-              aria-label={playMode ? 'Switch to edit mode' : 'Switch to pad mode'}
-            >
-              {playMode ? (
-                <svg className="mobile-mode-icon-pads" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="1" y="1" width="6" height="6" rx="1" /><rect x="9" y="1" width="6" height="6" rx="1" />
-                  <rect x="1" y="9" width="6" height="6" rx="1" /><rect x="9" y="9" width="6" height="6" rx="1" />
-                </svg>
-              ) : (
-                <svg className="mobile-mode-icon-grid" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <rect x="2" y="2" width="12" height="3" rx="0.5" /><rect x="2" y="7" width="12" height="3" rx="0.5" />
-                  <rect x="2" y="12" width="12" height="2" rx="0.5" />
-                </svg>
-              )}
-            </button>
-            <div className="mobile-transport-spacer flex-1" />
-            <button
-              className={`mobile-save-btn relative h-10 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 border shrink-0 text-sm font-medium
-                ${endless ? 'w-10 min-[400px]:w-auto min-[400px]:px-3' : 'px-3'}
-                ${isDirty
-                  ? 'bg-sky/10 text-sky border-sky/30'
-                  : 'bg-gray-50 text-muted border-border'}`}
-              onClick={handleSave}
-              title={currentSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
-              aria-label={currentSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
-            >
-              <svg className="mobile-save-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 2.5h8l2.5 2.5v8A1.5 1.5 0 0 1 12 14.5H4A1.5 1.5 0 0 1 2.5 13V4A1.5 1.5 0 0 1 4 2.5z" />
-                <path d="M5 2.5v4h5v-4" />
-                <path d="M5 11h6" />
-              </svg>
-              <span className={`mobile-save-label ${endless ? 'max-[399px]:hidden' : 'max-[359px]:hidden'}`}>Save</span>
-              {isDirty && <span className="mobile-save-dot absolute top-1 right-1 w-2 h-2 rounded-full bg-coral" />}
-            </button>
+                  {TIME_SIGNATURES.map((ts) => (
+                    <option className="mobile-time-sig-option" key={ts.label} value={ts.label}>{ts.label}</option>
+                  ))}
+                </select>
+                <span className="mobile-time-sig-label text-sm font-display font-semibold text-muted leading-none mt-1">Meter</span>
+              </label>
+            </GrooveLock>
           </div>
-        </div>
-      )}
-
-      {showFullTransport && (
-        <div className="mobile-expanded-controls md:hidden mb-2 bg-card rounded-2xl shadow-sm border border-border px-3 py-2.5">
-          <div className="mobile-expanded-row flex items-center gap-3 flex-wrap">
-            <div className="mobile-swing flex items-center gap-2">
-              <div className="mobile-swing-dial flex flex-col items-center gap-0.5">
-                <span className="mobile-swing-label text-sm text-muted font-semibold uppercase tracking-wide">Swing</span>
-                <input
-                  type="range"
-                  className="mobile-swing-slider w-24 h-1 accent-amber cursor-pointer"
-                  min={0} max={100}
-                  value={state.swing}
-                  onChange={(e) => dispatch({ type: 'SET_SWING', swing: Number(e.target.value) })}
-                />
-                <span className="mobile-swing-value text-sm font-mono text-muted">{state.swing}</span>
-              </div>
-              <div className="swing-target-toggle flex flex-col gap-0.5">
-                {(['8th', '16th'] as const).map((t) => (
+          <GrooveLock>
+            <div className="mobile-transport-secondary flex flex-wrap items-center gap-1.5">
+              {endless && <GrooveLoopButton loop={loopGroove} onToggle={handleToggleGrooveLoop} />}
+              <div className="mobile-step-div flex items-center h-10 rounded-xl bg-gray-100 p-0.5" role="group" aria-label="Step value">
+                {[
+                  { key: '1/16' as NoteValueKey, glyph: '\uE1D9', label: '16th notes' },
+                  { key: '1/8'  as NoteValueKey, glyph: '\uE1D7', label: '8th notes' },
+                  { key: '1/4'  as NoteValueKey, glyph: '\uE1D5', label: 'Quarter notes' },
+                ].map((opt) => (
                   <button
-                    key={t}
-                    className={`mobile-swing-target-btn px-2 py-1 rounded text-sm font-mono font-semibold cursor-pointer transition-colors leading-tight
-                      ${(state.swingTarget || '8th') === t ? 'bg-amber/15 text-amber' : 'text-muted/50 hover:text-muted'}`}
-                    onClick={() => dispatch({ type: 'SET_SWING_TARGET', swingTarget: t })}
+                    key={opt.key}
+                    className={`mobile-step-btn w-10 h-full flex items-center justify-center cursor-pointer rounded-lg transition-colors
+                      ${state.stepValue === opt.key ? 'bg-sky/15 text-sky' : 'text-muted hover:text-text'}`}
+                    onClick={() => dispatch({ type: 'SET_STEP_VALUE', stepValue: opt.key })}
+                    title={opt.label}
+                    aria-label={opt.label}
+                    aria-pressed={state.stepValue === opt.key}
                   >
-                    {t}
+                    <span className="mobile-step-glyph block" style={{ fontFamily: 'Petaluma', fontSize: '24px', lineHeight: 0 }}>{opt.glyph}</span>
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="mobile-humanize flex flex-col items-center gap-0.5">
-              <span className="mobile-humanize-label text-sm text-muted font-semibold uppercase tracking-wide">Human</span>
-              <input
-                type="range"
-                className="mobile-humanize-slider w-24 h-1 accent-lavender cursor-pointer"
-                min={0} max={100}
-                value={state.humanize}
-                onChange={(e) => dispatch({ type: 'SET_HUMANIZE', humanize: Number(e.target.value) })}
-              />
-              <span className="mobile-humanize-value text-sm font-mono text-muted">{state.humanize}</span>
-            </div>
-            <button
-              className="mobile-tap-btn h-10 px-4 rounded-xl bg-gray-100 text-sm font-semibold text-muted cursor-pointer active:scale-95"
-              onClick={() => {
-                const now = performance.now();
-                tapTimesRef.current.push(now);
-                if (tapTimesRef.current.length > 5) tapTimesRef.current.shift();
-                if (tapTimesRef.current.length >= 2) {
-                  const intervals: number[] = [];
-                  for (let i = 1; i < tapTimesRef.current.length; i++) intervals.push(tapTimesRef.current[i]! - tapTimesRef.current[i - 1]!);
-                  const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-                  const tapBpm = Math.round(60000 / avg);
-                  if (tapBpm >= 20 && tapBpm <= 300) dispatch({ type: 'SET_BPM', bpm: tapBpm });
-                }
-                setTimeout(() => {
-                  const last = tapTimesRef.current[tapTimesRef.current.length - 1];
-                  if (last && performance.now() - last > 2000) tapTimesRef.current = [];
-                }, 2100);
-              }}
-            >
-              TAP
-            </button>
-          </div>
-          <div className="mobile-action-btns flex items-center gap-1.5 mt-2 flex-wrap">
-            <button
-              className="action-btn action-new-btn-mobile h-10 px-3 rounded-xl bg-mint/10 text-sm font-medium text-mint cursor-pointer flex items-center gap-1.5"
-              onClick={() => { handleNewPattern(); setShowFullTransport(false); }}
-              title="New pattern"
-            >
-              <svg className="action-new-icon-mobile" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <path d="M8 3v10" /><path d="M3 8h10" />
-              </svg>
-              New
-            </button>
-            <button
-              className="mobile-theme-toggle-btn h-10 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer bg-gray-100 text-sm font-medium text-muted"
-              onClick={() => setPreference(isDark ? 'light' : 'dark')}
-              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            >
-              {isDark ? (
-                <svg className="mobile-theme-icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="8" cy="8" r="3" />
-                  <path d="M8 1.5v1.5M8 13v1.5M1.5 8h1.5M13 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M3.3 12.7l1.1-1.1M11.6 4.4l1.1-1.1" />
+              <button
+                className={`mobile-preview-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0
+                  ${previewMode
+                    ? 'bg-sky/15 text-sky'
+                    : 'bg-gray-100 text-muted'
+                  }`}
+                onClick={() => setPreviewMode((p) => !p)}
+                title={previewMode ? 'Preview on' : 'Preview off'}
+                aria-label={previewMode ? 'Preview on' : 'Preview off'}
+                aria-pressed={previewMode}
+              >
+                <svg className="mobile-preview-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 8 A6 6 0 0 1 16 8" />
+                  <rect x="3" y="8" width="3.5" height="5.5" rx="1" />
+                  <rect x="13.5" y="8" width="3.5" height="5.5" rx="1" />
+                  <line x1="10" y1="2" x2="10" y2="5" />
                 </svg>
-              ) : (
-                <svg className="mobile-theme-icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
+              </button>
+              <button
+                className={`mobile-mode-btn w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors shrink-0
+                  ${playMode ? 'bg-coral/15 text-coral' : 'bg-gray-100 text-muted'}`}
+                onClick={() => setPlayMode((p) => !p)}
+                title={playMode ? 'Switch to edit mode' : 'Switch to pad mode'}
+                aria-label={playMode ? 'Switch to edit mode' : 'Switch to pad mode'}
+              >
+                {playMode ? (
+                  <svg className="mobile-mode-icon-pads" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <rect x="1" y="1" width="6" height="6" rx="1" /><rect x="9" y="1" width="6" height="6" rx="1" />
+                    <rect x="1" y="9" width="6" height="6" rx="1" /><rect x="9" y="9" width="6" height="6" rx="1" />
+                  </svg>
+                ) : (
+                  <svg className="mobile-mode-icon-grid" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <rect x="2" y="2" width="12" height="3" rx="0.5" /><rect x="2" y="7" width="12" height="3" rx="0.5" />
+                    <rect x="2" y="12" width="12" height="2" rx="0.5" />
+                  </svg>
+                )}
+              </button>
+              <div className="mobile-transport-spacer flex-1" />
+              <button
+                className={`mobile-save-btn relative h-10 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 border shrink-0 text-sm font-medium
+                  ${endless ? 'w-10 min-[400px]:w-auto min-[400px]:px-3' : 'px-3'}
+                  ${isDirty
+                    ? 'bg-sky/10 text-sky border-sky/30'
+                    : 'bg-gray-50 text-muted border-border'}`}
+                onClick={handleSave}
+                title={currentSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
+                aria-label={currentSaveId ? (isDirty ? 'Save changes' : 'Saved') : 'Save to your library'}
+              >
+                <svg className="mobile-save-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 2.5h8l2.5 2.5v8A1.5 1.5 0 0 1 12 14.5H4A1.5 1.5 0 0 1 2.5 13V4A1.5 1.5 0 0 1 4 2.5z" />
+                  <path d="M5 2.5v4h5v-4" />
+                  <path d="M5 11h6" />
                 </svg>
-              )}
-              {isDark ? 'Light' : 'Dark'}
-            </button>
-            <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={() => { setShareOpen(true); setShowFullTransport(false); }}>Share</button>
-            <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleImport}>Import</button>
-            <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleExport}>Export</button>
-            <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleMidiExport}>MIDI</button>
-            {auth.isLoggedIn && (
-              <AddToDrumlet
-                preset={state}
-                presetName={activePreset?.name ?? 'Untitled preset'}
-              />
-            )}
-          </div>
+                <span className={`mobile-save-label ${endless ? 'max-[399px]:hidden' : 'max-[359px]:hidden'}`}>Save</span>
+                {isDirty && <span className="mobile-save-dot absolute top-1 right-1 w-2 h-2 rounded-full bg-coral" />}
+              </button>
+            </div>
+          </GrooveLock>
         </div>
       )}
+
+      <GrooveLock>
+        {showFullTransport && (
+          <div className="mobile-expanded-controls md:hidden mb-2 bg-card rounded-2xl shadow-sm border border-border px-3 py-2.5">
+            <div className="mobile-expanded-row flex items-center gap-3 flex-wrap">
+              <div className="mobile-swing flex items-center gap-2">
+                <div className="mobile-swing-dial flex flex-col items-center gap-0.5">
+                  <span className="mobile-swing-label text-sm text-muted font-semibold uppercase tracking-wide">Swing</span>
+                  <input
+                    type="range"
+                    className="mobile-swing-slider w-24 h-1 accent-amber cursor-pointer"
+                    min={0} max={100}
+                    value={state.swing}
+                    onChange={(e) => dispatch({ type: 'SET_SWING', swing: Number(e.target.value) })}
+                  />
+                  <span className="mobile-swing-value text-sm font-mono text-muted">{state.swing}</span>
+                </div>
+                <div className="swing-target-toggle flex flex-col gap-0.5">
+                  {(['8th', '16th'] as const).map((t) => (
+                    <button
+                      key={t}
+                      className={`mobile-swing-target-btn px-2 py-1 rounded text-sm font-mono font-semibold cursor-pointer transition-colors leading-tight
+                        ${(state.swingTarget || '8th') === t ? 'bg-amber/15 text-amber' : 'text-muted/50 hover:text-muted'}`}
+                      onClick={() => dispatch({ type: 'SET_SWING_TARGET', swingTarget: t })}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mobile-humanize flex flex-col items-center gap-0.5">
+                <span className="mobile-humanize-label text-sm text-muted font-semibold uppercase tracking-wide">Human</span>
+                <input
+                  type="range"
+                  className="mobile-humanize-slider w-24 h-1 accent-lavender cursor-pointer"
+                  min={0} max={100}
+                  value={state.humanize}
+                  onChange={(e) => dispatch({ type: 'SET_HUMANIZE', humanize: Number(e.target.value) })}
+                />
+                <span className="mobile-humanize-value text-sm font-mono text-muted">{state.humanize}</span>
+              </div>
+              <button
+                className="mobile-tap-btn h-10 px-4 rounded-xl bg-gray-100 text-sm font-semibold text-muted cursor-pointer active:scale-95"
+                onClick={() => {
+                  const now = performance.now();
+                  tapTimesRef.current.push(now);
+                  if (tapTimesRef.current.length > 5) tapTimesRef.current.shift();
+                  if (tapTimesRef.current.length >= 2) {
+                    const intervals: number[] = [];
+                    for (let i = 1; i < tapTimesRef.current.length; i++) intervals.push(tapTimesRef.current[i]! - tapTimesRef.current[i - 1]!);
+                    const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+                    const tapBpm = Math.round(60000 / avg);
+                    if (tapBpm >= 20 && tapBpm <= 300) dispatch({ type: 'SET_BPM', bpm: tapBpm });
+                  }
+                  setTimeout(() => {
+                    const last = tapTimesRef.current[tapTimesRef.current.length - 1];
+                    if (last && performance.now() - last > 2000) tapTimesRef.current = [];
+                  }, 2100);
+                }}
+              >
+                TAP
+              </button>
+            </div>
+            <div className="mobile-action-btns flex items-center gap-1.5 mt-2 flex-wrap">
+              <button
+                className="action-btn action-new-btn-mobile h-10 px-3 rounded-xl bg-mint/10 text-sm font-medium text-mint cursor-pointer flex items-center gap-1.5"
+                onClick={() => { handleNewPattern(); setShowFullTransport(false); }}
+                title="New pattern"
+              >
+                <svg className="action-new-icon-mobile" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <path d="M8 3v10" /><path d="M3 8h10" />
+                </svg>
+                New
+              </button>
+              <button
+                className="mobile-theme-toggle-btn h-10 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer bg-gray-100 text-sm font-medium text-muted"
+                onClick={() => setPreference(isDark ? 'light' : 'dark')}
+                title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              >
+                {isDark ? (
+                  <svg className="mobile-theme-icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M8 1.5v1.5M8 13v1.5M1.5 8h1.5M13 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M3.3 12.7l1.1-1.1M11.6 4.4l1.1-1.1" />
+                  </svg>
+                ) : (
+                  <svg className="mobile-theme-icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
+                  </svg>
+                )}
+                {isDark ? 'Light' : 'Dark'}
+              </button>
+              <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={() => { setShareOpen(true); setShowFullTransport(false); }}>Share</button>
+              <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleImport}>Import</button>
+              <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleExport}>Export</button>
+              <button className="action-btn h-10 px-3 rounded-xl bg-gray-50 text-sm font-medium text-muted cursor-pointer" onClick={handleMidiExport}>MIDI</button>
+              {auth.isLoggedIn && (
+                <AddToDrumlet
+                  preset={state}
+                  presetName={activePreset?.name ?? 'Untitled preset'}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </GrooveLock>
 
       <div className="desktop-transport mb-4 hidden md:block">
         <Transport
@@ -1454,6 +1504,7 @@ function Drumlet() {
                     currentGlobalStep={playingGlobalStep}
                     isPlaying={isPlaying}
                     editable={!playMode}
+                    inert={locked}
                     onToggleStep={handleEndlessToggleStep}
                     onSetSticking={playMode ? undefined : handleSetSticking}
                     onSeek={handleEndlessSeek}
@@ -1479,12 +1530,12 @@ function Drumlet() {
                     onSetSticking={playMode ? undefined : handleSetSticking}
                     onToggleSubStep={playMode ? () => {} : handleToggleSubStep}
                     onClearSubStep={playMode ? () => {} : handleClearSubStep}
-                    onChangeProp={playMode ? () => {} : handleChangeProp}
+                    onChangeProp={playMode && !locked ? () => {} : handleChangeProp}
                     onChangeVelMode={playMode ? () => {} : handleChangeVelMode}
                     onAddTrack={playMode ? undefined : () => dispatch({ type: 'ADD_TRACK' })}
                     onReorderTracks={playMode ? undefined : (fromIndex, toIndex) => dispatch({ type: 'REORDER_TRACK', fromIndex, toIndex })}
                     onOpenSoundPicker={playMode ? () => {} : handleOpenSoundPicker}
-                    onDrop={playMode ? () => {} : handleDrop}
+                    onDrop={playMode && !locked ? () => {} : handleDrop}
                     deleteMode={!playMode && deleteTrackMode}
                     onToggleDeleteMode={playMode ? undefined : () => setDeleteTrackMode((v) => !v)}
                     onPickTrackForDelete={playMode ? undefined : (i) => setPendingDeleteTrackIndex(i)}
@@ -1517,6 +1568,12 @@ function Drumlet() {
         </div>
       )}
 
+      <div className="drop-notice-region pointer-events-none fixed inset-x-3 top-16 z-60 flex justify-center" role="status">
+        {dropNotice && (
+          <p className="drop-notice rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-text shadow-lg">{dropNotice}</p>
+        )}
+      </div>
+
       {playMode && currentPage && (
         <div className={`mpc-pads-wrap ${playMode ? 'pb-24' : ''}`}>
           <MpcPads
@@ -1532,30 +1589,33 @@ function Drumlet() {
         Space: play/stop &middot; Shift+←→: BPM &middot; 1-9: switch pages &middot; Right-click cell: clear
       </div>
 
-      <Library
-        isOpen={libraryOpen}
-        onClose={() => {
-          setLibraryOpen(false);
-          setLibraryEditMode(null);
-        }}
-        libraryCollections={libraryCollections}
-        userEntries={entries}
-        bookmarks={bookmarks}
-        onToggleBookmark={toggleBookmark}
-        onEditEntry={handleEditEntry}
-        onDeleteEntry={handleDeleteEntry}
-        onLoadUserEntry={handleLoadUserEntry}
-        onActivateLibraryItem={handleActivateLibraryItem}
-        onApplyKit={handleApplyKit}
-        editMode={libraryEditMode}
-        onSaveEdit={handleSaveEdit}
-        onCancelEdit={() => setLibraryEditMode(null)}
-        activePreset={activePreset}
-        state={state}
-      />
+      {/* Closed, it waits below the screen, where Tab can reach it. */}
+      <GrooveLock dim={false}>
+        <Library
+          isOpen={libraryOpen && !locked}
+          onClose={() => {
+            setLibraryOpen(false);
+            setLibraryEditMode(null);
+          }}
+          libraryCollections={libraryCollections}
+          userEntries={entries}
+          bookmarks={bookmarks}
+          onToggleBookmark={toggleBookmark}
+          onEditEntry={handleEditEntry}
+          onDeleteEntry={handleDeleteEntry}
+          onLoadUserEntry={handleLoadUserEntry}
+          onActivateLibraryItem={handleActivateLibraryItem}
+          onApplyKit={handleApplyKit}
+          editMode={libraryEditMode}
+          onSaveEdit={handleSaveEdit}
+          onCancelEdit={() => setLibraryEditMode(null)}
+          activePreset={activePreset}
+          state={state}
+        />
+      </GrooveLock>
 
       <SoundPicker
-        isOpen={soundPickerTrackIndex !== null}
+        isOpen={soundPickerTrackIndex !== null && !locked}
         onClose={handleCloseSoundPicker}
         track={soundPickerTrackIndex !== null ? (currentPage?.tracks?.[soundPickerTrackIndex] ?? null) : null}
         trackIndex={soundPickerTrackIndex ?? 0}
@@ -1599,16 +1659,21 @@ function Drumlet() {
         turnLengthSteps={pluginTurnLengthSteps}
         onSetTurnLengthSteps={setPluginTurnLengthSteps}
         status={pluginStatus}
-        countdown={pluginCountdown}
+        isPreparing={pluginPreparing}
+        countIn={pluginCountIn}
+        inFullView={fullViewOpen}
         result={pluginResult as never}
         sourceLabel={pluginSourceItem?.title ?? activePreset?.name ?? 'Current pattern'}
         onStart={handleStartPlugin}
         onRetry={handleRetryPlugin}
+        onStop={stopPluginSession}
+        runSeconds={pluginRunSeconds}
+        error={pluginError}
         shareUrl={pluginShareUrl}
         audioDisclaimer="Audio mode currently uses basic onset detection and loose alignment scoring. Pads and keyboard are the more reliable input path."
       />
 
-      {pendingDeleteTrackIndex != null && currentPage && (() => {
+      {pendingDeleteTrackIndex != null && !locked && currentPage && (() => {
         const track = currentPage.tracks[pendingDeleteTrackIndex];
         if (!track) return null;
         return (
@@ -1660,14 +1725,17 @@ function Drumlet() {
       )}
 
       {!embed && !libraryOpen && (
-        <SavePrompt
-          isDirty={isDirty}
-          patternName={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : null}
-          isUserSave={!!currentSaveId}
-          sourceKey={`${currentSaveId ?? activePreset?.sourcePreset ?? activePreset?.name ?? 'scratch'}:${state.pages[0]?.id ?? ''}`}
-          onSaveToBank={handleQuickSaveToBank}
-          onDownload={handleExport}
-        />
+        // The prompt lies over the pads. Hiding it keeps its space, so the page doesn't move.
+        <div className={`save-prompt-wrap ${pluginStatus === 'countdown' || pluginStatus === 'running' ? 'invisible' : ''}`}>
+          <SavePrompt
+            isDirty={isDirty}
+            patternName={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : null}
+            isUserSave={!!currentSaveId}
+            sourceKey={`${currentSaveId ?? activePreset?.sourcePreset ?? activePreset?.name ?? 'scratch'}:${state.pages[0]?.id ?? ''}`}
+            onSaveToBank={handleQuickSaveToBank}
+            onDownload={handleExport}
+          />
+        </div>
       )}
     </div>
   );
