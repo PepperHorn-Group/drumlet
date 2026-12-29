@@ -6,6 +6,12 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- The app, the player and the editor say "Bar 3" where they said "Page 3", or
+  "Bars 5–6" when a tab holds two bars. The numbers follow on after a bar is added
+  or removed. Names of your own, such as "Verse", stay. Saved grooves and share
+  links don't change.
+- The full view and the player's Paged view count bars from the start of the groove
+  when they show only part of it.
 - The light theme is white with a hint of light blue instead of cream, in the app,
   the player and the editor. Unlit pads are cool too. Dark is unchanged.
 - Names, icons and key hints on the challenge tap pads can be read in dark themes.

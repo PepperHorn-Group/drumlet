@@ -24,7 +24,10 @@ interface EndlessGridProps {
   onToggleStep?(page: number, track: number, step: number): void;
   onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
-  /** The place in the groove of the one page that a paged view shows. It keeps the ticks and the scroll bar, not bar lines and marks. */
+  /**
+   * For a paged view: the place in the groove of the page it shows. The view keeps the ticks and the scroll
+   * bar, not bar lines and marks.
+   */
   onePage?: number;
 }
 

@@ -126,8 +126,11 @@ function PageTabs({
 
   const bars = barCount(barsPerPage);
   const totalBars = pages.length * barsPerPage;
-  /** What a tab doesn't already say. */
-  const tabTitle = (more: string | false) => [more, pages.length > 1 && 'Right-click to remove'].filter(Boolean).join('. ') || undefined;
+  /** What the tab doesn't already say: the name or the bars that it leaves out, and how to remove it. */
+  const tabTitle = (index: number, missing: string) => [
+    pages[index]!.name !== barLabel(index, barsPerPage) && missing,
+    pages.length > 1 && 'Right-click to remove',
+  ].filter(Boolean).join('. ') || undefined;
 
   const handleJumpSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -280,7 +283,7 @@ function PageTabs({
                     if (pages.length > 1) onRemovePage(entry);
                   }}
                   aria-label={barLabel(entry, barsPerPage)}
-                  title={tabTitle(page.name !== barLabel(entry, barsPerPage) && page.name)}
+                  title={tabTitle(entry, page.name)}
                 >
                   {barNumbers(entry, barsPerPage)}
                 </button>
@@ -334,7 +337,7 @@ function PageTabs({
                   e.preventDefault();
                   if (pages.length > 1) onRemovePage(i);
                 }}
-                title={tabTitle(page.name !== barLabel(i, barsPerPage) && barLabel(i, barsPerPage))}
+                title={tabTitle(i, barLabel(i, barsPerPage))}
               >
                 {page.name}
               </button>

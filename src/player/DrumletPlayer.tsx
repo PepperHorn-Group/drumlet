@@ -84,7 +84,15 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   useEffect(() => {
     let active = true;
     void resolveGrooveAsync(source.groove).then(
-      state => { if (active) setResolution({ source, result: { state: { ...state, pages: labelPages(state.pages, barMeter(state).barsPerPage) }, name: grooveName(source.groove) } }); },
+      state => {
+        if (active) setResolution({
+          source,
+          result: {
+            state: { ...state, pages: labelPages(state.pages, barMeter(state).barsPerPage) },
+            name: grooveName(source.groove),
+          },
+        });
+      },
       cause => {
         if (!active) return;
         const error = cause instanceof Error ? cause : new Error(String(cause));
