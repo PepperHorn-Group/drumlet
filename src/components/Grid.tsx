@@ -542,7 +542,7 @@ function Grid({
       <GrooveLock>
         {deleteMode && (
           <div className="track-delete-banner mb-2 px-3 py-2 rounded-lg bg-coral/10 border border-coral/30 text-xs lg:text-sm text-coral flex items-center justify-between gap-2">
-            <span className="track-delete-banner-text">Pick a track to delete — it will be removed from all pages.</span>
+            <span className="track-delete-banner-text">Pick a track to delete — it will be removed from all bars.</span>
             {onToggleDeleteMode && (
               <button
                 className="track-delete-banner-cancel px-2 py-0.5 rounded text-[10px] lg:text-xs font-medium bg-white/40 hover:bg-white/60 cursor-pointer"

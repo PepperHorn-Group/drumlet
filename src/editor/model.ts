@@ -2,6 +2,7 @@
 import { canonicalV4 } from '../codec/share.js';
 import { validateV4 } from '../codec/validateV4.js';
 import { GrooveError } from '../player/resolveGroove.js';
+import { barMeter } from '../state/bars.js';
 import {
   createNewPatternState, getDefaultStepConfig, getStepConfigs, NOTE_VALUES, sequencerReducer, TIME_SIGNATURES,
   type SequencerAction, type SequencerState, type TimeSigLabel,
@@ -64,11 +65,6 @@ function bars(sp: number, bb: number, nv: string, sv: string) {
   return sp * duration(sv) / (bb * duration(nv));
 }
 
-export function pageLength({ sp, bb, nv, sv }: V4Payload) {
-  const count = bars(sp, bb, nv, sv);
-  return count === 1 ? 'bar' : Number.isInteger(count) ? `${count} bars` : 'page';
-}
-
 function resize({ state, payload }: Snapshot, label: TimeSigLabel): SequencerState {
   const { num, noteValue } = TIME_SIGNATURES.find(sig => sig.label === label)!;
   const count = bars(payload.sp, payload.bb, payload.nv, payload.sv);
@@ -93,9 +89,9 @@ export function edit(before: Snapshot, action: Edit): Snapshot {
   if (action.type === 'RESET') return openGroove(action.original);
   const { state, payload } = before;
   if (action.type === 'ADD_TRACK' && payload.t.length >= 16) throw new Error('You can add up to 16 tracks.');
-  if (action.type === 'ADD_PAGE' && payload.pg.length >= 32) throw new Error('You can add up to 32 pages.');
+  if (action.type === 'ADD_PAGE' && payload.pg.length >= 32) throw new Error(`You can add up to ${32 * barMeter(state).barsPerPage} bars.`);
   if (action.type === 'REMOVE_TRACK' && payload.t.length === 1) throw new Error('Keep at least one track.');
-  if (action.type === 'REMOVE_PAGE' && payload.pg.length === 1) throw new Error('Keep at least one page.');
+  if (action.type === 'REMOVE_PAGE' && payload.pg.length === 1) throw new Error('Keep at least one bar.');
 
   let next: SequencerState;
   switch (action.type) {

@@ -27,7 +27,7 @@ it('marks a bar start with a class, without a border', () => {
   render(<>
     <Cell {...pad} velocity={1} isBarStart splitData={null} />
     <Cell {...pad} velocity={3} isBarStart splitData={[3, 0]} />
-    <Cell {...pad} velocity={3} isBarStart splitData={[3, 0]} isExpanded />
+    <Cell {...pad} velocity={3} isBarStart splitData={[3, 0]}>parts</Cell>
     <Cell {...pad} velocity={1} isBarStart={false} splitData={null} />
   </>);
 

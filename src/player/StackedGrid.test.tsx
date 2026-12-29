@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { barMeter, labelPages } from '../state/bars.js';
 import { createNewPatternState, type SequencerState, type Step } from '../state/sequencerReducer.js';
 import StackedGrid from './StackedGrid.js';
 
@@ -23,11 +24,11 @@ function groove(tracks: number, pages: number, steps = 16): SequencerState {
   };
 }
 
-function show(state: SequencerState, width: number, height: number, step = 0) {
+function show(state: SequencerState, width: number, height: number, step = 0, firstPage = 0) {
   const onSeek = vi.fn();
   const { container } = render(
     <StackedGrid
-      state={state} step={step} isPlaying={false} scroller={document.createElement('div')}
+      state={state} firstPage={firstPage} step={step} isPlaying={false} scroller={document.createElement('div')}
       width={width} height={height} top={BAR} onSeek={onSeek} onDrawn={() => {}}
     />,
   );
@@ -121,6 +122,22 @@ describe('StackedGrid', () => {
     const { all } = show(state, 1280, 800);
     await waitFor(() => expect(all('.full-view-track-label').map(name => name.classList.contains('track-muted'))).toEqual([true, false]));
     expect(all('.full-view-track-hits')[0]!.textContent).toMatch(/\(muted\): bar 1 beat 1 hard right hand;/);
+  });
+
+  it.each([
+    [16, 0, ['Bar 1', 'Bar 2 · Verse', 'Bar 3']],
+    [32, 0, ['Bar 1', 'Bar 2', 'Bar 3 · Verse', 'Bar 4', 'Bar 5', 'Bar 6']],
+    [16, 4, ['Bar 5', 'Bar 6 · Verse', 'Bar 7']],
+  ])('says each bar once with %i steps to a page, from page %i', async (steps, firstPage, headings) => {
+    vi.stubGlobal('requestAnimationFrame', (task: () => void) => setTimeout(task));
+    const state = groove(1, 3, steps);
+    state.pages[1]!.name = 'Verse';
+    // As in the app, where one page is labelled by its place in the groove.
+    const before = Array.from({ length: firstPage }, () => state.pages[0]!);
+    const pages = labelPages([...before, ...state.pages], barMeter(state).barsPerPage).slice(firstPage);
+    const { all } = show({ ...state, pages }, 375, 2000, 0, firstPage);
+    await waitFor(() => expect(all('.full-view-row-heading').map(heading => heading.textContent)).toEqual(headings));
+    expect(all('.full-view-beat')[0]!.getAttribute('aria-label')).toMatch(new RegExp(`^${headings[0]}, `));
   });
 
   it('keeps letters inside the smallest pads', () => {

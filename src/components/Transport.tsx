@@ -1,6 +1,7 @@
 import { memo, useRef, useCallback, useState, useEffect, type CSSProperties, type KeyboardEvent } from 'react';
 import { TIME_SIGNATURES } from '../state/sequencerReducer.js';
 import type { NoteValueKey } from '../state/sequencerReducer.js';
+import { barCount } from '../state/barCount.js';
 
 import VexFlow from 'vexflow';
 import GrooveLock, { useGrooveLocked } from './GrooveLock.js';
@@ -213,6 +214,7 @@ interface TransportProps {
   isDirty: boolean;
   hasSaveId: boolean;
   chainMode: boolean;
+  barsPerPage: number;
   grooveLoop?: { enabled: boolean; onToggle: () => void };
   onSave: () => void;
   onTogglePlay: () => void;
@@ -239,6 +241,7 @@ function Transport({
   isDirty,
   hasSaveId,
   chainMode,
+  barsPerPage,
   grooveLoop,
   onSave,
   onTogglePlay,
@@ -334,8 +337,8 @@ function Transport({
                 ${chainMode ? 'text-amber' : 'text-muted hover:text-text'}`}
               onClick={onToggleChainMode}
               title={chainMode
-                ? 'Chain mode: advance through pages on each loop (click to switch to Loop)'
-                : 'Loop mode: repeat the current page (click to switch to Chain)'}
+                ? 'Chain mode: play every bar in turn (click to switch to Loop)'
+                : `Loop mode: repeat the current ${barCount(barsPerPage)} (click to switch to Chain)`}
               aria-label={chainMode ? 'Chain mode' : 'Loop mode'}
             >
               <span

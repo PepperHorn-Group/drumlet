@@ -141,6 +141,15 @@ it('explains why a hit was refused without changing the groove', () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+it('counts bars when a page holds two', () => {
+  const groove = createBlankGroove();
+  groove.sp = 32;
+  const { container, getByText } = render(<DrumletEditor groove={groove} />);
+  fireEvent.click(getByText('Add 2 bars'));
+  getByText('Remove 2 bars · 3–4');
+  expect(Array.from(container.querySelectorAll('.endless-page-heading'), heading => heading.textContent)).toEqual(['Bars 1–2', 'Bars 3–4']);
+});
+
 it('returns focus to the neighbouring bar or Add when removing the last bar', () => {
   const { getByText } = render(<DrumletEditor groove={createBlankGroove()} />);
   fireEvent.click(getByText('Add bar'));

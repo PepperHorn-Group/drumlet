@@ -26,17 +26,19 @@ interface Meter {
   stepsPerPage: number;
   stepsPerBar: number;
   stepsPerBeat: number;
+  /** The first page's place in the groove. */
+  firstPage: number;
 }
 
 type Range = [first: number, last: number];
 
-function position(step: number, { stepsPerPage, stepsPerBar, stepsPerBeat }: Meter) {
+function position(step: number, { stepsPerPage, stepsPerBar, stepsPerBeat, firstPage }: Meter) {
   const page = Math.floor(step / stepsPerPage);
   const pageStep = step % stepsPerPage;
   return {
     page,
     pageStep,
-    bar: page * Math.ceil(stepsPerPage / stepsPerBar) + Math.floor(pageStep / stepsPerBar) + 1,
+    bar: (firstPage + page) * Math.ceil(stepsPerPage / stepsPerBar) + Math.floor(pageStep / stepsPerBar) + 1,
     beat: Math.floor((pageStep % stepsPerBar) / stepsPerBeat) + 1,
     part: (pageStep % stepsPerBar) % stepsPerBeat,
   };
@@ -213,7 +215,9 @@ const StackedRow = memo(function StackedRow({
     const section = pages[page]!.sectionHeadings?.find(heading => heading.step === pageStep)?.label
       || (pageStep === 0 ? pages[page]!.name : '');
     const name = beat === 1 && part === 0 ? `Bar ${bar}` : '';
-    const text = [name, section !== name && section].filter(Boolean).join(' · ');
+    // A page that nobody named is called after its bars, which are counted here already.
+    const bars = `Bars ${bar}–${bar + Math.ceil(meter.stepsPerPage / meter.stepsPerBar) - 1}`;
+    const text = [name, section !== name && section !== bars && section].filter(Boolean).join(' · ');
     return text && { text, left: offset(step, row, meter.stepsPerBeat) };
   }).filter(heading => !!heading);
 
@@ -291,8 +295,10 @@ function grow([first, last]: Range, wanted: Range): Range {
   return [first, last];
 }
 
-export default function StackedGrid({ state, step, isPlaying, scroller, width, height, top, onSeek, onDrawn }: {
+export default function StackedGrid({ state, firstPage, step, isPlaying, scroller, width, height, top, onSeek, onDrawn }: {
   state: SequencerState;
+  /** The place in the groove of the first page in `state`. */
+  firstPage: number;
   step: number;
   isPlaying: boolean;
   scroller: HTMLElement;
@@ -309,8 +315,8 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
     const beat = NOTE_VALUES.find(value => value.key === noteValue) ?? NOTE_VALUES[3];
     const unit = NOTE_VALUES.find(value => value.key === stepValue) ?? beat;
     const stepsPerBeat = Math.max(1, Math.round(beat.beatsPerStep / unit.beatsPerStep));
-    return { stepsPerPage, stepsPerBar: beatsPerBar * stepsPerBeat, stepsPerBeat };
-  }, [beatsPerBar, noteValue, stepValue, stepsPerPage]);
+    return { stepsPerPage, stepsPerBar: beatsPerBar * stepsPerBeat, stepsPerBeat, firstPage };
+  }, [beatsPerBar, noteValue, stepValue, stepsPerPage, firstPage]);
   const fitted = useMemo(() => rowLayout({ width, pages: pages.length, ...meter }), [width, pages.length, meter]);
   const tracks = pages[0]!.tracks;
   const labelColumn = labelWidth(width);

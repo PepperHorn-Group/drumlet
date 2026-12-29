@@ -2,6 +2,8 @@ import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type 
 import { prefetchNotation } from './notationPrefetch.js';
 import GrooveLock from './GrooveLock.js';
 import SectionHeadingEditor from './SectionHeadingEditor.js';
+import { barCount } from '../state/barCount.js';
+import { barLabel, barNumbers } from '../state/bars.js';
 import type { Page, SectionHeading, SplitCount } from '../state/sequencerReducer.js';
 import type { ViewMode } from '../state/viewMode.js';
 
@@ -50,9 +52,11 @@ function warmNotation() {
 }
 
 interface PageTabsProps {
+  /** From `labelPages`. */
   pages: Page[];
   currentPageIndex: number;
   stepsPerPage: number;
+  barsPerPage: number;
   stepOptions?: StepOption[];
   splitMode: SplitCount | null;
   selectedStep: number | null;
@@ -83,6 +87,7 @@ function PageTabs({
   pages,
   currentPageIndex,
   stepsPerPage,
+  barsPerPage,
   stepOptions,
   splitMode,
   selectedStep,
@@ -119,14 +124,19 @@ function PageTabs({
     [usePagination, currentPageIndex, pages.length]
   );
 
+  const bars = barCount(barsPerPage);
+  const totalBars = pages.length * barsPerPage;
+  /** What a tab doesn't already say. */
+  const tabTitle = (more: string | false) => [more, pages.length > 1 && 'Right-click to remove'].filter(Boolean).join('. ') || undefined;
+
   const handleJumpSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
     const n = parseInt(jumpValue, 10);
-    if (Number.isFinite(n) && n >= 1 && n <= pages.length) {
-      onSetPage(n - 1);
+    if (n >= 1 && n <= totalBars) {
+      onSetPage(Math.floor((n - 1) / barsPerPage));
     }
     setJumpValue('');
-  }, [jumpValue, pages.length, onSetPage]);
+  }, [jumpValue, totalBars, barsPerPage, onSetPage]);
 
   const existingHeading: SectionHeading | null = (selectedStep != null && sectionHeadings)
     ? sectionHeadings.find((h) => h.step === selectedStep) ?? null
@@ -238,8 +248,8 @@ function PageTabs({
               className="page-prev-btn hw-btn w-7 h-7 rounded-lg text-muted hover:text-text text-sm cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
               onClick={() => onSetPage(Math.max(0, currentPageIndex - 1))}
               disabled={currentPageIndex === 0}
-              title="Previous page"
-              aria-label="Previous page"
+              title={`Previous ${bars}`}
+              aria-label={`Previous ${bars}`}
             >
               ‹
             </button>
@@ -269,9 +279,10 @@ function PageTabs({
                     e.preventDefault();
                     if (pages.length > 1) onRemovePage(entry);
                   }}
-                  title={`${page.name} (page ${entry + 1}${pages.length > 1 ? ', right-click to remove' : ''})`}
+                  aria-label={barLabel(entry, barsPerPage)}
+                  title={tabTitle(page.name !== barLabel(entry, barsPerPage) && page.name)}
                 >
-                  {entry + 1}
+                  {barNumbers(entry, barsPerPage)}
                 </button>
               );
             })}
@@ -279,31 +290,32 @@ function PageTabs({
               className="page-next-btn hw-btn w-7 h-7 rounded-lg text-muted hover:text-text text-sm cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
               onClick={() => onSetPage(Math.min(pages.length - 1, currentPageIndex + 1))}
               disabled={currentPageIndex === pages.length - 1}
-              title="Next page"
-              aria-label="Next page"
+              title={`Next ${bars}`}
+              aria-label={`Next ${bars}`}
             >
               ›
             </button>
             <span className="page-counter text-xs text-muted font-mono mx-1 shrink-0 select-none">
-              {currentPageIndex + 1} / {pages.length}
+              {barNumbers(currentPageIndex, barsPerPage)} / {totalBars}
             </span>
             <form className="page-jump-form flex items-center" onSubmit={handleJumpSubmit}>
               <input
                 type="number"
                 min={1}
-                max={pages.length}
+                max={totalBars}
                 value={jumpValue}
                 onChange={(e) => setJumpValue(e.target.value)}
                 placeholder="#"
                 className="page-jump-input hw-well w-12 h-7 px-1.5 rounded-lg text-xs text-text text-center font-mono"
-                aria-label={`Jump to page (1–${pages.length})`}
-                title={`Jump to page (1–${pages.length})`}
+                aria-label={`Jump to bar (1–${totalBars})`}
+                title={`Jump to bar (1–${totalBars})`}
               />
             </form>
             <button
               className="page-add-btn hw-btn w-7 h-7 rounded-lg text-muted hover:text-text text-sm cursor-pointer flex items-center justify-center"
               onClick={onAddPage}
-              title="Add page"
+              title={`Add ${bars}`}
+              aria-label={`Add ${bars}`}
             >
               +
             </button>
@@ -322,7 +334,7 @@ function PageTabs({
                   e.preventDefault();
                   if (pages.length > 1) onRemovePage(i);
                 }}
-                title={`${page.name}${pages.length > 1 ? ' (right-click to remove)' : ''}`}
+                title={tabTitle(page.name !== barLabel(i, barsPerPage) && barLabel(i, barsPerPage))}
               >
                 {page.name}
               </button>
@@ -330,8 +342,8 @@ function PageTabs({
             <button
               className="page-add-btn hw-btn w-10 h-10 md:w-7 md:h-7 rounded-xl md:rounded-lg text-muted hover:text-text text-lg md:text-sm cursor-pointer flex items-center justify-center"
               onClick={onAddPage}
-              title="Add page"
-              aria-label="Add page"
+              title={`Add ${bars}`}
+              aria-label={`Add ${bars}`}
             >
               +
             </button>
@@ -346,7 +358,7 @@ function PageTabs({
             className="steps-select-mobile-input h-full bg-transparent text-sm font-mono font-bold text-sky border-none outline-none cursor-pointer"
             value={stepsPerPage}
             onChange={(e) => onSetStepsPerPage(Number(e.target.value))}
-            aria-label="Steps per page"
+            aria-label="Steps"
           >
             {(stepOptions ?? [{ steps: 16 }]).map(({ steps }) => (
               <option className="steps-select-mobile-option" key={steps} value={steps}>{steps}</option>
@@ -463,7 +475,7 @@ function PageTabs({
         <button
           className="clear-page-btn hw-btn font-legend font-semibold uppercase tracking-[0.12em] text-sm md:text-xs text-muted shrink-0 h-10 md:h-auto px-3 md:py-1 rounded-xl md:rounded-lg hover:text-stop cursor-pointer"
           onClick={onClearPage}
-          title="Clear all steps on this page"
+          title={`Clear all steps in ${barsPerPage > 1 ? `these ${bars}` : 'this bar'}`}
         >
           Clear
         </button>

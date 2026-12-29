@@ -390,6 +390,7 @@ describe('DrumletPlayer', () => {
     expect(container.querySelectorAll('.endless-page-heading')).toHaveLength(1);
     fireEvent.click(within(container.querySelector<HTMLElement>('.drumlet-player-pages')!).getByRole('button', { name: 'Bar 2' }));
     expect(container.querySelector('.endless-page-heading')?.textContent).toBe('Bar 2');
+    expect(container.querySelector('.step-cell')?.getAttribute('aria-label')).toContain(', bar 2 beat 1, step 1,');
     fireEvent.click(toolbar.getByRole('button', { name: 'Notation' }));
     expect(await screen.findByText('wrapped score, step -1')).toBeTruthy();
     fireEvent.click(toolbar.getByRole('button', { name: 'Endless' }));

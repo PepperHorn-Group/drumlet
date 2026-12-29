@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
-  forwardRef, useEffect, useEffectEvent, useImperativeHandle, useRef, useState,
+  forwardRef, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState,
   type ComponentProps, type Ref,
 } from 'react';
 import type { AudioHost } from '../audio/sharedAudioContext.js';
@@ -8,10 +8,12 @@ import EndlessGrid from '../components/EndlessGrid.js';
 import { Knob } from '../components/Knob.js';
 import type { GrooveError } from '../player/resolveGroove.js';
 import { record, travel, type HistoryAction, type HistoryState } from '../state/history.js';
+import { barCount } from '../state/barCount.js';
+import { barMeter, barNumbers, labelPages } from '../state/bars.js';
 import { TIME_SIGNATURES, type TimeSigLabel } from '../state/sequencerReducer.js';
 import type { V4Payload } from '../state/shareCodec.js';
 import type { Sticking } from '../state/typesSticking.js';
-import { edit, openGroove, pageLength, type Edit, type Snapshot } from './model.js';
+import { edit, openGroove, type Edit, type Snapshot } from './model.js';
 import { kits, selection, source } from './sounds.js';
 import { useEditorPlayback } from './useEditorPlayback.js';
 
@@ -125,7 +127,9 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
   const index = Math.max(0, tracks.findIndex(track => track.id === selectedId));
   const track = tracks[index]!;
   const { kit, key } = selection(track);
-  const length = pageLength(payload);
+  const { barsPerPage } = barMeter(state);
+  const length = barCount(barsPerPage);
+  const pages = useMemo(() => labelPages(state.pages, barsPerPage), [state.pages, barsPerPage]);
   const signature = TIME_SIGNATURES.find(sig => sig.num === payload.bb && sig.noteValue === payload.nv);
   function setHand(pageIndex: number, trackIndex: number, stepIndex: number, sticking: Sticking) {
     apply({ type: 'SET_STICKING', pageIndex, trackIndex, stepIndex, sticking });
@@ -164,7 +168,7 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
       {playback.failedTracks.map(t => (
         <p key={t.id} className="drumlet-editor-message" role="alert">Could not load {t.name}. Press Play to retry.</p>
       ))}
-      <EndlessGrid {...state} editable currentGlobalStep={playback.step} isPlaying={playback.isPlaying}
+      <EndlessGrid {...state} pages={pages} editable currentGlobalStep={playback.step} isPlaying={playback.isPlaying}
         onToggleStep={(pageIndex, trackIndex, stepIndex) => {
           const target = state.pages[pageIndex]!.tracks[trackIndex]!;
           select(target.id);
@@ -182,7 +186,7 @@ function Editor({ initial, editorRef, original, onChange, ...options }: Omit<Dru
               buttons[state.pages.length === 2 ? 0 : pageIndex]!.focus();
               apply({ type: 'REMOVE_PAGE', pageIndex });
             }}>
-            Remove {length} · {pageIndex + 1}
+            Remove {length} · {barNumbers(pageIndex, barsPerPage)}
           </Button>
         ))}
       </div>

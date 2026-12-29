@@ -337,7 +337,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     let view = await openFullView();
     await waitFor(() => expect(bars()).toBe(1), { timeout: 10_000 });
     expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
     expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
     fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });

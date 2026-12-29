@@ -1,24 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { memo, useRef, useState, useEffect, type CSSProperties, type KeyboardEvent } from 'react';
+import { memo, useRef, useState, useEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js';
 import type { VelMode } from '../state/sequencerReducer.js';
 import { stickingFromKey, type Sticking } from '../state/typesSticking.js';
-
-const VELOCITY_NAMES: Record<string, string> = {
-  '': 'empty', '●': 'on', S: 'soft', M: 'medium', H: 'hard',
-  pp: 'very soft', p: 'soft', mp: 'moderately soft', mf: 'moderately loud', f: 'loud', ff: 'very loud',
-};
+import { padPosition, padVars, VELOCITY_NAMES } from './padHelpers.js';
 
 const HAND_NAMES: Record<string, string> = { R: 'right hand', L: 'left hand', B: 'both hands' };
-
-/** Inline vars that drive the `.pad-on` lighting (see styles/hardware.css). */
-function padVars(color: string, level: number): CSSProperties {
-  return {
-    '--pad-color': color,
-    '--pad-mix': `${Math.round(level * 100)}%`,
-    '--pad-glow': level.toFixed(2),
-  } as CSSProperties;
-}
 
 interface CellProps {
   trackName: string;
@@ -37,16 +24,15 @@ interface CellProps {
   onRightClick?: () => void;
   splitData: number[] | null;
   isActive?: boolean;
-  isExpanded?: boolean;
   onExpandToggle?: () => void;
-  onToggleSubStep?: (i: number) => void;
-  onClearSubStep?: (i: number) => void;
+  /** The parts of a split pad, while it is open. */
+  children?: ReactNode;
 }
 
 interface SpinState {
   from: string;
   to: string;
-  direction: 'up' | 'down';
+  direction: 'normal' | 'reverse';
 }
 
 function Cell({
@@ -66,15 +52,13 @@ function Cell({
   onRightClick,
   splitData,
   isActive,
-  isExpanded,
   onExpandToggle,
-  onToggleSubStep,
-  onClearSubStep,
+  children,
 }: CellProps) {
-  const position = `${trackName}, bar ${bar} beat ${beat}, step ${stepNumber}`;
+  const position = padPosition(trackName, bar, beat, stepNumber);
   const handName = sticking === undefined ? undefined : HAND_NAMES[sticking];
   const handSuffix = handName ? `, ${handName}` : '';
-  const activeSubSteps = splitData?.reduce((count, subVel) => count + (subVel > 0 ? 1 : 0), 0) ?? 0;
+  const activeSubSteps = splitData?.filter(subVel => subVel > 0).length;
   const splitName = splitData
     ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`
     : undefined;
@@ -88,8 +72,7 @@ function Cell({
     prevVelRef.current = velocity;
     if (prev === velocity) return;
 
-    const direction: 'up' | 'down' = velocity === 0 ? 'down' : 'up';
-    setSpin({ from: getVelocityLabel(prev, velMode), to: label, direction });
+    setSpin({ from: getVelocityLabel(prev, velMode), to: label, direction: velocity === 0 ? 'reverse' : 'normal' });
 
     const timer = setTimeout(() => setSpin(null), 200);
     return () => clearTimeout(timer);
@@ -110,27 +93,27 @@ function Cell({
     </span>
   );
 
-  // Split cell — collapsed view: show color-coded segments
-  if (splitData && !isExpanded) {
+  // Split cell: color-coded segments. While it is open, its parts are below it.
+  if (splitData) {
     return (
-      <div className={`step-cell-split-wrap ${isBarStart ? 'pl-0.5' : ''} ${isBeatStart ? 'ml-1 md:ml-1.5' : 'ml-0.5'}`}>
+      <div className={`${children ? 'step-cell-expanded-wrap' : 'step-cell-split-wrap'} ${isBarStart ? 'pl-0.5' : ''} ${isBeatStart ? 'ml-1 md:ml-1.5' : 'ml-0.5'}`}>
         <button
-          className={`step-cell step-cell-split relative w-[var(--cell-w,2.25rem)] h-[var(--cell-w,2.25rem)] md:w-10 md:h-10 lg:w-11 lg:h-11 pad pad-off cursor-pointer
+          className={`step-cell ${children ? 'step-cell-split-master' : 'step-cell-split'} relative w-[var(--cell-w,2.25rem)] h-[var(--cell-w,2.25rem)] md:w-10 md:h-10 lg:w-11 lg:h-11 pad pad-off cursor-pointer
             flex items-stretch gap-px overflow-hidden select-none
-            ${isActive ? 'cell-active' : ''}
+            ${isActive && !children ? 'cell-active' : ''}
             ${isPlayhead ? 'playhead-active' : ''}
             ${isBarStart ? 'step-cell-bar-start' : ''}
           `}
-          onClick={() => { onClick?.(); onExpandToggle?.(); }}
+          onClick={() => { if (!children) onClick?.(); onExpandToggle?.(); }}
           onKeyDown={onSetSticking && handleStickingKey}
-          onContextMenu={(e) => {
+          onContextMenu={children ? undefined : (e) => {
             e.preventDefault();
             onRightClick?.();
           }}
           aria-label={splitName}
-          aria-expanded={onExpandToggle ? false : undefined}
-          aria-pressed={onExpandToggle ? undefined : activeSubSteps > 0}
-          title={`Split ${splitData.length} — click to edit`}
+          aria-expanded={onExpandToggle && !!children}
+          aria-pressed={onExpandToggle ? undefined : !!activeSubSteps}
+          title={children ? 'Click to collapse' : `Split ${splitData.length} — click to edit`}
         >
           {splitData.map((subVel, i) => {
             const subOpacity = getVelocityOpacity(subVel, velMode);
@@ -144,68 +127,7 @@ function Cell({
           })}
           {splitHand}
         </button>
-      </div>
-    );
-  }
-
-  // Split cell — expanded view: full-size sub-cells
-  if (splitData && isExpanded) {
-    return (
-      <div className={`step-cell-expanded-wrap ${isBarStart ? 'pl-0.5' : ''} ${isBeatStart ? 'ml-1 md:ml-1.5' : 'ml-0.5'}`}>
-        <button
-          className={`step-cell step-cell-split-master relative w-[var(--cell-w,2.25rem)] h-[var(--cell-w,2.25rem)] md:w-10 md:h-10 lg:w-11 lg:h-11 pad pad-off cursor-pointer
-            flex items-stretch gap-px overflow-hidden select-none
-            ${isPlayhead ? 'playhead-active' : ''}
-            ${isBarStart ? 'step-cell-bar-start' : ''}
-          `}
-          onClick={onExpandToggle}
-          onKeyDown={onSetSticking && handleStickingKey}
-          aria-label={splitName}
-          aria-expanded={true}
-          title="Click to collapse"
-        >
-          {splitData.map((subVel, i) => {
-            const subOpacity = getVelocityOpacity(subVel, velMode);
-            return (
-              <div
-                key={i}
-                className={`split-segment flex-1 ${subVel > 0 ? 'split-segment-on' : 'split-segment-off'}`}
-                style={subVel > 0 ? padVars(color, subOpacity) : undefined}
-              />
-            );
-          })}
-          {splitHand}
-        </button>
-        <div className="split-subcells flex flex-col gap-0.5 mt-0.5">
-          {splitData.map((subVel, i) => {
-            const subLabel = getVelocityLabel(subVel, velMode);
-            const subOpacity = getVelocityOpacity(subVel, velMode);
-            return (
-              <button
-                key={i}
-                data-vel={velMode}
-                className={`step-subcell w-[var(--cell-w,2.25rem)] h-7 md:w-10 md:h-8 lg:w-11 lg:h-9 pad cursor-pointer
-                  flex items-center justify-center text-xs md:text-[10px] lg:text-xs font-mono font-semibold select-none
-                  ${subVel === 0 ? 'pad-off' : 'pad-on'}`}
-                style={subVel > 0 ? padVars(color, subOpacity) : undefined}
-                onClick={() => onToggleSubStep?.(i)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  onClearSubStep?.(i);
-                }}
-                aria-label={`${position}, sub-step ${i + 1} of ${splitData.length}, ${VELOCITY_NAMES[subLabel]}`}
-                aria-pressed={subVel > 0}
-                title={`Sub-step ${i + 1}`}
-              >
-                {subVel > 0 && (
-                  <span className="step-subcell-label step-cell-label">
-                    {subLabel}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {children}
       </div>
     );
   }
@@ -214,13 +136,13 @@ function Cell({
     <span className="step-cell-spin absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
       <span
         className="step-cell-label cell-spin-out"
-        style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
+        style={{ animationDirection: spin.direction }}
       >
         {spin.from || '\u00A0'}
       </span>
       <span
         className="step-cell-label cell-spin-in"
-        style={{ animationDirection: spin.direction === 'up' ? 'normal' : 'reverse' }}
+        style={{ animationDirection: spin.direction }}
       >
         {spin.to || '\u00A0'}
       </span>

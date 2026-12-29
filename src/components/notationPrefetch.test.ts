@@ -120,7 +120,7 @@ it.each(['pointerDown', 'focus'] as const)('warms notation immediately on toggle
   vi.stubGlobal('fetch', fetch);
   const noop = vi.fn();
   render(createElement(PageTabs, {
-    pages: [], currentPageIndex: 0, stepsPerPage: 16, splitMode: null, selectedStep: null,
+    pages: [], currentPageIndex: 0, stepsPerPage: 16, barsPerPage: 1, splitMode: null, selectedStep: null,
     onSetPage: noop, onAddPage: noop, onRemovePage: noop, onSetStepsPerPage: noop,
     onSetSplitMode: noop, onClearPage: noop, onToggleNotation: noop,
     viewMode: 'paged', onSetViewMode: noop,

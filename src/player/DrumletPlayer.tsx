@@ -7,6 +7,7 @@ import EndlessGrid from '../components/EndlessGrid.js';
 import Knob from '../components/Knob.js';
 import NotationBoundary from '../components/NotationBoundary.js';
 import { sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
+import { barMeter, labelPages } from '../state/bars.js';
 import type { AudioHost } from '../audio/sharedAudioContext.js';
 import Freeze from './Freeze.js';
 import { resolveChrome, type PlayerChrome } from './chrome.js';
@@ -83,7 +84,7 @@ export const DrumletPlayer = forwardRef<DrumletPlayerHandle, DrumletPlayerProps>
   useEffect(() => {
     let active = true;
     void resolveGrooveAsync(source.groove).then(
-      state => { if (active) setResolution({ source, result: { state, name: grooveName(source.groove) } }); },
+      state => { if (active) setResolution({ source, result: { state: { ...state, pages: labelPages(state.pages, barMeter(state).barsPerPage) }, name: grooveName(source.groove) } }); },
       cause => {
         if (!active) return;
         const error = cause instanceof Error ? cause : new Error(String(cause));
@@ -302,10 +303,10 @@ function PlayerSurface({
             </div>
           ) : playButton}
           {!endless && pages.length > 1 && (
-            <div className="drumlet-player-pages flex flex-wrap gap-1" role="group" aria-label="Groove pages">
+            <div className="drumlet-player-pages flex flex-wrap gap-1" role="group" aria-label="Bars">
               {pages.map((entry, index) => (
                 <Keycap key={entry.id} className="drumlet-player-page-btn" pressed={index === pageIndex} onClick={() => changePage(index)}>
-                  {entry.name || `Page ${index + 1}`}
+                  {entry.name}
                 </Keycap>
               ))}
             </div>
@@ -345,7 +346,7 @@ function PlayerSurface({
                     currentGlobalStep={shown ? gridStep : -1}
                     isPlaying={shown && (playback?.isPlaying ?? false)}
                     editable={false}
-                    paged={!endless}
+                    onePage={endless ? undefined : pageIndex}
                     onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
                   />
                 )}

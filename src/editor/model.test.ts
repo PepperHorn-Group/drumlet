@@ -5,7 +5,7 @@ import { canonicalV4 } from '../codec/share.js';
 import { record, travel } from '../state/history.js';
 import { resolveGroove } from '../player/resolveGroove.js';
 import { encodeStatePayload } from '../state/shareCodec.js';
-import { createBlankGroove, edit, openGroove, pageLength, type Edit, type Snapshot } from './model.js';
+import { createBlankGroove, edit, openGroove, type Edit, type Snapshot } from './model.js';
 
 const full: V4Payload = {
   ...createBlankGroove(), pm: { z: 1, plugin: { flags: [true, null] } }, hu: 3, st: '16th',
@@ -111,10 +111,7 @@ it('refuses unavailable voices and stranded headings, and never brings truncated
   expect(longer.payload.pg[0]!.k![0]).toBe('R---------------');
 });
 
-it('counts bars, chooses matching lengths, then the shortest or default', () => {
-  expect(pageLength(full)).toBe('bar');
-  expect(pageLength({ ...full, sp: 64 })).toBe('4 bars');
-  expect(pageLength({ ...full, sp: 17 })).toBe('page');
+it('chooses matching lengths, then the shortest or default', () => {
   const signature = (sp: number, sv: V4Payload['sv']) => edit(openGroove({
     ...createBlankGroove(), sp, sv,
   }), { type: 'SIGNATURE', label: '3/4' }).payload;

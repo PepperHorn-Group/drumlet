@@ -30,6 +30,8 @@ function keepScrollInside(dialog: HTMLElement, event: KeyboardEvent) {
 interface FullViewProps {
   name?: string;
   state: SequencerState;
+  /** The place in the groove of the first page in `state`. */
+  firstPage?: number;
   step: number;
   isPlaying: boolean;
   display: 'grid' | 'notation';
@@ -89,7 +91,7 @@ function Toggle({ name, pressed, showName, onClick }: {
 }
 
 export default function FullView({
-  name, state, step, isPlaying, display, playButton, leaving, dropScore,
+  name, state, firstPage = 0, step, isPlaying, display, playButton, leaving, dropScore,
   setDisplay, setBpm, setLoop, onSeek, onDrawn, onClose, onDismiss, onClosed,
 }: FullViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -235,6 +237,7 @@ export default function FullView({
             {size && !notation && (
               <StackedGrid
                 state={state}
+                firstPage={firstPage}
                 step={step}
                 isPlaying={isPlaying}
                 scroller={size.dialog}
