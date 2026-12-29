@@ -1,11 +1,11 @@
 # Handoff: 0041 — Say "bar", not "page" (claude → lead)
 
 - **Date:** 2026-12-29
-- **Type:** return, updated after review round 1
+- **Type:** return, updated after review round 2
 - **Ledger:** 0041 · **Brief:** `docs/handoffs/2026-12-29-0041-say-bar--lead-to-claude.md`
 - **Branch:** orch/0041-say-bar · **Base:** 7d7826a
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/82 (draft)
-- **Outcome:** done. `57c2116` is the last code commit. The results below are for it, except the 56 pictures (`184d088`) and the tab width (earlier).
+- **Outcome:** done. `3e1b617` is the last code commit. Typecheck, lint, both builds, `verify:lib`, the unit tests and the preview are for it. The other browser results are for `57c2116`, the 56 pictures for `184d088` and the tab width for an earlier build. `3e1b617` changes one selector in `App.tsx`, and tests.
 
 ## What changed
 
@@ -14,6 +14,14 @@
 - Where a page holds two bars the hints say so: "Add 2 bars", "Clear all steps in these 2 bars". The step control says "Steps".
 - The full view says "Bar 1" once, and "Bar 2 · Chorus" for an own name. The rename in `AppFullView.tsx` is gone.
 - `Cell.tsx` lost its editor for split steps to a new file, `SubCells.tsx`, and two near-equal branches became one. This made room under the player's size limit.
+
+## Review round 2
+
+**Bar 1 didn't scroll back in Endless notation with unnamed half-bar pages: fixed.** `scrollToEndlessPage` in `App.tsx` looked for the first page's name, which those pages no longer draw. It now looks for the score's own strip, once that has a width. The strip gets its width in the same step that draws names and join lines, so the jump still waits until a score is drawn.
+
+- **Nothing else relies on the name or on one label per page.** I searched `src/`, `scripts/` and the player package. Later pages are found by their join lines, which every page after the first still has. The other uses of page headings are the grid's, which always has one per page.
+- **Tests:** `appViewMode.test.tsx`, "goes back to the first page of a score without page names…", fails with the `App.tsx` of `8df10cc` and passes now. It also checks that the jump waits for the score. `renderStaff.test.ts` checks that the strip has no width until it is drawn.
+- **In a browser:** 8 of 8 cases pass in Chromium at 390 px: Bar 8 then Bar 1, twice, with half-bar and normal pages, stopped and playing, with the worker and the fallback engine. Bar 8 scrolls to 832 px (half-bar) or 1,853 px (normal), and Bar 1 back to 0. On the build of round 1 the four half-bar cases fail and the four normal ones pass.
 
 ## Review round 1
 
@@ -46,8 +54,8 @@ All four follow your decisions. Each new test was run against the source of `154
 - **Pictures** — 56 in `~/.local/state/drumlet-0041-preview/shots/`: Paged, Endless, full view, notation, pager, player and two bars to a page, at 390 and 1280 px, light and dark, before and after. I looked at the 390 light and 1280 dark ones. They use fallback fonts, because outside requests were blocked.
 - **"Bars 5–6" fits its tab** — pass, measured with the real fonts on an earlier build of this branch: 96 px wide, not clipped at 390 or 360 px.
 - **Player size** — pass. `verify:lib` reports 30,703 of 30,716 bytes, down from 30,707. The limit is unchanged.
-- **Preview** — the build of `57c2116` is in `~/.local/state/drumlet-0041-preview/build/`. https://make-1.piranha-bitterling.ts.net:5519/ answers 200 with that build's `index.html`.
-- **Verify commands** — typecheck clean, lint 0 errors (2 warnings that `main` has too), `npm run build` and `npm run build:lib` pass, 670 of 670 tests pass.
+- **Preview** — the build of `3e1b617` is in `~/.local/state/drumlet-0041-preview/build/`. https://make-1.piranha-bitterling.ts.net:5519/ answers 200 with that build's `index.html`.
+- **Verify commands** — typecheck clean, lint 0 errors (2 warnings that `main` has too), `npm run build` and `npm run build:lib` pass, 671 of 671 tests pass.
 - **`scripts/app-full-view.check.mjs --behaviour`** — 17 of 17 pass, exit 0.
 
 ## Decisions made
