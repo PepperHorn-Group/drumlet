@@ -34,8 +34,8 @@ vi.mock('../audio/useAudioEngine.js', async () => {
 });
 
 const loadNotation = vi.hoisted(() => vi.fn(async () => ({
-  default: ({ currentGlobalStep, layout }: { currentGlobalStep: number; layout: string }) => (
-    <div className="test-notation">{layout} score, step {currentGlobalStep}</div>
+  default: ({ currentGlobalStep, layout, firstPage }: { currentGlobalStep: number; layout: string; firstPage: number }) => (
+    <div className="test-notation">{layout} score from page {firstPage}, step {currentGlobalStep}</div>
   ),
 })));
 vi.mock('../components/notationPrefetch.js', () => ({ loadNotation }));
@@ -85,7 +85,7 @@ describe('DrumletPlayer', () => {
 
   it('renders requested notation in none chrome without transport or audio', async () => {
     const { container } = render(<DrumletPlayer groove={groove} chrome="none" display="notation" />);
-    expect(await screen.findByText('endless score, step -1')).toBeTruthy();
+    expect(await screen.findByText('endless score from page 0, step -1')).toBeTruthy();
     expect(container.querySelector('.endless-grid, .transport-bar, .drumlet-player-play-btn')).toBeNull();
     expect(useAudioEngine).not.toHaveBeenCalled();
   });
@@ -392,9 +392,9 @@ describe('DrumletPlayer', () => {
     expect(container.querySelector('.endless-page-heading')?.textContent).toBe('Bar 2');
     expect(container.querySelector('.step-cell')?.getAttribute('aria-label')).toContain(', bar 2 beat 1, step 1,');
     fireEvent.click(toolbar.getByRole('button', { name: 'Notation' }));
-    expect(await screen.findByText('wrapped score, step -1')).toBeTruthy();
+    expect(await screen.findByText('wrapped score from page 1, step -1')).toBeTruthy();
     fireEvent.click(toolbar.getByRole('button', { name: 'Endless' }));
-    expect(await screen.findByText('endless score, step -1')).toBeTruthy();
+    expect(await screen.findByText('endless score from page 0, step -1')).toBeTruthy();
     fireEvent.click(toolbar.getByRole('button', { name: 'Grid' }));
     expect(container.querySelectorAll('.endless-page-heading').length).toBeGreaterThan(1);
   });

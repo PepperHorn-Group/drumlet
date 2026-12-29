@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { NOTE_VALUES, type SequencerState } from './sequencerReducer.js';
+import { NOTE_VALUES, type Page, type SequencerState } from './sequencerReducer.js';
 
 type Meter = Pick<SequencerState, 'stepsPerPage' | 'beatsPerBar' | 'noteValue' | 'stepValue'>;
 
@@ -22,12 +22,18 @@ export function barLabel(page: number, barsPerPage: number) {
   return `Bar${barsPerPage > 1 ? 's' : ''} ${barNumbers(page, barsPerPage)}`;
 }
 
+/** A page from `labelPages`. */
+export interface LabelledPage extends Page {
+  /** Its name is a bar label, because nobody named it. */
+  unnamed?: boolean;
+}
+
 /**
  * The pages with the names that people see. Bars replace a name that Drumlet stored by default, so numbers
  * never skip or repeat. For drawing only: don't save or share these.
  */
-export function labelPages(pages: SequencerState['pages'], barsPerPage: number) {
-  return pages.map((page, index) => ({
-    ...page, name: page.name.replace(/^((Page|Bar) \d+|Page)?$/, barLabel(index, barsPerPage)),
-  }));
+export function labelPages(pages: Page[], barsPerPage: number): LabelledPage[] {
+  return pages.map((page, index) => /^((Page|Bar) \d+|Page)?$/.test(page.name)
+    ? { ...page, name: barLabel(index, barsPerPage), unnamed: true }
+    : page);
 }

@@ -256,6 +256,7 @@ export default function FullView({
                   )}
                   <NotationBoundary
                     pages={state.pages}
+                    firstPage={firstPage}
                     stepsPerPage={state.stepsPerPage}
                     beatsPerBar={state.beatsPerBar}
                     noteValue={state.noteValue}

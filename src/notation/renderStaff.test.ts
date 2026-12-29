@@ -193,3 +193,40 @@ it('keeps the last score until the next is ready, and leaves nothing behind when
     Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
   }
 }, 30_000);
+
+it.each([
+  [undefined, ['2']],
+  [5, ['5', '6']],
+  [0, []],
+])('numbers bars from %s, and keeps their ids and steps', async (firstBarNumber, numbers) => {
+  stubVerovioGeometry();
+  const score = document.createElement('div');
+  try {
+    const result = await renderDrumStaff(score, {
+      mergedTracks: [], totalSteps: 32, noteValueKey: '1/16', beatNoteValue: '1/4', stepsPerBeat: 4,
+      barsPerLine: 1, numStaffLines: 1, firstBarNumber,
+    });
+    expect([...score.querySelectorAll('.mNum')].map(number => number.textContent!.trim())).toEqual(numbers);
+    expect([...score.querySelectorAll('.measure')].map(({ id }) => id)).toEqual(['bar-1', 'bar-2']);
+    expect(score.querySelector('#bar-2 #step-16')).not.toBeNull();
+    expect(result.stepPositions).toHaveLength(32);
+  } finally {
+    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
+  }
+});
+
+it('joins pages without a label with only a line', async () => {
+  stubVerovioGeometry();
+  const score = document.createElement('div');
+  try {
+    await renderDrumStaff(score, {
+      layout: 'endless', mergedTracks: [], totalSteps: 24, noteValueKey: '1/16', beatNoteValue: '1/4', stepsPerBeat: 4,
+      numStaffLines: 1, firstBarNumber: 0,
+      sectionHeadings: ['', 'Verse', ''].map((label, page) => ({ id: `${page}`, step: page * 8, label, pageStart: true })),
+    });
+    expect([...score.querySelectorAll('.drumlet-notation-page-name')].map(name => name.textContent)).toEqual(['Verse']);
+    expect(score.querySelectorAll('.drumlet-notation-page-join')).toHaveLength(2);
+  } finally {
+    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
+  }
+});

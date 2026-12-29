@@ -29,6 +29,7 @@ describe('bar labels', () => {
     expect(labels(groove(['', 'Page', 'Page 9', 'Bar 1', 'Verse', 'Page 2 fill', 'Bars', 'page 1', 'Bar one'])))
       .toEqual(['Bar 1', 'Bar 2', 'Bar 3', 'Bar 4', 'Verse', 'Page 2 fill', 'Bars', 'page 1', 'Bar one']);
     expect(labels(groove(['Page 1', 'Chorus', 'Page 3']), 2)).toEqual(['Bars 1–2', 'Chorus', 'Bars 5–6']);
+    expect(labelPages(groove(['Page 1', 'Bars 3–4', 'Bar 3']), 2).map(({ unnamed }) => !!unnamed)).toEqual([true, false, true]);
   });
 
   it('counts on after a page in the middle goes and another is added, and leaves the stored names alone', () => {

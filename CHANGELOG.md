@@ -11,7 +11,8 @@ All notable changes to Drumlet are documented here.
   or removed. Names of your own, such as "Verse", stay. Saved grooves and share
   links don't change.
 - The full view and the player's Paged view count bars from the start of the groove
-  when they show only part of it.
+  when they show only part of it, in the grid and in notation. Notation shows no bar
+  numbers when a tab holds part of a bar, because its bars run on across tabs.
 - The light theme is white with a hint of light blue instead of cream, in the app,
   the player and the editor. Unlit pads are cool too. Dark is unchanged.
 - Names, icons and key hints on the challenge tap pads can be read in dark themes.

@@ -140,6 +140,16 @@ describe('StackedGrid', () => {
     expect(all('.full-view-beat')[0]!.getAttribute('aria-label')).toMatch(new RegExp(`^${headings[0]}, `));
   });
 
+  it('keeps the names that someone chose, even when they look like bars', async () => {
+    vi.stubGlobal('requestAnimationFrame', (task: () => void) => setTimeout(task));
+    const state = groove(1, 2, 32);
+    state.pages[1]!.name = 'Bars 3–4';
+    state.pages[1]!.sectionHeadings = [{ id: 'section', step: 18, label: 'Bars 4–5' }];
+    const { all } = show({ ...state, pages: labelPages(state.pages, 2) }, 375, 2000);
+    await waitFor(() => expect(all('.full-view-row-heading').map(heading => heading.textContent))
+      .toEqual(['Bar 1', 'Bar 2', 'Bar 3 · Bars 3–4', 'Bar 4', 'Bars 4–5']));
+  });
+
   it('keeps letters inside the smallest pads', () => {
     const letterSize = (width: number) => px(show(groove(4, 2), width, 800).all('.full-view-pad-letter')[0]!.style.fontSize);
     expect(letterSize(320)).toBeLessThan(11);

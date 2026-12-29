@@ -5,6 +5,7 @@ import {
 } from 'react';
 import { useMeasuredAutoFollow } from '../components/useAutoFollow.js';
 import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js';
+import type { LabelledPage } from '../state/bars.js';
 import { NOTE_VALUES, type SequencerState, type Step, type Track } from '../state/sequencerReducer.js';
 import { effectiveStep, masterVelocity } from '../util/stepHelpers.js';
 import { afterFrame } from './afterFrame.js';
@@ -189,7 +190,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 const StackedRow = memo(function StackedRow({
   pages, meter, row, index, labels, labelColumn, left, padHeight, height, drawn, activeStep, onSeek,
 }: {
-  pages: SequencerState['pages'];
+  pages: LabelledPage[];
   meter: Meter;
   row: Row;
   index: number;
@@ -212,12 +213,12 @@ const StackedRow = memo(function StackedRow({
   const isMuted = (track: number) => pages.slice(first.page, last.page + 1).every(page => page.tracks[track]?.mute);
   const headings = Array.from({ length: row.steps }, (_, step) => {
     const { page, pageStep, bar, beat, part } = position(row.start + step, meter);
-    const section = pages[page]!.sectionHeadings?.find(heading => heading.step === pageStep)?.label
-      || (pageStep === 0 ? pages[page]!.name : '');
-    const name = beat === 1 && part === 0 ? `Bar ${bar}` : '';
+    const { sectionHeadings, unnamed, name: pageName } = pages[page]!;
     // A page that nobody named is called after its bars, which are counted here already.
-    const bars = `Bars ${bar}–${bar + Math.ceil(meter.stepsPerPage / meter.stepsPerBar) - 1}`;
-    const text = [name, section !== name && section !== bars && section].filter(Boolean).join(' · ');
+    const section = sectionHeadings?.find(heading => heading.step === pageStep)?.label
+      || (pageStep === 0 && !unnamed && pageName);
+    const name = beat === 1 && part === 0 ? `Bar ${bar}` : '';
+    const text = [name, section !== name && section].filter(Boolean).join(' · ');
     return text && { text, left: offset(step, row, meter.stepsPerBeat) };
   }).filter(heading => !!heading);
 

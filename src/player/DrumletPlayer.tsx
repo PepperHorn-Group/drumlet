@@ -218,6 +218,7 @@ function PlayerSurface({
   const endless = view === 'endless';
   const pageIndex = playback && playback.page >= 0 ? playback.page : state.currentPageIndex;
   const page = pages[pageIndex] ?? pages[0]!;
+  const firstPage = endless ? 0 : pageIndex;
   const visiblePages = useMemo(() => endless ? pages : [page], [endless, pages, page]);
   const step = playback?.step ?? -1;
   const pageStep = step < 0 ? -1 : step % stepsPerPage;
@@ -333,6 +334,7 @@ function PlayerSurface({
                 {kind === 'notation' ? (
                   <NotationBoundary
                     pages={full.preview ? pages : visiblePages}
+                    firstPage={firstPage}
                     stepsPerPage={stepsPerPage}
                     beatsPerBar={beatsPerBar}
                     noteValue={noteValue}
@@ -341,7 +343,7 @@ function PlayerSurface({
                     currentPageIndex={0}
                     preview={full.preview}
                     onDrawn={full.previewDrawn}
-                    currentGlobalStep={shown ? (full.preview ? step : gridStep) : -1}
+                    currentGlobalStep={shown ? step : -1}
                     layout={endless ? 'endless' : 'wrapped'}
                   />
                 ) : (
@@ -355,7 +357,7 @@ function PlayerSurface({
                     isPlaying={shown && (playback?.isPlaying ?? false)}
                     editable={false}
                     onePage={endless ? undefined : pageIndex}
-                    onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
+                    onSeek={playback && (target => playback.seek(firstPage * stepsPerPage + target))}
                   />
                 )}
               </Freeze>

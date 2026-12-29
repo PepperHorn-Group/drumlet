@@ -58,10 +58,6 @@ function Cell({
   const position = padPosition(trackName, bar, beat, stepNumber);
   const handName = sticking === undefined ? undefined : HAND_NAMES[sticking];
   const handSuffix = handName ? `, ${handName}` : '';
-  const activeSubSteps = splitData?.filter(subVel => subVel > 0).length;
-  const splitName = splitData
-    ? `${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`
-    : undefined;
   const label = getVelocityLabel(velocity, velMode);
   const opacity = getVelocityOpacity(velocity, velMode);
   const prevVelRef = useRef(velocity);
@@ -87,14 +83,9 @@ function Cell({
     onSetSticking(symbol);
   }
 
-  const splitHand = splitData && handName && (
-    <span aria-hidden="true" className="step-cell-sticking pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold leading-none md:text-xs">
-      <span className="split-sticking-letter rounded-sm bg-white/80 text-slate-900">{sticking}</span>
-    </span>
-  );
-
   // Split cell: color-coded segments. While it is open, its parts are below it.
   if (splitData) {
+    const activeSubSteps = splitData.filter(subVel => subVel > 0).length;
     return (
       <div className={`${children ? 'step-cell-expanded-wrap' : 'step-cell-split-wrap'} ${isBarStart ? 'pl-0.5' : ''} ${isBeatStart ? 'ml-1 md:ml-1.5' : 'ml-0.5'}`}>
         <button
@@ -110,7 +101,7 @@ function Cell({
             e.preventDefault();
             onRightClick?.();
           }}
-          aria-label={splitName}
+          aria-label={`${position}, split into ${splitData.length}, ${activeSubSteps ? `${activeSubSteps} active` : 'empty'}${handSuffix}`}
           aria-expanded={onExpandToggle && !!children}
           aria-pressed={onExpandToggle ? undefined : !!activeSubSteps}
           title={children ? 'Click to collapse' : `Split ${splitData.length} — click to edit`}
@@ -125,7 +116,11 @@ function Cell({
               />
             );
           })}
-          {splitHand}
+          {handName && (
+            <span aria-hidden="true" className="step-cell-sticking pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold leading-none md:text-xs">
+              <span className="split-sticking-letter rounded-sm bg-white/80 text-slate-900">{sticking}</span>
+            </span>
+          )}
         </button>
         {children}
       </div>
