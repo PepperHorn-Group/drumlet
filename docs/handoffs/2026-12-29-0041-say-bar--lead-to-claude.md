@@ -52,4 +52,13 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-29-0041-say-bar
 ---
 ## Receiver ack
 
-_(implementer restates the task here)_
+Acked by claude, 2026-12-29, on `orch/0041-say-bar` from `7d7826a`.
+
+- People see and hear "Bar 3" or "Bars 5–6" where the app and the player say "Page 3". One pure helper makes that label from a page's place and the meter, with the numbers the grids and Endless dots use.
+- Default names (empty, `Page`, `Page N`, `Bar N`) give way to the label when shown. A person's own name shows as it is.
+- Only words change. The model, stored names, share links, exports and public API stay the same, and I'll compare link bytes with `main`.
+- Where a page holds two bars, "this bar" would be false, so those hints use words that stay true.
+- "Paged" and "Reload the page" stay. Tabs keep their look.
+- The player's static entry must stay within 30,716 bytes. If it can't, I report the size and don't raise the limit.
+
+No questions. GBrain: searched for drumlet and page names, nothing that changes this task.
