@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0041
+Next ID: 0042
 
 ## Active
 
@@ -33,7 +33,8 @@ Next ID: 0041
 | 0037 | [quick] Play a challenge by tapping the pads: a slim bar while it runs (S82) | closed | — | claudeAgent/claude-opus-5-6 high | orch/0037-challenge-bar | [#77](https://github.com/PepperHorn-Group/drumlet/pull/77) | created by T3 | 0037-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0037-challenge-bar--lead-to-claude.md) | 2026-12-28 |
 | 0038 | [quick] Readable tap pad names in the dark theme (S83) | closed | — | claudeAgent/claude-opus-5-6 high | orch/0038-dark-tap-pads | [#78](https://github.com/PepperHorn-Group/drumlet/pull/78) | created by T3 | 0038-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0038-dark-tap-pads--lead-to-claude.md) | 2026-12-28 |
 | 0039 | [quick] Track mute, solo and velocity buttons push down, stay down and light up | closed | — | claudeAgent/claude-opus-5-6 high | orch/0039-latching-track-buttons | [#80](https://github.com/PepperHorn-Group/drumlet/pull/80) | created by T3 | 0039-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0039-latching-track-buttons--lead-to-claude.md) | 2026-12-29 |
-| 0040 | [quick] Endless: a line at every bar, and bar marks instead of the scroll bar | ready | human: "dots good" on 5518, then merge | claudeAgent/claude-opus-5-6 high | orch/0040-endless-bar-marks | [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) | created by T3 | 0040-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md) | 2026-12-29 |
+| 0040 | [quick] Endless: a line at every bar, and bar marks instead of the scroll bar | closed | — | claudeAgent/claude-opus-5-6 high | orch/0040-endless-bar-marks | [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) | created by T3 | 0040-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md) | 2026-12-29 |
+| 0041 | [quick] Say "bar", not "page", in the app and the player | dispatched | child 0041-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
 
 ## Done / closed
 
@@ -181,6 +182,8 @@ Last health scan: never
 | S99 | improvement | A challenge leaves the app in pad mode, where the track's mute, solo and velocity buttons look free but ignore presses until Edit is pressed. It was so before #77 too | 0039 return handoff, merge with main; `src/App.tsx` | S | buttons do what they look like they do | 0039 | new; recommend: go back to the mode the person was in before the challenge |
 
 ## Log
+2026-12-29 0041 opened from the owner's "Change page to bar" and sent to claude-opus-5-6 high. Words on the screen only: "Bar 3", or "Bars 5–6" when a page holds two. Stored names, share links and the API keep "page". The owner is asked about the "Paged" view's name.
+2026-12-29 0040 merged: the owner said "Dots good". [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) squashed as 1b2a7c4687f2a9ff78bdb4563b0cdb00accb0aff from b70623e, and the tree on main is the reviewed one. Checked live on drumlet.app at 390 px: the dots go from "Bar 1 of 3" to "Bar 3 of 3" with no page errors. GBrain written.
 2026-12-29 0040 timing passes at b70623e (WebKit, 3,072 pads, 6 sound rounds, 15:26): hidden +0.5% CPU per frame and -0.4% frame rate, shown +1.9% and -4.1%, no late notes on either build. Main against itself: +9.8% and -7.7%, so the noise is just inside the limit. Everything is green; only the owner's "dots good" is left.
 2026-12-29 0040 CI green on b70623e. Timing rerun, 14:49: no valid answer, because main differed from itself by 11% (the limit is 10%). For the record: hidden +9.3% CPU per frame and -6.5% frame rate, shown +6.7% and -7.8%, no late notes on either build (it was +29% and -23% shown before the fix). A longer run of 300 s is waiting for the next quiet moment.
 2026-12-29 0040 [review r4](https://github.com/PepperHorn-Group/drumlet/pull/81#pullrequestreview-6539143047) (codex sol) at b70623e8baf4a6e4ffcdb849b1db916cd6585da5: approve. Left before merging: the timing rerun, green CI and the owner's "dots good".
