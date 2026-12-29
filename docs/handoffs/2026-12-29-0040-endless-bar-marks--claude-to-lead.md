@@ -1,11 +1,11 @@
 # Handoff: 0040 — Endless: bar lines, and bar marks instead of the scroll bar (claude → lead)
 
 - **Date:** 2026-12-29
-- **Type:** return, updated after review round 2
+- **Type:** return, updated after the performance round
 - **Ledger:** 0040 · **Brief:** `docs/handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md`
-- **Branch:** orch/0040-endless-bar-marks · **Base:** 2341364
+- **Branch:** orch/0040-endless-bar-marks · **Base:** 2341364, merged with `main` at d08a88c
 - **PR:** https://github.com/PepperHorn-Group/drumlet/pull/81 (draft)
-- **Outcome:** partial. Review rounds 1 and 2 are fixed except the WebKit timing, which waits for a quiet machine, and one logged follow-up. Don't merge before the timing run.
+- **Outcome:** partial. The cost of the shown marks is cut to within 10% of `main` in scratch runs. The timing script still has to confirm it on a quiet machine. Don't merge before that.
 
 ## What changed
 
@@ -14,9 +14,44 @@
 - The marks load as their own chunk. If it fails to load, the native scroll bar stays.
 - Fixed a bug that is also on `main`: after three or more scrolls while stopped, Play did not follow the playhead (`useAutoFollow.ts`). A unit test fails with `main`'s hook and passes with this one.
 
+## Performance round
+
+**The marks row now has its own layer** (`contain: strict; will-change: transform` on `.bar-marks`, in `src/styles/endless.css`). Nothing else about the marks changed. They look the same: pictures of the row with and without the layer are identical in WebKit, and in Chromium up to 13 of 73,200 px differ, by at most 4 of 255.
+
+**Result:** in my scratch runs the shown marks now cost 0 to 7.5% more CPU per frame than `main`, down from 10 to 13%. Hidden is level with `main`. That is within the 10% goal, but `scripts/endless-timing.mjs` has not confirmed it. My one run of it on this build, at 12:31, gave no answer (exit 3): other work used 46 to 79% of the CPU in every window. I waited until 13:11 and the machine stayed over 90% busy, so I stopped at your hour.
+
+Your timing of the build before this change, against `main` at 9cd885a:
+
+| Run | Hidden, CPU per frame | Shown, CPU per frame | Shown, frame rate | `main` against itself |
+|---|---|---|---|---|
+| 11:55, valid | +11.6% | +29.1% | -23.1% | +4.8% |
+| 11:37, `main` too unsteady | -6.8% | +17.0% | -15.8% | -17.5% |
+| 11:34, `main` too unsteady | +15.3% | +30.5% | -24.9% | +21.1% |
+
+My scratch runs, against `main` at d08a88c, WebKit, 3,072 pads, 140 BPM, median CPU per frame. Each column is one run with 5 browsers open and 5 to 8 windows per build. I kept windows with up to 40% other work on the CPU, so single figures are only good to about 7%, which is what `main` differed from itself in run A.
+
+| Build | A (12:17) | B (12:21) | C (12:26) |
+|---|---|---|---|
+| `main` | 565 ms | 598 ms | 586 ms |
+| `main` again | +7.4% | | |
+| Shown, as reviewed | +12.3% | +13.0% | +9.6% |
+| Shown, own layer | +5.1% | +7.5% | +0.2% |
+| Shown, own layer, no fade | +6.1% | | |
+| Shown, `contain` only | | +5.2% | +6.2% |
+| Shown, own layer, no opacity or class changes | | | +1.1% |
+| Hidden, own layer | | -1.9% | |
+
+- **Shown:** the layer cut the cost in all three runs, by 5 to 9 points. With the layer, removing the fade, the opacity changes or the class changes saves nothing I can measure, so all of them stay. The likely reason is that WebKit repainted more of the grid when a mark changed beside it. I did not trace the repaints.
+- **Hidden:** I found no cost to remove. This groove has one bar to a page, so it has no inner bar lines, only page joins. I did not test the lines alone. Hidden was +1.8% in an earlier run without the layer and -1.9% with it.
+- **Dots:** they have no transition and no shadow, so there was nothing to take away there.
+
+**Timing script, your reviewer's P3: fixed.** The browsers open one after another, so a build's CPU time can't include another build's browser. Not done: the other two remarks, on looking at rounds left out beside a passing verdict and on a stall in the branch only.
+
+**Merge with `main`:** both sides kept in `CHANGELOG.md`, `DESIGN.md` and the imports of `src/index.css`.
+
 ## Review round 2
 
-`1dacb37` is the last code commit.
+`1dacb37` is the last code commit of that round.
 
 1. **Page without tracks: fixed.** I reproduced the crash in a unit test first. A bar without pads now takes an equal share of its page's width. Pages with no tracks, fewer tracks or fewer steps keep the grid and all marks, in the middle and at the end, and at the start for the last two. Checked in unit tests, and in both engines in the middle and at the end, with fewer steps on every page. If page 1 has no tracks, Endless draws nothing, as on `main`: it takes its rows from page 1.
    **Faults: contained.** An error boundary around the marks removes them and gives the grid its scroll bar back. Faults in scroll, pointer, key and resize listeners go to it too. Checked by breaking the marks' chunk in both engines, and with a failing listener in a unit test.
@@ -45,11 +80,11 @@ All six findings were real.
 2. **Bar lines: pass** (Chromium). 4/4 with 1 and 2 bars to a page, 3/4 with 2 and 4, 12/8 with 1 and 2, at 390 and 1280 px with split pads. Unbroken, straight and centred in the gap. 4/4 with one bar to a page has no inner lines, because every bar start is a page join.
 3. **Scrolling: pass, except touch swipes in WebKit, which were not run.** 27 checks of click, drag, keys, wheel, tap, focus, hide and show pass in the app and the player, in both engines. Chromium also passes real touch swipes on the pads and a touch drag on the marks.
 4. **Following does not show the marks, a user's scroll does: pass** in both engines.
-5. **WebKit timing against `main`: not proven.**
-6. **`verify:lib`: pass.** The player's entry is 30,696 of 30,716 bytes. Merged with #77 at `c4bd5ad` it is 30,703, so 13 are left. That merge has no conflicts. 0039 at `1d60191` conflicts with this branch in `CHANGELOG.md`, `DESIGN.md` and the imports of `src/index.css`: keep both sides.
+5. **WebKit timing against `main`: likely within 10%, not yet confirmed by the script. See Performance round.**
+6. **`verify:lib`: pass.** The player's entry is 30,703 of 30,716 bytes, merged with `main`, so 13 are left.
 7. **Preview: pass.** The build is in `~/.local/state/drumlet-0040-preview/build/`. Port 5518 serves it.
 
-Other checks: typecheck, build, `npm test` (533 of 533 in a full run) and `app-full-view.check.mjs --behaviour` (17 of 17) pass. Lint has 0 errors and 2 existing `AuthModal` warnings. The editor's stock groove test, which hit its 90 s limit under load last round, passed in the full run.
+Other checks: typecheck, build, `npm test` (640 of 640) and `app-full-view.check.mjs --behaviour` (17 of 17) pass. Lint has 0 errors and 2 existing `AuthModal` warnings. After the merge and the layer I reran these, and the browser checks in both engines. Under heavy load some WebKit and Chromium runs hit my own time limits and passed when repeated.
 
 **Correction to the first version of this handoff:** I called the one WebKit player failure ("a user's scroll shows the marks") a race with following. That was wrong. WebKit delivered the scroll event 200 to 440 ms late on this machine, and my check waited 100 ms. With a proper wait it passes 8 of 8.
 
@@ -60,13 +95,11 @@ PLAYWRIGHT_CORE_PATH=~/ph-vexflow-view/node_modules/playwright-core \
   node scripts/endless-timing.mjs <main's dist> <this branch's dist>
 ```
 
-It should take a little over a minute on a quiet machine. I could not check that here. It plays `main`, this branch with the marks hidden, this branch with them shown, and `main` again, in turn, always from the same step with the strip scrolled to the start.
+It plays `main`, this branch with the marks hidden, this branch with them shown, and `main` again, in turn, always from the same step with the strip scrolled to the start.
 
 A round counts only if all four windows are sound: notes were played, at least 3 frames drew, the groove moved on, the strip moved, the marks were as they should be in every frame, and other work used at most 15% of the CPU during the window. It prints why it left a round out. It needs 3 sound rounds, and `main` within 10% of itself. It exits with 0 when the branch keeps up, 1 when it doesn't, and 3 for no answer. `--seconds=180` gives a steadier answer.
 
-I tested each outcome except 0: a verdict on a small groove in Chromium with the load check off (3 rounds, exit 1 for one late note of 37 ms, which says nothing about 3,072 pads), no notes (exit 3), and the real run on this busy machine (no answer, other work at 43 to 84%, exit 3).
-
-The cost is still unknown. My first runs showed CPU per frame at -0.1% hidden and +6.1% shown. The reviewer's sample and one short run of mine had the branch higher, all too noisy to trust, and all from before the savings above.
+The numbers are under Performance round.
 
 ## Not tested
 
@@ -85,7 +118,7 @@ The cost is still unknown. My first runs showed CPU per frame at -0.1% hidden an
 
 ## Follow-ups
 
-- Run the timing script on a quiet machine, with the merged build.
+- Run the timing script on a quiet machine: `main` at d08a88c against the build in `~/.local/state/drumlet-0040-preview/build/`.
 - If the strip fits at first and the window narrows before the marks' chunk arrives, the row still pushes the page down by 44 px on a touch screen. Fix: watch the grid's size until the chunk loads.
 - Try the marks on a real iPhone.
 
@@ -94,5 +127,6 @@ The cost is still unknown. My first runs showed CPU per frame at -0.1% hidden an
 - React 19.2: `useEffectEvent` inside a `memo()` component kept stale values here and broke 12 tests.
 - `getBoundingClientRect` is scaled by a host page's CSS zoom or transform, and `scrollLeft` is not. Use `offsetLeft` with `scrollLeft`. WebKit also rounds scroll offsets by up to 2 px when zoomed.
 - A lazy extra beside the main content needs an error boundary, and its own listeners must report to it: React only catches faults in renders and effects.
+- In WebKit, a small row that changes beside a very big grid should have its own layer (`contain: strict; will-change: transform`). Here that cut its cost from about 12% of a frame to about 5%.
 - On a busy shared machine, run the base build twice as a control, and wait for the state, not for a fixed time.
 - A state setter called with the value it already holds can still queue an update that undoes a later one. Return early instead.

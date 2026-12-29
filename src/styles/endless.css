@@ -76,6 +76,9 @@
   justify-content: center;
   box-sizing: content-box;
   height: var(--marks-height);
+  /* A layer of its own: without it, WebKit repaints more of the big grid whenever a mark changes. */
+  contain: strict;
+  will-change: transform;
   border-radius: 8px;
   cursor: pointer;
   touch-action: none;

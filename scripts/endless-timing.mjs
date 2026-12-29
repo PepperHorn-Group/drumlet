@@ -84,12 +84,12 @@ function stat(pid) {
     return null;
   }
 }
-/** The processes started by this one. Other browsers on the machine don't count. */
-function children() {
+/** A process and all that it started, directly or not. Other browsers on the machine don't count. */
+function family(root) {
   if (!existsSync('/proc/stat')) return [];
   const parents = new Map(readdirSync('/proc').filter(name => /^\d+$/.test(name)).map(pid => [Number(pid), stat(pid)?.[1]]));
   return [...parents.keys()].filter(pid => {
-    for (let parent = parents.get(pid); parent; parent = parents.get(parent)) if (parent === process.pid) return true;
+    for (let at = pid; at; at = parents.get(at)) if (at === root) return true;
     return false;
   });
 }
@@ -105,10 +105,10 @@ function machine() {
   return { busy: all - fields[3] - fields[4], all };
 }
 
-/** Each build has its own browser, so that its CPU time can be told apart. */
+/** Each build has its own browser. They open one after another, so that no build gets another's processes. */
 async function open(dir) {
   const origin = await serve(dir);
-  const known = new Set(children());
+  const known = new Set(family(process.pid));
   const browser = await playwright[engine].launch({ executablePath: process.env[`${engine.toUpperCase()}_PATH`] });
   const context = await browser.newContext({ viewport: { width: 900, height: 900 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -117,7 +117,7 @@ async function open(dir) {
   const before = {};
   let pids = [];
   await page.exposeFunction('windowStarts', () => Object.assign(before, {
-    cpu: cpuTime(pids), own: cpuTime([process.pid, ...children()]), machine: machine(),
+    cpu: cpuTime(pids), own: cpuTime(family(process.pid)), machine: machine(),
   }));
   await context.addInitScript(state => {
     localStorage.setItem('drumlet-state-v2', state);
@@ -136,7 +136,7 @@ async function open(dir) {
   await page.locator('.endless-grid').waitFor();
   const pads = await page.locator('.endless-grid .step-cell').count();
   if (pads !== PADS) throw new Error(`${dir} drew ${pads} pads, not ${PADS}`);
-  pids = children().filter(pid => !known.has(pid));
+  pids = family(process.pid).filter(pid => !known.has(pid));
   return { browser, page, before, pids };
 }
 
@@ -179,7 +179,7 @@ async function measure({ page, pids, before }, marks, ms) {
   }, [ms, marks === 'shown', FIRST_STEP]);
   const cpu = cpuTime(pids) - before.cpu;
   const now = machine();
-  const own = cpuTime([process.pid, ...children()]) - before.own;
+  const own = cpuTime(family(process.pid)) - before.own;
   const other = Math.max(0, 100 * (now.busy - before.machine.busy - own) / (now.all - before.machine.all));
   await press(/^(stop|pause)$/i);
   const steps = run.time / 1000 * groove.bpm / 60 * 4;
@@ -195,7 +195,9 @@ async function measure({ page, pids, before }, marks, ms) {
   return { ...run, cpu, faults };
 }
 
-const [first, own, again] = await Promise.all([mainDir, ownDir, mainDir].map(open));
+const first = await open(mainDir);
+const own = await open(ownDir);
+const again = await open(mainDir);
 const variants = [
   { name: 'main', target: first },
   { name: 'yours, marks hidden', target: own, marks: 'hidden' },
