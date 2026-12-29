@@ -57,15 +57,20 @@ export function useMeasuredAutoFollow(
     if (isPlaying) setFollowing(true);
   }
 
-  const resume = useCallback(() => setFollowing(true), []);
+  const resume = useCallback(() => {
+    followingRef.current = true;
+    setFollowing(true);
+  }, []);
   const isTap = useCallback((clickDetail: number) => clickDetail === 0 || !dragged.current, []);
 
   useLayoutEffect(() => {
     if (!scrollEl) return;
 
     const doc = scrollEl.ownerDocument;
-    let pointer: { id: number; x: number; y: number; wasFollowing: boolean } | null = null;
+    let pointer: PointerEvent | null = null;
     const pause = () => {
+      // React can hold on to repeated updates and let them undo the one that Play makes.
+      if (!followingRef.current) return;
       followingRef.current = false;
       setFollowing(false);
     };
@@ -83,16 +88,16 @@ export function useMeasuredAutoFollow(
     const pointerDown = (event: PointerEvent) => {
       if (onTransport(event)) return;
       dragged.current = false;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, wasFollowing: followingRef.current };
+      pointer = event;
     };
     const pointerMove = (event: PointerEvent) => {
-      if (!pointer || pointer.id !== event.pointerId || dragged.current) return;
-      if (Math.max(Math.abs(event.clientX - pointer.x), Math.abs(event.clientY - pointer.y)) < DRAG_THRESHOLD) return;
+      if (pointer?.pointerId !== event.pointerId || dragged.current) return;
+      if (Math.max(Math.abs(event.clientX - pointer.clientX), Math.abs(event.clientY - pointer.clientY)) < DRAG_THRESHOLD) return;
       dragged.current = true;
-      if (pointer.wasFollowing || followingRef.current) pause();
+      pause();
     };
     const pointerEnd = (event: PointerEvent) => {
-      if (pointer?.id === event.pointerId) pointer = null;
+      if (pointer?.pointerId === event.pointerId) pointer = null;
     };
     const onScroll = () => {
       if (axis === 'y') {
@@ -117,24 +122,21 @@ export function useMeasuredAutoFollow(
       pause();
     };
 
-    scrollEl.addEventListener('wheel', onWheel, { passive: true });
-    scrollEl.addEventListener('pointerdown', pointerDown, { passive: true });
-    scrollEl.addEventListener('scroll', onScroll, { passive: true });
-    doc.addEventListener('pointermove', pointerMove, { passive: true });
-    doc.addEventListener('pointerup', pointerEnd, { passive: true });
-    doc.addEventListener('pointercancel', pointerEnd, { passive: true });
+    const listeners = new AbortController();
+    const options = { passive: true, signal: listeners.signal };
+    scrollEl.addEventListener('wheel', onWheel, options);
+    scrollEl.addEventListener('pointerdown', pointerDown, options);
+    scrollEl.addEventListener('scroll', onScroll, options);
+    doc.addEventListener('pointermove', pointerMove, options);
+    doc.addEventListener('pointerup', pointerEnd, options);
+    doc.addEventListener('pointercancel', pointerEnd, options);
 
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => followNow.current?.());
     observer?.observe(scrollEl);
     if (scrollEl.firstElementChild) observer?.observe(scrollEl.firstElementChild);
 
     return () => {
-      scrollEl.removeEventListener('wheel', onWheel);
-      scrollEl.removeEventListener('pointerdown', pointerDown);
-      scrollEl.removeEventListener('scroll', onScroll);
-      doc.removeEventListener('pointermove', pointerMove);
-      doc.removeEventListener('pointerup', pointerEnd);
-      doc.removeEventListener('pointercancel', pointerEnd);
+      listeners.abort();
       observer?.disconnect();
       expectedScrollLeft.current = null;
       rowScroll.current = null;

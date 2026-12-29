@@ -550,7 +550,7 @@ async function checkFullViewPlayback(browser, origin, dir) {
       await page.locator('dialog').getByRole('button', { name: 'Loop', exact: true }).click();
       await closeView(page);
       if (params.chrome !== 'minimal') {
-        assert.equal(await target.getByRole('slider').getAttribute('aria-valuenow'), '201');
+        assert.equal(await target.getByRole('slider', { name: 'Tempo (BPM)' }).getAttribute('aria-valuenow'), '201');
         assert.equal(await target.getByRole('button', { name: 'Loop', exact: true }).getAttribute('aria-pressed'), 'false');
       }
     });

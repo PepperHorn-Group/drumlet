@@ -345,6 +345,7 @@ function PlayerSurface({
                     currentGlobalStep={shown ? gridStep : -1}
                     isPlaying={shown && (playback?.isPlaying ?? false)}
                     editable={false}
+                    paged={!endless}
                     onSeek={playback && (target => playback.seek(endless ? target : pageIndex * stepsPerPage + target))}
                   />
                 )}

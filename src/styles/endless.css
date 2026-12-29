@@ -1,0 +1,151 @@
+/* SPDX-License-Identifier: MIT */
+/* The Endless grid's track names, bar lines and bar marks. The app and the player both import
+   this. The player's build turns rem into px, so the host page's font size doesn't count. */
+
+.endless-label-spacer,
+.endless-track-label {
+  width: min(7rem, 25cqw);
+}
+.endless-grid {
+  scroll-padding-left: min(7rem, 25%);
+}
+
+/* ---- bar lines ----------------------------------------------------------- */
+
+/* A paged view keeps the tick on the pad. Elsewhere a line stands in the beat gap before a bar's
+   first pads. It reaches over the row's padding to the next row's line. Page joins are twice as
+   wide and stand out more in every theme. */
+.endless-view:not([data-paged="true"]) .endless-bar-start {
+  position: relative;
+}
+.endless-view:not([data-paged="true"]) .endless-bar-start .step-cell-bar-start {
+  --pad-bar: none;
+  padding-left: 0;
+}
+.endless-view:not([data-paged="true"]) .endless-bar-start .step-cell-split-wrap {
+  padding-left: 0;
+}
+.endless-view:not([data-paged="true"]) .endless-bar-start::before {
+  content: "";
+  position: absolute;
+  inset: -4px auto -4px 1.5px;
+  width: 1px;
+  background: var(--color-muted);
+}
+@media (min-width: 768px) {
+  .endless-view:not([data-paged="true"]) .endless-bar-start::before {
+    left: 2.5px;
+  }
+}
+@supports (color: color-mix(in srgb, red, red)) {
+  .endless-view:not([data-paged="true"]) .endless-bar-start::before {
+    background: color-mix(in srgb, var(--color-text) 35%, var(--color-card));
+  }
+  .endless-page-join,
+  .endless-track-page-join {
+    border-color: color-mix(in srgb, var(--color-text) 50%, var(--color-card));
+  }
+}
+
+/* ---- bar marks ----------------------------------------------------------- */
+
+.endless-view {
+  --marks-height: 28px;
+  min-width: 0;
+}
+@media (pointer: coarse) {
+  .endless-view {
+    --marks-height: 44px;
+  }
+}
+/* Room for the marks while they load. */
+.endless-view:not([data-paged="true"]) > .endless-grid[data-overflow]:not([data-bar-marks]) {
+  margin-bottom: var(--marks-height);
+}
+.endless-grid[data-bar-marks] {
+  scrollbar-width: none;
+}
+.endless-grid[data-bar-marks]::-webkit-scrollbar {
+  display: none;
+}
+
+.bar-marks {
+  --mark: var(--color-muted);
+  --mark-lit: var(--color-text);
+  display: flex;
+  justify-content: center;
+  box-sizing: content-box;
+  height: var(--marks-height);
+  /* A layer of its own: without it, WebKit repaints more of the big grid whenever a mark changes. */
+  contain: strict;
+  will-change: transform;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.bar-marks:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.bar-marks-list {
+  position: relative;
+  transition: opacity 120ms ease-out;
+}
+/* Playing: the marks fade, and the row keeps its space, its focus and its focus ring. */
+.bar-marks[data-idle] > .bar-marks-list {
+  opacity: 0;
+  transition: opacity 300ms ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-marks > .bar-marks-list {
+    transition: none !important;
+  }
+}
+
+.bar-mark {
+  position: absolute;
+  inset-block: 0;
+}
+.bar-mark::before,
+.bar-mark-lit {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 4px);
+  border-radius: 50%;
+  background: var(--mark);
+}
+.bar-mark-lit {
+  background: var(--mark-lit);
+  opacity: 0;
+}
+.bar-mark-playing {
+  --mark: var(--color-play);
+  --mark-lit: var(--color-play);
+}
+.bar-mark-playing::before,
+.bar-mark-playing > .bar-mark-lit {
+  inset: calc(50% - 6px);
+}
+
+@supports (color: color-mix(in srgb, red, red)) {
+  .bar-marks {
+    --mark: color-mix(in srgb, var(--color-text) 48%, var(--color-card));
+    --mark-lit: color-mix(in srgb, var(--color-accent) 50%, var(--color-text));
+  }
+  .bar-mark-playing {
+    --mark: color-mix(in srgb, var(--color-play) 50%, color-mix(in srgb, var(--color-text) 60%, var(--color-card)));
+    --mark-lit: color-mix(in srgb, var(--color-play) 50%, var(--color-text));
+  }
+}
+
+@media (forced-colors: active) {
+  .bar-marks,
+  .bar-mark-playing {
+    --mark: GrayText;
+    --mark-lit: Highlight;
+    forced-color-adjust: none;
+  }
+}
