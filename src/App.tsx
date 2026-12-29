@@ -51,10 +51,11 @@ function scrollToEndlessPage(view: HTMLElement, page: number): boolean {
   const scroller = view.querySelector<HTMLElement>('.endless-grid, .notation-endless-scroll');
   if (!scroller) return false;
   const grid = scroller.classList.contains('endless-grid');
+  // The strip has a width once the score is drawn. Its first page may have no name to find it by.
   const anchor = grid
     ? scroller.querySelectorAll('.endless-page-heading')[page]
     : page === 0
-      ? scroller.querySelector('.drumlet-notation-page-name')
+      ? scroller.querySelector('.drumlet-notation-strip[width]')
       : scroller.querySelectorAll('.drumlet-notation-page-join')[page - 1];
   if (!anchor) return false;
 

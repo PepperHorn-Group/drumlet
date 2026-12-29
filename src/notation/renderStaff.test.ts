@@ -215,9 +215,12 @@ it.each([
   }
 });
 
-it('joins pages without a label with only a line', async () => {
+it('joins pages without a label with only a line, and gives the strip its width when it is drawn', async () => {
   stubVerovioGeometry();
   const score = document.createElement('div');
+  const widths: (string | null)[] = [];
+  const observer = new MutationObserver(() => widths.push(score.querySelector('.drumlet-notation-strip')!.getAttribute('width')));
+  observer.observe(score, { childList: true });
   try {
     await renderDrumStaff(score, {
       layout: 'endless', mergedTracks: [], totalSteps: 24, noteValueKey: '1/16', beatNoteValue: '1/4', stepsPerBeat: 4,
@@ -226,7 +229,11 @@ it('joins pages without a label with only a line', async () => {
     });
     expect([...score.querySelectorAll('.drumlet-notation-page-name')].map(name => name.textContent)).toEqual(['Verse']);
     expect(score.querySelectorAll('.drumlet-notation-page-join')).toHaveLength(2);
+    // App.tsx goes by this to tell a finished score from one that is still being drawn.
+    expect(widths).toEqual([null]);
+    expect(Number(score.querySelector('.drumlet-notation-strip')!.getAttribute('width'))).toBeGreaterThan(0);
   } finally {
+    observer.disconnect();
     Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
   }
 });
