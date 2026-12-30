@@ -183,6 +183,7 @@ Last health scan: never
 | S100 | risk | Notation runs measures across pages that hold part of a bar: four half-bar pages in 4/4 are four bars in the grid and two measures in the score | 0041 review r1, finding 1; `src/notation/engine.ts:236` | M | the grid and the score agree on the bars | 0041 | new; recommend: after 0041, only if people use such pages |
 
 ## Log
+2026-12-30 R0: the Pattern block's second run is reported done and restored, again with only `license_token` different. They keep the slot, idle, until their script review is back or the end of 2026-12-31, then send a final handback.
 2026-12-30 R0: the Pattern block thread's first run is done and restored. Schema, permissions and every table match, except `directus_settings.license_token`, which Directus renews itself (`manager.js:329`). The lead compared the files and accepted that one column. Second run allowed in the same slot, with the same dump as the target.
 2026-12-30 R0 lent to the Pattern block thread (crf-admin, 2213b342-0be4-46d9-972e-092e0b956b5b, becreative 0173 C1) until they hand it back or the end of 2026-12-31. They dump first, prove the dump, restore, compare, and never use `down`. They check with the crf-admin lead before writing. Don't start the 0021 Staff rehearsal before the handback.
 2026-12-30 0041 CI is green at aec38cfee186bacb66e48505f28498a767396df2.
