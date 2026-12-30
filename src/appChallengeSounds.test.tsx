@@ -124,7 +124,7 @@ it('leaves the sound of the track alone after Stop', async () => {
   await finish();
   const file = Object.assign(new File([], 'Clap.wav'), { arrayBuffer: async () => new ArrayBuffer(0) });
   await act(async () => { fireEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent === 'Close')!); });
-  await act(async () => { fireEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Edit')!); });
+  expect([...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Pads')).toBe(true);
   await act(async () => { fireEvent.drop(one('.track-controls')!, { dataTransfer: { files: [file], types: ['Files'] } }); });
   await wait(500);
   audio.notes = [];

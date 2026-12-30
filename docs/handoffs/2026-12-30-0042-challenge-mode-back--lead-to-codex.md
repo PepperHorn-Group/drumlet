@@ -40,3 +40,7 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-30-0042-challen
 
 ---
 ## Receiver ack
+
+I’ll restore the mode chosen before challenge play whenever the session ends, including failure and plugin cleanup. A later user choice takes precedence, and results and retries should keep working. I’ll cover the lifecycle in the hook tests, verify the built app on port 5620, and compare the player package to the base build. My edits are limited to the files and call site listed above. No open questions.
+
+GBrain context: `projects/drumlet` records the visual count-in and the track controls introduced in PRs #77 and #80.

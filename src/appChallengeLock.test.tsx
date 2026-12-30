@@ -257,7 +257,7 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     expect(one('.plugin-error').textContent).toContain('“Track 1” has no sound');
     expect(locked()).toBe(false);
     press('Close');
-    press('Edit');
+    expect(all('button').some((button) => button.textContent?.trim() === 'Pads')).toBe(true);
     fireEvent.click(all('.track-mute-btn')[1]!);
     await start();
     await wait(COUNT_IN + BAR + 500);

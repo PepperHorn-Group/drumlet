@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeSequencerState } from './normalizeSequencerState.js';
 import { buildShareUrl } from './shareCodec.js';
 import { getModePlugin, PRACTICE_PLUGIN_ID, TELEPHONE_PLUGIN_ID } from '../plugins/modePlugins.js';
@@ -170,6 +170,7 @@ interface UsePluginSessionParams {
   /** Gives each track's instrument, or null for one that was already loading. */
   loadInstruments: (tracks: Track[]) => Promise<unknown[]>;
   activePreset: ActivePreset | null;
+  playMode: boolean;
   setPlayMode: (mode: boolean) => void;
 }
 
@@ -185,6 +186,7 @@ export function usePluginSession({
   run,
   loadInstruments,
   activePreset,
+  playMode,
   setPlayMode,
 }: UsePluginSessionParams) {
   const [pluginOpen, setPluginOpen] = useState(false);
@@ -216,6 +218,12 @@ export function usePluginSession({
   const earlyTapsRef = useRef<{ trackId: string; time: number }[]>([]);
   /** Aborts when the session ends, so whatever it was still waiting for can tell. */
   const abortRef = useRef<AbortController | null>(null);
+  const restoreEditRef = useRef(false);
+
+  // If the player leaves Pads during the run, later mode choices belong to them.
+  useLayoutEffect(() => {
+    if (!playMode) restoreEditRef.current = false;
+  }, [playMode]);
 
   const selectedModePlugin = useMemo<ModePlugin | null>(
     () => getModePluginFn(selectedModeId),
@@ -266,7 +274,11 @@ export function usePluginSession({
     pluginSessionRef.current = null;
     pluginReferenceTimeRef.current = null;
     earlyTapsRef.current = [];
-  }, [clearPluginTimers, run]);
+    if (restoreEditRef.current) {
+      restoreEditRef.current = false;
+      setPlayMode(false);
+    }
+  }, [clearPluginTimers, run, setPlayMode]);
 
   const stopPluginSession = useCallback(() => {
     endSession();
@@ -379,7 +391,10 @@ export function usePluginSession({
       pluginSessionRef.current = session;
 
       setPluginStatus('countdown');
-      if (pluginInputMode === 'pads') setPlayMode(true);
+      if (pluginInputMode === 'pads' && !playMode) {
+        restoreEditRef.current = true;
+        setPlayMode(true);
+      }
 
       pluginTimerRefs.current.push(window.setTimeout(() => setPluginPreparing(true), PREPARING_DELAY));
       // Get everything ready first, so that nothing comes between the count-in and the rhythm.
@@ -455,6 +470,7 @@ export function usePluginSession({
     endless,
     finalizePluginRun,
     loadInstruments,
+    playMode,
     pluginInputMode,
     pluginLoops,
     run,
