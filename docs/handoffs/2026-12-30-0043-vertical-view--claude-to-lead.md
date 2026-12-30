@@ -4,7 +4,7 @@
 - **Type:** return
 - **Ledger:** 0043 · **Spec:** [0043](../specs/0043-vertical-view.md)
 - **Branch:** orch/0043-vertical-view · **Worktree:** created by T3
-- **PR:** see the PR for this branch
+- **PR:** https://github.com/PepperHorn-Group/drumlet/pull/84
 - **Status:** open
 
 ## Return
