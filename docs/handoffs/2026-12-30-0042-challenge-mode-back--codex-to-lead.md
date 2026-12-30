@@ -55,3 +55,7 @@ Self-check found two integration tests with obsolete Edit presses. Both now chec
 ## Context and handback
 
 GBrain's `projects/drumlet` records the challenge count-in and track control changes in PRs #77 and #80. No new decision needs promotion. There are no open scope questions.
+
+## Round 2
+
+Replaced the slow Pads role lookup in `appChallengeLock.test.tsx` with the same button-text check used by `appChallengeSounds.test.tsx`. The missing-sample test passed in 2.15 s during the combined run. Both files passed all 21 tests on Node 24. Typecheck and lint passed with the two existing `AuthModal.tsx` warnings. [Review round 1](https://github.com/PepperHorn-Group/drumlet/pull/83#pullrequestreview-6556021207)
