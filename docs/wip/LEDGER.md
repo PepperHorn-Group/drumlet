@@ -186,6 +186,7 @@ Last health scan: never
 | S101 | improvement | The groove player keeps its "Paged" button and one bar at a time once the app has Vertical | 0043 spec, non-goals; `src/player/DrumletPlayer.tsx:308` | M | app and player look and read the same | 0043 | new; recommend: after the owner likes Vertical in the app, and after S91 |
 
 ## Log
+2026-12-30 0042 scope: `src/appChallengeSounds.test.tsx` added too, and any other test whose only fault is a stale Edit press after a challenge. Implementer reports 678 of 679 tests and 3 of 3 browser journeys before that change.
 2026-12-30 0042 scope: `src/appChallengeLock.test.tsx` added, only to drop the Edit press that the old behaviour needed (asked by 0042-impl-r1).
 2026-12-30 0042 and 0043 running: childThreadId `thread:delegated-task:command%3Amcp%3Afd55c58f-7ed1-4386-9d7b-70da41cb83e9%3Adelegate-task%3A0042-impl-r1` and `thread:delegated-task:command%3Amcp%3Afd55c58f-7ed1-4386-9d7b-70da41cb83e9%3Adelegate-task%3A0043-impl-r1`; taskId is the same with `node:` for `thread:`. 0022 GBrain write-back done late.
 2026-12-30 0042 (S99, owner: "Yes, go back") and 0043 (owner on Paged: "Vertical is dependent on viewport. If you can put 2-4 bars on one row do it.") opened and sent: 0042-impl-r1 to codex/gpt-6.2-sol high, 0043-impl-r1 to claudeAgent/claude-opus-5-6 high. Both touch `App.tsx`: 0042 only the `usePluginSession(` call, 0043 the rest, and 0043 merges main after 0042. S101 logged for the player. 0041 checked live at 390 px: "Bar" labels, no "page" left on the main screen, no errors.
