@@ -73,7 +73,7 @@ describe('EndlessGrid', () => {
     expect(grid.hasAttribute('data-overflow')).toBe(true);
     await waitFor(() => expect(container.querySelector('.bar-marks')).not.toBeNull());
     expect(grid.hasAttribute('data-overflow')).toBe(false);
-    rerender(<EndlessGrid {...fixture()} paged />);
+    rerender(<EndlessGrid {...fixture()} onePage={0} />);
     expect(container.querySelector('.bar-marks')).toBeNull();
     expect(grid.hasAttribute('data-bar-marks')).toBe(false);
     expect(container.querySelector('.endless-view')!.getAttribute('data-paged')).toBe('true');

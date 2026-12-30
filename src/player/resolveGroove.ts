@@ -97,7 +97,7 @@ export function resolveGroove(input: GrooveInput): SequencerState {
   }
 
   if (!state.pages?.length || state.pages.every((page) => page.tracks.length === 0)) {
-    throw new GrooveError('empty', 'The groove has no pages or tracks.');
+    throw new GrooveError('empty', 'The groove has no bars or tracks.');
   }
   return { ...createInitialState(), ...state };
 }

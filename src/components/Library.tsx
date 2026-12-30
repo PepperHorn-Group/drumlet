@@ -477,7 +477,7 @@ function KitCard({ kit, inUse, onApply }: KitCardProps) {
         <button
           className={`kit-card-apply-btn min-h-11 px-4 rounded-full text-sm font-medium cursor-pointer transition-colors ${inUse ? 'bg-gray-100 text-muted hover:bg-sky/10 hover:text-sky' : 'bg-sky text-white shadow-sm hover:bg-sky/90'}`}
           onClick={() => onApply(kit)}
-          title="Swap every track on every page to this kit"
+          title="Swap every track in every bar to this kit"
         >
           {inUse ? 'Re-apply to all tracks' : 'Apply to all tracks'}
         </button>
@@ -685,7 +685,7 @@ function Library({
                 {activeTab === 'kits' && (
                   <div className="kits-section">
                     <p className="kits-intro text-sm text-muted px-3 mb-4">
-                      Swap the sound of your whole pattern — every track on every page — in one tap. Your steps stay exactly as they are.
+                      Swap the sound of your whole pattern — every track in every bar — in one tap. Your steps stay exactly as they are.
                     </p>
                     <div className="kits-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {KIT_REGISTRY.map((kit) => (

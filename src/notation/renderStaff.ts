@@ -424,6 +424,7 @@ function addEndlessHeadings(
       strip.append(line);
     }
 
+    if (!heading.label) return;
     const box = document.createElementNS(SVG_NS, 'svg');
     box.setAttribute('x', String(x + 4));
     box.setAttribute('width', String(Math.max(0, (labels[index + 1]?.x ?? svgWidth) - x - 5)));

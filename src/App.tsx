@@ -27,6 +27,7 @@ import SoundPicker from './components/SoundPicker.js';
 import type { SoundSourceConfig } from './components/SoundPicker.js';
 import { isEmbedMode, loadSharedPayload } from './state/shareCodec.js';
 import { useTheme } from './state/useTheme.js';
+import { barMeter, labelPages } from './state/bars.js';
 import { TIME_SIGNATURES, getStepConfigs, createNewPatternState } from './state/sequencerReducer.js';
 import type { SequencerState, Track, VelMode, NoteValueKey, SplitCount, Step, CellRef } from './state/sequencerReducer.js';
 import type { Sticking } from './state/typesSticking.js';
@@ -50,10 +51,11 @@ function scrollToEndlessPage(view: HTMLElement, page: number): boolean {
   const scroller = view.querySelector<HTMLElement>('.endless-grid, .notation-endless-scroll');
   if (!scroller) return false;
   const grid = scroller.classList.contains('endless-grid');
+  // The strip has a width once the score is drawn. Its first page may have no name to find it by.
   const anchor = grid
     ? scroller.querySelectorAll('.endless-page-heading')[page]
     : page === 0
-      ? scroller.querySelector('.drumlet-notation-page-name')
+      ? scroller.querySelector('.drumlet-notation-strip[width]')
       : scroller.querySelectorAll('.drumlet-notation-page-join')[page - 1];
   if (!anchor) return false;
 
@@ -232,6 +234,9 @@ function Drumlet() {
   } = library;
 
   const currentPage = state.pages[state.currentPageIndex];
+  const { barsPerPage } = barMeter(state);
+  /** For drawing only. The state keeps the stored names. */
+  const pages = useMemo(() => labelPages(state.pages, barsPerPage), [state.pages, barsPerPage]);
   const fullView = useFullView({
     surface: grooveSurfaceRef,
     button: fullViewButtonRef,
@@ -244,8 +249,8 @@ function Drumlet() {
   /** Behind the view, a new grid grows by a track per frame. */
   const fullViewTracks = fullView.gridTracks;
   const endlessPages = useMemo(() => fullViewTracks === Infinity
-    ? state.pages
-    : state.pages.map(page => ({ ...page, tracks: page.tracks.slice(0, fullViewTracks) })), [state.pages, fullViewTracks]);
+    ? pages
+    : pages.map(page => ({ ...page, tracks: page.tracks.slice(0, fullViewTracks) })), [pages, fullViewTracks]);
   const fullViewOpen = fullView.View !== undefined;
 
   const handleSetDisplay = (display: 'grid' | 'notation') => {
@@ -1369,6 +1374,7 @@ function Drumlet() {
           isDirty={isDirty}
           hasSaveId={Boolean(currentSaveId)}
           chainMode={state.chainMode}
+          barsPerPage={barsPerPage}
           grooveLoop={endless ? { enabled: loopGroove, onToggle: handleToggleGrooveLoop } : undefined}
           onSave={handleSave}
           onTogglePlay={handlePlay}
@@ -1385,9 +1391,10 @@ function Drumlet() {
 
       <div className="page-tabs-wrap mb-2 md:mb-4" style={embed ? { display: 'none' } : undefined}>
         <PageTabs
-          pages={state.pages}
+          pages={pages}
           currentPageIndex={state.currentPageIndex}
           stepsPerPage={state.stepsPerPage}
+          barsPerPage={barsPerPage}
           stepOptions={getStepConfigs(TIME_SIGNATURES.find(t => t.num === state.beatsPerBar && t.noteValue === state.noteValue)?.label ?? '4/4')}
           splitMode={toolbarSplit}
           selectedStep={selectedStep}
@@ -1463,7 +1470,7 @@ function Drumlet() {
           full={fullView}
           surface={grooveSurfaceRef}
           name={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : undefined}
-          state={state}
+          state={{ ...state, pages }}
           onePage={!endless && !state.chainMode}
           step={playingGlobalStep}
           isPlaying={isPlaying}
@@ -1478,7 +1485,7 @@ function Drumlet() {
             notation: (
               <div className="notation-view-wrap mb-4">
                 <NotationBoundary
-                  pages={state.pages}
+                  pages={pages}
                   stepsPerPage={state.stepsPerPage}
                   currentStep={isPlaying ? currentStep : -1}
                   currentPageIndex={isPlaying && currentPlayPage >= 0 ? currentPlayPage : state.currentPageIndex}
@@ -1586,7 +1593,7 @@ function Drumlet() {
       )}
 
       <div className="drumlet-shortcuts mt-6 text-center text-[10px] text-muted/50 hidden md:block" style={embed ? { display: 'none' } : undefined}>
-        Space: play/stop &middot; Shift+←→: BPM &middot; 1-9: switch pages &middot; Right-click cell: clear
+        Space: play/stop &middot; Shift+←→: BPM &middot; 1-9: switch bar tabs &middot; Right-click cell: clear
       </div>
 
       {/* Closed, it waits below the screen, where Tab can reach it. */}
@@ -1681,7 +1688,7 @@ function Drumlet() {
             <div className="track-delete-modal-card bg-card rounded-2xl shadow-xl border border-border max-w-sm w-full p-5">
               <h3 className="track-delete-modal-title text-lg font-display font-bold text-text mb-1">Delete "{track.name}"?</h3>
               <p className="track-delete-modal-body text-sm text-muted mb-4">
-                This removes the track from <strong>all pages</strong> of this pattern. Want to save first?
+                This removes the track from <strong>all bars</strong> of this pattern. Want to save first?
               </p>
               <div className="track-delete-modal-actions flex flex-col gap-2">
                 <button

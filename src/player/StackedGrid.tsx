@@ -5,6 +5,7 @@ import {
 } from 'react';
 import { useMeasuredAutoFollow } from '../components/useAutoFollow.js';
 import { getVelocityLabel, getVelocityOpacity } from '../audio/velocityConfig.js';
+import type { LabelledPage } from '../state/bars.js';
 import { NOTE_VALUES, type SequencerState, type Step, type Track } from '../state/sequencerReducer.js';
 import { effectiveStep, masterVelocity } from '../util/stepHelpers.js';
 import { afterFrame } from './afterFrame.js';
@@ -26,17 +27,19 @@ interface Meter {
   stepsPerPage: number;
   stepsPerBar: number;
   stepsPerBeat: number;
+  /** The first page's place in the groove. */
+  firstPage: number;
 }
 
 type Range = [first: number, last: number];
 
-function position(step: number, { stepsPerPage, stepsPerBar, stepsPerBeat }: Meter) {
+function position(step: number, { stepsPerPage, stepsPerBar, stepsPerBeat, firstPage }: Meter) {
   const page = Math.floor(step / stepsPerPage);
   const pageStep = step % stepsPerPage;
   return {
     page,
     pageStep,
-    bar: page * Math.ceil(stepsPerPage / stepsPerBar) + Math.floor(pageStep / stepsPerBar) + 1,
+    bar: (firstPage + page) * Math.ceil(stepsPerPage / stepsPerBar) + Math.floor(pageStep / stepsPerBar) + 1,
     beat: Math.floor((pageStep % stepsPerBar) / stepsPerBeat) + 1,
     part: (pageStep % stepsPerBar) % stepsPerBeat,
   };
@@ -187,7 +190,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 const StackedRow = memo(function StackedRow({
   pages, meter, row, index, labels, labelColumn, left, padHeight, height, drawn, activeStep, onSeek,
 }: {
-  pages: SequencerState['pages'];
+  pages: LabelledPage[];
   meter: Meter;
   row: Row;
   index: number;
@@ -210,8 +213,10 @@ const StackedRow = memo(function StackedRow({
   const isMuted = (track: number) => pages.slice(first.page, last.page + 1).every(page => page.tracks[track]?.mute);
   const headings = Array.from({ length: row.steps }, (_, step) => {
     const { page, pageStep, bar, beat, part } = position(row.start + step, meter);
-    const section = pages[page]!.sectionHeadings?.find(heading => heading.step === pageStep)?.label
-      || (pageStep === 0 ? pages[page]!.name : '');
+    const { sectionHeadings, unnamed, name: pageName } = pages[page]!;
+    // A page that nobody named is called after its bars, which are counted here already.
+    const section = sectionHeadings?.find(heading => heading.step === pageStep)?.label
+      || (pageStep === 0 && !unnamed && pageName);
     const name = beat === 1 && part === 0 ? `Bar ${bar}` : '';
     const text = [name, section !== name && section].filter(Boolean).join(' · ');
     return text && { text, left: offset(step, row, meter.stepsPerBeat) };
@@ -291,8 +296,10 @@ function grow([first, last]: Range, wanted: Range): Range {
   return [first, last];
 }
 
-export default function StackedGrid({ state, step, isPlaying, scroller, width, height, top, onSeek, onDrawn }: {
+export default function StackedGrid({ state, firstPage, step, isPlaying, scroller, width, height, top, onSeek, onDrawn }: {
   state: SequencerState;
+  /** The place in the groove of the first page in `state`. */
+  firstPage: number;
   step: number;
   isPlaying: boolean;
   scroller: HTMLElement;
@@ -309,8 +316,8 @@ export default function StackedGrid({ state, step, isPlaying, scroller, width, h
     const beat = NOTE_VALUES.find(value => value.key === noteValue) ?? NOTE_VALUES[3];
     const unit = NOTE_VALUES.find(value => value.key === stepValue) ?? beat;
     const stepsPerBeat = Math.max(1, Math.round(beat.beatsPerStep / unit.beatsPerStep));
-    return { stepsPerPage, stepsPerBar: beatsPerBar * stepsPerBeat, stepsPerBeat };
-  }, [beatsPerBar, noteValue, stepValue, stepsPerPage]);
+    return { stepsPerPage, stepsPerBar: beatsPerBar * stepsPerBeat, stepsPerBeat, firstPage };
+  }, [beatsPerBar, noteValue, stepValue, stepsPerPage, firstPage]);
   const fitted = useMemo(() => rowLayout({ width, pages: pages.length, ...meter }), [width, pages.length, meter]);
   const tracks = pages[0]!.tracks;
   const labelColumn = labelWidth(width);

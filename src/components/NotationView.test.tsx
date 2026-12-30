@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { barMeter, labelPages } from '../state/bars.js';
 import { createInitialState } from '../state/sequencerReducer.js';
 import NotationView from './NotationView.js';
 
@@ -90,4 +91,40 @@ it('drops the score title in the full view only', async () => {
   await waitFor(() => expect(onDrawn).toHaveBeenCalled());
   await waitFor(() => expect(container.querySelectorAll('svg[data-score-layout]')).toHaveLength(2));
   expect([...container.querySelectorAll('.verovio-container')].map(score => score.querySelectorAll('.pgHead').length)).toEqual([1, 0]);
+});
+
+it.each([
+  [8, ['', 'Bars 1–2', ''], 0],
+  [24, ['', 'Bars 1–2', ''], 0],
+  [16, ['Bar 1', 'Bars 1–2', 'Bar 3'], 1],
+  [32, ['Bars 1–2', 'Bars 1–2', 'Bars 5–6'], 1],
+])('shows bar labels and numbers only when a page of %i steps holds whole bars', async (stepsPerPage, names, firstBarNumber) => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const state = { ...createInitialState(), stepsPerPage, noteValue: '1/4', stepValue: '1/16', beatsPerBar: 4 } as const;
+  const [page] = state.pages;
+  const stored = ['Page 1', 'Bars 1–2', 'Page 3'].map((name, index) => ({
+    ...page!, id: `${index}`, name, sectionHeadings: index === 2 ? [{ id: 'fill', step: 4, label: 'Fill' }] : [],
+  }));
+  const pages = labelPages(stored, barMeter(state).barsPerPage);
+  const { container } = render(<NotationView {...state} pages={pages} layout="endless" currentStep={-1} currentPageIndex={0} />);
+  await waitFor(() => expect(container.querySelector('svg[data-score-layout]')).not.toBeNull());
+  const { sectionHeadings, ...options } = renderOptions.mock.lastCall![0];
+  expect(sectionHeadings.map(({ label }: { label: string }) => label)).toEqual([...names, 'Fill']);
+  expect(options.firstBarNumber).toBe(firstBarNumber);
+});
+
+it('draws a page again when its place in the groove changes, with the number of its first bar', async () => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private notify: (entries: { contentRect: { width: number } }[]) => void) {}
+    observe() { this.notify([{ contentRect: { width: 375 } }]); }
+    disconnect() {}
+  });
+  const { pages } = createInitialState();
+  const props = {
+    pages, stepsPerPage: 32, noteValue: '1/4', stepValue: '1/16', beatsPerBar: 4, currentStep: -1, currentPageIndex: 0,
+  } as const;
+  const { rerender } = render(<NotationView {...props} firstPage={2} />);
+  await waitFor(() => expect(renderOptions.mock.lastCall![0]).toMatchObject({ firstBarNumber: 5, totalSteps: 32 * pages.length }));
+  rerender(<NotationView {...props} firstPage={3} />);
+  await waitFor(() => expect(renderOptions.mock.lastCall![0]).toMatchObject({ firstBarNumber: 7, totalSteps: 32 * pages.length }));
 });

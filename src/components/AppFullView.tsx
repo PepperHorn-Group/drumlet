@@ -12,6 +12,7 @@ interface AppFullViewProps {
   /** The app's own drawings of the groove. The view covers them, and they wait underneath. */
   drawings: Record<Display, ReactNode>;
   name?: string;
+  /** Its pages have the names from `labelPages`. */
   state: SequencerState;
   /** Only the current page plays, so only that page shows. */
   onePage: boolean;
@@ -63,12 +64,9 @@ export default function AppFullView({
 
   const { currentPageIndex, stepsPerPage } = state;
   const page = state.pages[currentPageIndex];
-  const pages = useMemo(() => {
-    if (!onePage || !page) return state.pages;
-    // The view counts bars from 1. Next to that, a page called "Bar 3" would read as another bar.
-    return [/^Bar \d+$/.test(page.name) ? { ...page, name: `Page ${currentPageIndex + 1}` } : page];
-  }, [onePage, page, state.pages, currentPageIndex]);
-  const firstStep = onePage ? currentPageIndex * stepsPerPage : 0;
+  const pages = useMemo(() => onePage && page ? [page] : state.pages, [onePage, page, state.pages]);
+  const firstPage = onePage ? currentPageIndex : 0;
+  const firstStep = firstPage * stepsPerPage;
   const viewStep = step - firstStep;
 
   const playButton = (
@@ -119,6 +117,7 @@ export default function AppFullView({
         <View
           name={name}
           state={{ ...state, pages, currentPageIndex: onePage ? 0 : currentPageIndex }}
+          firstPage={firstPage}
           step={step >= 0 && viewStep >= 0 && viewStep < pages.length * stepsPerPage ? viewStep : -1}
           isPlaying={isPlaying}
           display={display}

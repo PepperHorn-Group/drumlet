@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { memo, useLayoutEffect, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { fromGlobalStep, toGlobalStep } from '../audio/playPosition.js';
-import { NOTE_VALUES, type NoteValueKey, type Page, type Step, type Track } from '../state/sequencerReducer.js';
+import type { NoteValueKey, Page, Step, Track } from '../state/sequencerReducer.js';
+import { barMeter } from '../state/bars.js';
 import { stickingFromKey, type Sticking } from '../state/typesSticking.js';
 import { effectiveStep, isSplit, masterVelocity } from '../util/stepHelpers.js';
 import Cell from './Cell.js';
@@ -23,8 +24,11 @@ interface EndlessGridProps {
   onToggleStep?(page: number, track: number, step: number): void;
   onSetSticking?(page: number, track: number, step: number, sticking: Sticking): void;
   onSeek?(globalStep: number): void;
-  /** One page of a paged view. It keeps the ticks and the scroll bar, not bar lines and marks. */
-  paged?: boolean;
+  /**
+   * For a paged view: the place in the groove of the page it shows. The view keeps the ticks and the scroll
+   * bar, not bar lines and marks.
+   */
+  onePage?: number;
 }
 
 const EndlessStep = memo(function EndlessStep({
@@ -61,16 +65,16 @@ const EndlessStep = memo(function EndlessStep({
 });
 
 const EndlessTrackPage = memo(function EndlessTrackPage({
-  track, pageIndex, stepsPerPage, stepsPerBeat, stepsPerBar, playheadStep,
+  track, pageIndex, firstBar, stepsPerPage, stepsPerBeat, stepsPerBar, playheadStep,
 }: {
   track: Track | undefined;
   pageIndex: number;
+  firstBar: number;
   stepsPerPage: number;
   stepsPerBeat: number;
   stepsPerBar: number;
   playheadStep: number;
 }) {
-  const firstBar = pageIndex * Math.ceil(stepsPerPage / stepsPerBar) + 1;
   return (
     <div className={`endless-track-page flex px-2 py-1 ${pageIndex > 0 ? 'endless-track-page-join' : ''} ${track?.mute ? 'track-muted' : ''}`}>
       {track && Array.from({ length: stepsPerPage }, (_, step) => (
@@ -117,7 +121,7 @@ function movePadFocus(event: KeyboardEvent<HTMLDivElement>) {
   if (!at) return;
   const pads = [...at.row.querySelectorAll<HTMLButtonElement>('.step-cell')];
   const index = pads.indexOf(at.pad);
-  const next = new Map([['ArrowLeft', index - 1], ['ArrowRight', index + 1], ['Home', 0], ['End', pads.length - 1]]).get(event.key);
+  const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: pads.length - 1 }[event.key];
   if (next === undefined) return;
   event.preventDefault();
   const target = pads[next];
@@ -139,8 +143,9 @@ export default function EndlessGrid({
   onToggleStep,
   onSetSticking,
   onSeek,
-  paged,
+  onePage,
 }: EndlessGridProps) {
+  const paged = onePage !== undefined;
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [BarMarks, setBarMarks] = useState<typeof import('./BarMarks.js').default>();
   function getTarget(element: HTMLElement) {
@@ -201,10 +206,7 @@ export default function EndlessGrid({
 
   const tracks = pages[0]?.tracks ?? [];
   if (!tracks.length) return null;
-  const beat = NOTE_VALUES.find(value => value.key === noteValue) ?? NOTE_VALUES[3];
-  const step = NOTE_VALUES.find(value => value.key === stepValue) ?? beat;
-  const stepsPerBeat = Math.max(1, Math.round(beat.beatsPerStep / step.beatsPerStep));
-  const stepsPerBar = beatsPerBar * stepsPerBeat;
+  const { stepsPerBeat, stepsPerBar, barsPerPage } = barMeter({ stepsPerPage, beatsPerBar, noteValue, stepValue });
   const playhead = fromGlobalStep(currentGlobalStep, stepsPerPage);
 
   const grid = (
@@ -245,6 +247,7 @@ export default function EndlessGrid({
                 key={page.id}
                 track={page.tracks[trackIndex]}
                 pageIndex={pageIndex}
+                firstBar={(onePage ?? pageIndex) * barsPerPage + 1}
                 stepsPerPage={stepsPerPage}
                 stepsPerBeat={stepsPerBeat}
                 stepsPerBar={stepsPerBar}

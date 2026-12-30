@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useEffect, useEffectEvent, useState, useCallback, useMemo, memo } from 'react';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
-import type { Page, NoteValueKey, SectionHeading } from '../state/sequencerReducer.js';
+import type { NoteValueKey, SectionHeading } from '../state/sequencerReducer.js';
+import type { LabelledPage } from '../state/bars.js';
 import { copyScore, fitStaffToWidth, renderDrumStaff, type RenderDrumStaffOptions, type RenderDrumStaffResult, type StepPosition, type MergedTrack } from '../notation/renderStaff.js';
 import { downloadSVG, downloadPNG } from '../notation/notationExport.js';
 import { effectiveStep } from '../util/stepHelpers.js';
@@ -74,7 +75,7 @@ interface MergedResult {
   sectionHeadings: (SectionHeading & { pageStart?: boolean })[];
 }
 
-function mergePages(pages: Page[] | undefined, stepsPerPage: number, endless: boolean): MergedResult {
+function mergePages(pages: LabelledPage[] | undefined, stepsPerPage: number, endless: boolean, wholeBars: boolean): MergedResult {
   if (!pages || pages.length === 0) return { mergedTracks: [], totalSteps: 0, sectionHeadings: [] };
 
   const firstPage = pages[0]!;
@@ -97,7 +98,8 @@ function mergePages(pages: Page[] | undefined, stepsPerPage: number, endless: bo
       .filter(heading => !endless || heading.step !== 0)
       .map(heading => ({ ...heading, step: start + heading.step }));
     if (!endless) return headings;
-    const label = page.sectionHeadings?.find(heading => heading.step === 0)?.label || page.name;
+    const label = page.sectionHeadings?.find(heading => heading.step === 0)?.label
+      || (page.unnamed && !wholeBars ? '' : page.name);
     return [{ id: page.id, step: start, label, pageStart: true }, ...headings];
   });
 
@@ -120,7 +122,9 @@ export interface PreparedScore {
 }
 
 interface NotationViewProps {
-  pages: Page[];
+  pages: LabelledPage[];
+  /** The place in the groove of the first page in `pages`. */
+  firstPage?: number;
   stepsPerPage: number;
   currentStep: number;
   currentPageIndex: number;
@@ -227,7 +231,7 @@ const NotationCounts = memo(function NotationCounts({
 });
 
 function NotationView({
-  pages, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
+  pages, firstPage = 0, stepsPerPage, currentStep, currentPageIndex, layout: viewLayout = 'wrapped', currentGlobalStep,
   noteValue, beatsPerBar = 4, stepValue, startedAt, onClose, stacked, onDrawn, preview,
 }: NotationViewProps) {
   const endless = !!preview || viewLayout === 'endless';
@@ -323,13 +327,20 @@ function NotationView({
   const stepNv = NOTE_VALUES.find((n) => n.key === (stepValue || noteValue)) ?? beatNv;
   const stepsPerBeat = Math.round(beatNv.beatsPerStep / stepNv.beatsPerStep) || 1;
 
-  const { mergedTracks: allMergedTracks, totalSteps, sectionHeadings } = useMemo(() => mergePages(pages, stepsPerPage, endless), [pages, stepsPerPage, endless]);
+  const stepsPerBar = beatsPerBar * stepsPerBeat;
+  // The score's bars run on across pages, but in the grids every page starts a bar. With part of a bar on a page the
+  // two don't agree, so the score then shows no bar numbers.
+  const wholeBars = stepsPerPage % stepsPerBar === 0;
+  const firstBarNumber = wholeBars ? firstPage * stepsPerPage / stepsPerBar + 1 : 0;
+
+  const { mergedTracks: allMergedTracks, totalSteps, sectionHeadings } = useMemo(
+    () => mergePages(pages, stepsPerPage, endless, wholeBars), [pages, stepsPerPage, endless, wholeBars],
+  );
 
   const mergedTracks = useMemo(() => allMergedTracks.filter((t) => activePart.trackIds.has(t.id)), [allMergedTracks, activePart]);
   const partTrackCount = mergedTracks.length;
   const numStaffLines = partTrackCount <= 1 ? 1 : partTrackCount === 2 ? 2 : 5;
 
-  const stepsPerBar = beatsPerBar * stepsPerBeat;
   const totalBars = Math.ceil(totalSteps / stepsPerBar);
   const totalBeats = Math.ceil(totalSteps / stepsPerBeat);
   const fit = stacked
@@ -345,8 +356,8 @@ function NotationView({
 
   const options = useMemo<RenderDrumStaffOptions>(() => ({
     layout: viewLayout, mergedTracks, totalSteps, noteValueKey: stepValue, beatNoteValue: noteValue,
-    stepsPerBeat, beatsPerBar, barsPerLine: effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings,
-  }), [viewLayout, mergedTracks, totalSteps, stepValue, noteValue, stepsPerBeat, beatsPerBar, effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings]);
+    stepsPerBeat, beatsPerBar, barsPerLine: effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings, firstBarNumber,
+  }), [viewLayout, mergedTracks, totalSteps, stepValue, noteValue, stepsPerBeat, beatsPerBar, effectiveBarsPerLine, useColor, numStaffLines, scale, sectionHeadings, firstBarNumber]);
 
   const hasScore = mergedTracks.length > 0 && totalSteps > 0;
   const dropTitle = !!stacked;

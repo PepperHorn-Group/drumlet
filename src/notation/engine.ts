@@ -68,6 +68,8 @@ export interface RenderDrumStaffOptions {
   useColor?: boolean;
   numStaffLines?: number;
   scale?: number;
+  /** The number on the first bar, or 0 for no numbers. Ids and positions always count from the start of the score. */
+  firstBarNumber?: number;
 }
 
 export interface SectionHeadingForRender {
@@ -158,7 +160,7 @@ function hasOnset(tracks: MergedTrack[], step: number): boolean {
 }
 
 function buildMeasure(
-  tracks: MergedTrack[], measureNo: number, startStep: number, stepsThisMeasure: number,
+  tracks: MergedTrack[], measureNo: number, barNumber: number, startStep: number, stepsThisMeasure: number,
   stepsPerNotationBeat: number, stepValue: NoteValueKey, useColor: boolean,
 ): string {
   const markup: string[] = [];
@@ -207,7 +209,7 @@ function buildMeasure(
       segmentStart = i + 1;
     }
   }
-  return `<measure xml:id="bar-${measureNo}" n="${measureNo}"><staff n="1"><layer n="1">${markup.join('')}</layer></staff></measure>`;
+  return `<measure xml:id="bar-${measureNo}"${barNumber ? ` n="${barNumber}"` : ''}><staff n="1"><layer n="1">${markup.join('')}</layer></staff></measure>`;
 }
 
 function buildMei({
@@ -221,6 +223,7 @@ function buildMei({
   layout,
   useColor = true,
   numStaffLines = 5,
+  firstBarNumber = 1,
 }: RenderDrumStaffOptions, firstBar: number, endBar: number): string {
   const beatDuration = DURATION_MAP[beatNoteValue] ?? DURATION_MAP[noteValueKey] ?? '4';
   const timeSigDenom = BEAT_VALUE_MAP[beatDuration] ?? 4;
@@ -235,7 +238,7 @@ function buildMei({
     }
     const startStep = bar * stepsPerBar;
     const stepsThisMeasure = Math.min(stepsPerBar, totalSteps - startStep);
-    measures.push(buildMeasure(mergedTracks, bar + 1, startStep, stepsThisMeasure, stepsPerNotationBeat, noteValueKey, useColor));
+    measures.push(buildMeasure(mergedTracks, bar + 1, firstBarNumber && firstBarNumber + bar, startStep, stepsThisMeasure, stepsPerNotationBeat, noteValueKey, useColor));
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>

@@ -400,7 +400,7 @@ async function checkMatches(browser, origin, mode) {
     const parts = step => typeof step === 'number' ? [step] : step.active ? step.s[step.active] : [step.v];
     assert.deepEqual(shown, pages.map(({ tracks }) => tracks.map(({ steps }) => steps.map(step => parts(step).map(level => level > 0)))));
     const headings = await page.locator('.full-view-row-headings').allTextContents();
-    assert.deepEqual(headings, whole ? ['Bar 1 · Page 1', 'Bar 2 · Chorus', 'Bar 3 · Page 3'] : ['Bar 1 · Chorus']);
+    assert.deepEqual(headings, whole ? ['Bar 1', 'Bar 2 · Chorus', 'Bar 3'] : ['Bar 2 · Chorus']);
     const hands = pages.flatMap(({ tracks }) => [...(tracks[1].sticking ?? '')].filter(hand => 'RLB'.includes(hand)));
     const letters = await page.locator('.full-view-row-track:nth-child(3) .full-view-pad-letter').allTextContents();
     assert.deepEqual(letters, hands, 'sticking');

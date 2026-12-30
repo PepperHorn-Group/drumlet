@@ -147,6 +147,35 @@ describe('App view mode', { timeout: 30_000 }, () => {
     expect(manualScroll).toHaveBeenCalledTimes(2);
   });
 
+  it('goes back to the first page of a score without page names, once the score is drawn', async () => {
+    render(<App />);
+    press('Endless');
+    press('Notation');
+    const score = screen.getByTestId('notation');
+    const tabs = document.querySelectorAll<HTMLButtonElement>('.page-tab');
+    // The strip is there while its bars are drawn, but it has no width yet.
+    score.innerHTML = '<div class="notation-endless-scroll"><svg class="drumlet-notation-strip"></svg></div>';
+    const scroller = score.querySelector<HTMLElement>('.notation-endless-scroll')!;
+    const strip = scroller.querySelector('svg')!;
+    const manualScroll = vi.fn();
+    scroller.addEventListener('wheel', manualScroll);
+    scroller.scrollLeft = 300;
+    fireEvent.click(tabs[0]!);
+    expect(scroller.scrollLeft).toBe(300);
+
+    strip.setAttribute('width', '900');
+    strip.innerHTML = '<line class="drumlet-notation-page-join" />';
+    await waitFor(() => expect(scroller.scrollLeft).toBe(0));
+    expect(manualScroll).toHaveBeenCalledOnce();
+
+    vi.spyOn(strip.querySelector('line')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(640, 0, 0, 0));
+    fireEvent.click(tabs[1]!);
+    expect(scroller.scrollLeft).toBe(640);
+    fireEvent.click(tabs[0]!);
+    expect(scroller.scrollLeft).toBe(0);
+    expect(manualScroll).toHaveBeenCalledTimes(3);
+  });
+
   it('switches both notation layouts and hides playheads while stopped or on a different grid page', () => {
     const app = render(<App />);
     press('Notation');
@@ -337,7 +366,7 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     let view = await openFullView();
     await waitFor(() => expect(bars()).toBe(1), { timeout: 10_000 });
     expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+    fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
     expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
     fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
