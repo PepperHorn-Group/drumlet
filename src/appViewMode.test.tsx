@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('view preference', () => {
-  it('defaults to Paged, accepts both modes, and ignores invalid or inaccessible storage', () => {
+  it('defaults to Vertical, accepts both modes, and ignores invalid or inaccessible storage', () => {
     expect(readViewMode()).toBe('paged');
     writeViewMode('endless');
     expect(readViewMode()).toBe('endless');
@@ -92,7 +92,7 @@ describe('App view mode', { timeout: 30_000 }, () => {
     render(<App />);
     expect(screen.getByLabelText('Endless').getAttribute('aria-pressed')).toBe('true');
     expect(transport.state?.playMode).toBe('groove');
-    press('Paged');
+    press('Vertical');
     expect(transport.state?.playMode).toBe('page');
     expect(document.querySelector('button[aria-label="Loop groove"]')).toBeNull();
     press(chainMode ? 'Chain mode' : 'Loop mode');
@@ -176,7 +176,7 @@ describe('App view mode', { timeout: 30_000 }, () => {
     expect(manualScroll).toHaveBeenCalledTimes(3);
   });
 
-  it('switches both notation layouts and hides playheads while stopped or on a different grid page', () => {
+  it('switches both notation layouts and hides playheads while stopped', () => {
     const app = render(<App />);
     press('Notation');
     const score = screen.getByTestId('notation');
@@ -187,16 +187,14 @@ describe('App view mode', { timeout: 30_000 }, () => {
     transport.position = { isPlaying: true, currentStep: 1, currentPlayPage: 1, currentGlobalStep: globalStep };
     app.rerender(<App />);
     expect(score.dataset.step).toBe(String(globalStep));
-    press('Paged');
+    press('Vertical');
     expect(score.dataset.layout).toBe('wrapped');
     expect(transport.state?.currentPageIndex).toBe(1);
     press('Switch to Grid Editor');
     expect(screen.getByTestId('paged-grid').dataset.step).toBe('1');
-    transport.position.currentPlayPage = 0;
+    transport.position.isPlaying = false;
     app.rerender(<App />);
     expect(screen.getByTestId('paged-grid').dataset.step).toBe('-1');
-
-    transport.position.isPlaying = false;
     press('Endless');
     expect(app.container.querySelector('.playhead-active')).toBeNull();
     press('Notation');
@@ -357,25 +355,22 @@ describe('Full view in the app', { timeout: 30_000 }, () => {
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
   });
 
-  it('shows and seeks in what will play: one page without chaining, the whole groove with it', async () => {
+  it('shows the whole groove from Vertical, whether it chains or not', async () => {
     const saved = JSON.parse(localStorage.getItem('drumlet-state-v2')!) as SequencerState;
     localStorage.setItem('drumlet-state-v2', JSON.stringify({ ...saved, currentPageIndex: 1, chainMode: false }));
-    const { stepsPerPage } = saved;
     render(<App />);
-    const bars = () => document.querySelectorAll('.full-view-row').length;
-    let view = await openFullView();
-    await waitFor(() => expect(bars()).toBe(1), { timeout: 10_000 });
-    expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
-    expect(transport.seek).toHaveBeenLastCalledWith(stepsPerPage);
-    fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
-    await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
-
-    press('Loop mode');
-    view = await openFullView();
-    await waitFor(() => expect(bars()).toBe(2), { timeout: 10_000 });
-    fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
-    expect(transport.seek).toHaveBeenLastCalledWith(0);
+    for (const mode of ['Loop mode', 'Chain mode']) {
+      const view = await openFullView();
+      await waitFor(() => expect(document.querySelectorAll('.full-view-row')).toHaveLength(2), { timeout: 10_000 });
+      expect(view.queryByRole('button', { name: 'Loop' })).toBeNull();
+      fireEvent.click(view.getByRole('button', { name: 'Bar 2, beat 1' }));
+      expect(transport.seek).toHaveBeenLastCalledWith(saved.stepsPerPage);
+      fireEvent.click(view.getByRole('button', { name: 'Bar 1, beat 1' }));
+      expect(transport.seek).toHaveBeenLastCalledWith(0);
+      fireEvent.click(view.getByRole('button', { name: 'Close full view' }));
+      await waitFor(() => expect(document.querySelector('dialog')).toBeNull(), { timeout: 10_000 });
+      press(mode);
+    }
   });
 
   it('puts the page and the start position back on closing, unless playing', async () => {

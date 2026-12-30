@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useGrooveLocked } from './GrooveLock.js';
 import Freeze from '../player/Freeze.js';
 import type { useFullView } from '../player/useFullView.js';
@@ -14,8 +14,6 @@ interface AppFullViewProps {
   name?: string;
   /** Its pages have the names from `labelPages`. */
   state: SequencerState;
-  /** Only the current page plays, so only that page shows. */
-  onePage: boolean;
   /** Step in the whole groove, or -1 when nothing plays. */
   step: number;
   isPlaying: boolean;
@@ -30,7 +28,7 @@ interface AppFullViewProps {
 }
 
 export default function AppFullView({
-  full, surface, drawings, name, state, onePage, step, isPlaying, display,
+  full, surface, drawings, name, state, step, isPlaying, display,
   setDisplay, setBpm, setLoop, onTogglePlay, onSeek, onClosing,
 }: AppFullViewProps) {
   const { both, View } = full;
@@ -62,12 +60,7 @@ export default function AppFullView({
   const groove = [name, ...state.pages.map(({ id }) => id)].join();
   useEffect(() => { surface.current?.style.removeProperty('min-height'); }, [surface, groove]);
 
-  const { currentPageIndex, stepsPerPage } = state;
-  const page = state.pages[currentPageIndex];
-  const pages = useMemo(() => onePage && page ? [page] : state.pages, [onePage, page, state.pages]);
-  const firstPage = onePage ? currentPageIndex : 0;
-  const firstStep = firstPage * stepsPerPage;
-  const viewStep = step - firstStep;
+  const trackCount = state.pages[state.currentPageIndex]?.tracks.length ?? 0;
 
   const playButton = (
     <button
@@ -95,7 +88,7 @@ export default function AppFullView({
           const shown = kind === full.shown;
           if (!shown && !both) return;
           // Underneath the view a drawing is made once and then left alone. A grid is made a track at a time.
-          const drawn = kind === 'notation' || full.gridTracks > (page?.tracks.length ?? 0);
+          const drawn = kind === 'notation' || full.gridTracks > trackCount;
           return (
             <div
               key={kind}
@@ -116,9 +109,9 @@ export default function AppFullView({
       {View && (
         <View
           name={name}
-          state={{ ...state, pages, currentPageIndex: onePage ? 0 : currentPageIndex }}
-          firstPage={firstPage}
-          step={step >= 0 && viewStep >= 0 && viewStep < pages.length * stepsPerPage ? viewStep : -1}
+          state={state}
+          firstPage={0}
+          step={step}
           isPlaying={isPlaying}
           display={display}
           playButton={playButton}
@@ -127,7 +120,7 @@ export default function AppFullView({
           setDisplay={setDisplay}
           setBpm={setBpm}
           setLoop={setLoop}
-          onSeek={target => onSeek(firstStep + target)}
+          onSeek={onSeek}
           onDrawn={full.drawInMessage}
           onClose={event => { onClosing(); full.close(event); }}
           onDismiss={full.dismiss}

@@ -47,6 +47,9 @@ import { useFullView } from './player/useFullView.js';
 
 const PAD_KEYS = ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';'];
 
+const soundKey = (t: Track) =>
+  `${t.id}:${t.sourceType}:${t.instrument}:${t.group}:${t.soundfontName}:${t.customSampleName}:${t.kitId}:${t.kitSample}`;
+
 function scrollToEndlessPage(view: HTMLElement, page: number): boolean {
   const scroller = view.querySelector<HTMLElement>('.endless-grid, .notation-endless-scroll');
   if (!scroller) return false;
@@ -122,6 +125,8 @@ function Drumlet() {
   const [embed] = useState(() => isEmbedMode());
   const [viewMode, setViewMode] = useState(() => embed ? 'paged' : readViewMode());
   const endless = viewMode === 'endless';
+  /** Every bar is on the page. The embed route keeps one, because its hosts fix its height. */
+  const vertical = !endless && !embed;
   const grooveSurfaceRef = useRef<HTMLDivElement>(null);
   const fullViewButtonRef = useRef<HTMLButtonElement>(null);
   const [pageJump, setPageJump] = useState<number | null>(null);
@@ -147,10 +152,30 @@ function Drumlet() {
     },
   };
 
+  /**
+   * In Vertical a person can edit one bar while Chain plays another. The transport goes by `currentPageIndex`, so it
+   * gets the page it plays, which this holds, and the selection stays put. Null while the two are the same.
+   */
+  const chainPageRef = useRef<number | null>(null);
+  const transportRef = useRef<SequencerState>(state);
+  transportRef.current = {
+    ...stateRef.current,
+    get currentPageIndex() { return chainPageRef.current ?? state.currentPageIndex; },
+    _onPageAdvance: (nextPage: number) => {
+      if (chainPageRef.current === null) dispatch({ type: 'FOLLOW_PAGE', pageIndex: nextPage });
+      else chainPageRef.current = nextPage;
+    },
+  };
+
   const setLocked = useCallback((claimed: boolean) => dispatch({ type: 'SET_LOCKED', locked: claimed }), [dispatch]);
-  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop, run } = useRunTransport(stateRef, audioEngine, setLocked);
+  const { isPlaying, currentStep, currentGlobalStep, currentPlayPage, seek, toggle, stop, run } = useRunTransport(transportRef, audioEngine, setLocked);
   const playingGlobalStep = isPlaying ? currentGlobalStep : -1;
-  const pagedGridStep = isPlaying && currentPlayPage === state.currentPageIndex ? currentStep : -1;
+  const pagedGridStep = isPlaying && (vertical || currentPlayPage === state.currentPageIndex) ? currentStep : -1;
+  // A challenge moves the selection itself, and nobody can edit during one.
+  const chained = vertical && state.chainMode && !locked && isPlaying;
+  useLayoutEffect(() => {
+    chainPageRef.current = chained ? chainPageRef.current ?? stateRef.current.currentPageIndex : null;
+  }, [chained]);
   const loopGroove = state.loopGroove ?? true;
 
   /** Closing the full view can hold the page at the height of the last drawing. */
@@ -167,8 +192,65 @@ function Drumlet() {
     setSelectedStep(null);
     dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
     dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
-    if (endless) setPageJump(pageIndex);
-  }, [dispatch, endless, releaseSurfaceHeight]);
+    if (chainPageRef.current !== null) chainPageRef.current = pageIndex;
+    if (endless || vertical) setPageJump(pageIndex);
+  }, [dispatch, endless, vertical, releaseSurfaceHeight]);
+
+  /** For a touch in a bar. It isn't an undo step, and it leaves the music alone while Chain plays. */
+  const selectPage = useCallback((pageIndex: number) => {
+    settleViewRef.current();
+    if (pageIndex === stateRef.current.currentPageIndex) return;
+    setSelectedStep(null);
+    dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
+    dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
+  }, [dispatch]);
+  const handleSelectStep = useCallback((pageIndex: number, step: number | null) => {
+    selectPage(pageIndex);
+    setSelectedStep(step);
+  }, [selectPage]);
+  const handleJumped = useCallback(() => setPageJump(null), []);
+
+  /** Undo brings back the page that was selected at the time. In Vertical it puts back only the edit. */
+  const placeBeforeUndo = useRef<{ pageId: string | undefined; cell: CellRef | null }>(null);
+  const holdPlace = useCallback(() => {
+    if (!vertical) return;
+    const { pages, currentPageIndex, activeCell: cell } = stateRef.current;
+    placeBeforeUndo.current = { pageId: pages[currentPageIndex]?.id, cell };
+  }, [vertical]);
+  const handleUndo = useCallback(() => {
+    if (!canUndo || locked) return;
+    holdPlace();
+    undo();
+  }, [canUndo, locked, holdPlace, undo]);
+  const handleRedo = useCallback(() => {
+    if (!canRedo || locked) return;
+    holdPlace();
+    redo();
+  }, [canRedo, locked, holdPlace, redo]);
+  useLayoutEffect(() => {
+    const place = placeBeforeUndo.current;
+    placeBeforeUndo.current = null;
+    const pageIndex = place ? state.pages.findIndex(({ id }) => id === place.pageId) : -1;
+    if (!place || pageIndex < 0) return;
+    if (pageIndex !== state.currentPageIndex) dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
+    const { cell } = place;
+    const there = cell && state.pages[pageIndex]?.tracks[cell.trackIndex]?.steps[cell.stepIndex] !== undefined;
+    dispatch({ type: 'SET_ACTIVE_CELL', cell: there ? cell : null });
+  }, [state, dispatch]);
+
+  const handleRemovePage = (pageIndex: number) => {
+    settleViewRef.current();
+    const selected = stateRef.current.currentPageIndex;
+    dispatch({ type: 'REMOVE_PAGE', pageIndex });
+    if (!vertical) return;
+    // The bars after it move up. The same one stays selected, and the same one plays.
+    if (pageIndex < selected) dispatch({ type: 'SET_CURRENT_PAGE', pageIndex: selected - 1 });
+    else if (pageIndex === selected) {
+      setSelectedStep(null);
+      dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
+    }
+    if (chainPageRef.current !== null && pageIndex < chainPageRef.current) chainPageRef.current -= 1;
+  };
 
   useEffect(() => {
     const view = grooveSurfaceRef.current;
@@ -191,6 +273,8 @@ function Drumlet() {
   const handleViewModeChange = (mode: ViewMode) => {
     if (mode === viewMode) return;
     releaseSurfaceHeight();
+    // The music goes on from the bar it's in, and Endless takes that from the selection.
+    if (chainPageRef.current !== null) dispatch({ type: 'FOLLOW_PAGE', pageIndex: chainPageRef.current });
     if (mode === 'paged' && isPlaying && currentPlayPage >= 0 && currentPlayPage < state.pages.length) {
       dispatch({ type: 'FOLLOW_PAGE', pageIndex: currentPlayPage });
     }
@@ -204,13 +288,8 @@ function Drumlet() {
   const handleToggleGrooveLoop = () => dispatch({ type: 'SET_LOOP_GROOVE', loopGroove: !loopGroove });
 
   const handleEndlessToggleStep = useCallback((pageIndex: number, trackIndex: number, stepIndex: number) => {
-    settleViewRef.current();
-    // TOGGLE_CELL addresses the selected page. Selecting it is not an undo step.
-    if (pageIndex !== stateRef.current.currentPageIndex) {
-      setSelectedStep(null);
-      dispatch({ type: 'SET_ACTIVE_CELL', cell: null });
-      dispatch({ type: 'SET_CURRENT_PAGE', pageIndex });
-    }
+    // TOGGLE_CELL addresses the selected page.
+    selectPage(pageIndex);
     const armed = stateRef.current.pendingSplit;
     const step = stateRef.current.pages[pageIndex]?.tracks[trackIndex]?.steps[stepIndex];
     if (armed != null && !isMulti(step)) {
@@ -218,11 +297,15 @@ function Drumlet() {
       return;
     }
     dispatch({ type: 'TOGGLE_CELL', trackIndex, stepIndex });
-  }, [dispatch]);
+  }, [dispatch, selectPage]);
 
   const handleSetSticking = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, sticking: Sticking) => {
     dispatch({ type: 'SET_STICKING', pageIndex, trackIndex, stepIndex, sticking });
   }, [dispatch]);
+  const handleGridSticking = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, sticking: Sticking) => {
+    selectPage(pageIndex);
+    handleSetSticking(pageIndex, trackIndex, stepIndex, sticking);
+  }, [selectPage, handleSetSticking]);
 
   const library = useLibraryActions({ state, dispatch, stop, userLibrary });
   const {
@@ -248,7 +331,7 @@ function Drumlet() {
   });
   /** Behind the view, a new grid grows by a track per frame. */
   const fullViewTracks = fullView.gridTracks;
-  const endlessPages = useMemo(() => fullViewTracks === Infinity
+  const drawnPages = useMemo(() => fullViewTracks === Infinity
     ? pages
     : pages.map(page => ({ ...page, tracks: page.tracks.slice(0, fullViewTracks) })), [pages, fullViewTracks]);
   const fullViewOpen = fullView.View !== undefined;
@@ -336,19 +419,24 @@ function Drumlet() {
     activePadTimeoutsRef.current.set(trackId, timerId);
   }, []);
 
-  const trackSoundKey = currentPage
-    ? currentPage.tracks
-        .map((t) => `${t.id}:${t.sourceType}:${t.instrument}:${t.group}:${t.soundfontName}:${t.customSampleName}:${t.kitId}:${t.kitSample}`)
-        .join(',')
-    : '';
+  /** While Chain plays, the bars that come up need their sounds too, such as one that was just added. */
+  const soundTracks = useMemo(
+    () => (chained ? state.pages : state.pages.slice(state.currentPageIndex, state.currentPageIndex + 1)).flatMap(({ tracks }) => tracks),
+    [chained, state.pages, state.currentPageIndex],
+  );
+  const trackSoundKey = useMemo(() => soundTracks.map(soundKey).join(','), [soundTracks]);
+  const soundTracksRef = useRef(soundTracks);
+  useLayoutEffect(() => { soundTracksRef.current = soundTracks; });
+  /** What each track was last loaded with, so that a long groove isn't gone through again for one new bar. */
+  const loadedSoundsRef = useRef(new Map<string, string>());
 
   const loadTrackInstrument = audioEngine.loadTrackInstrument;
   useEffect(() => {
     if (!trackSoundKey || !audioStarted) return;
     let cancelled = false;
 
-    const tracks = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks;
-    if (!tracks) return;
+    const loaded = loadedSoundsRef.current;
+    const tracks = soundTracksRef.current.filter((track) => loaded.get(track.id) !== soundKey(track));
 
     const loadAll = async () => {
       for (const track of tracks) {
@@ -361,7 +449,7 @@ function Drumlet() {
         const trackWithBuffer = buffer
           ? { ...track, _audioBuffer: buffer }
           : track;
-        await loadTrackInstrument(trackWithBuffer);
+        if (await loadTrackInstrument(trackWithBuffer)) loaded.set(track.id, soundKey(track));
         if (!cancelled) {
           setLoadingTracks((prev) => {
             if (!prev.has(track.id)) return prev;
@@ -384,11 +472,21 @@ function Drumlet() {
     setAudioStarted(true);
   }, [audioEngine]);
 
-  const handleToggleCell = useCallback((trackIndex: number, stepIndex: number, isRightClick?: boolean) => {
+  /** The track to preview a pad with. A bar's own sounds load once it's selected, and every bar has the same ones. */
+  const voiceFor = useCallback((pageIndex: number, trackIndex: number) => {
+    const { pages } = stateRef.current;
+    const loaded = (track?: Track) => track && audioEngine.instrumentsRef.current.has(track.id) ? track : undefined;
+    const own = pages[pageIndex]?.tracks[trackIndex];
+    if (!own || loaded(own)) return own;
+    return pages.map(({ tracks }) => loaded(tracks[trackIndex])).find((track) => track?.name === own.name);
+  }, [audioEngine]);
+
+  const handleToggleCell = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, isRightClick?: boolean) => {
     startAudioIfNeeded();
-    const page = stateRef.current.pages[stateRef.current.currentPageIndex];
-    const track = page?.tracks[trackIndex];
-    const stepData: Step | undefined = track?.steps[stepIndex];
+    // The actions below address the selected page. The state read here is from before it was selected.
+    selectPage(pageIndex);
+    const track = voiceFor(pageIndex, trackIndex);
+    const stepData: Step | undefined = stateRef.current.pages[pageIndex]?.tracks[trackIndex]?.steps[stepIndex];
 
     if (isRightClick) {
       dispatch({ type: 'SET_CELL', trackIndex, stepIndex, velocity: 0 });
@@ -415,17 +513,17 @@ function Drumlet() {
         audioEngine.triggerNote(track, newVel, audioEngine.getContext().currentTime + 0.01, track.velMode || 3);
       }
     }
-  }, [dispatch, previewMode, audioEngine, startAudioIfNeeded]);
+  }, [dispatch, previewMode, audioEngine, startAudioIfNeeded, selectPage, voiceFor]);
 
-  const handleToggleSubStep = useCallback((trackIndex: number, stepIndex: number, subIndex: number) => {
+  const handleToggleSubStep = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, subIndex: number) => {
     startAudioIfNeeded();
+    selectPage(pageIndex);
     dispatch({ type: 'TOGGLE_SUBSTEP', trackIndex, stepIndex, subIndex });
 
     if (previewMode) {
-      const page = stateRef.current.pages[stateRef.current.currentPageIndex];
-      const track = page?.tracks[trackIndex];
+      const track = voiceFor(pageIndex, trackIndex);
       if (track && audioEngine.instrumentsRef.current.has(track.id)) {
-        const stepData = track.steps[stepIndex];
+        const stepData = stateRef.current.pages[pageIndex]?.tracks[trackIndex]?.steps[stepIndex];
         if (stepData === undefined) return;
         const effective = effectiveStep(stepData);
         if (isSplit(effective)) {
@@ -437,19 +535,22 @@ function Drumlet() {
         }
       }
     }
-  }, [dispatch, previewMode, audioEngine, startAudioIfNeeded]);
+  }, [dispatch, previewMode, audioEngine, startAudioIfNeeded, selectPage, voiceFor]);
 
-  const handleClearSubStep = useCallback((trackIndex: number, stepIndex: number, subIndex: number) => {
+  const handleClearSubStep = useCallback((pageIndex: number, trackIndex: number, stepIndex: number, subIndex: number) => {
+    selectPage(pageIndex);
     dispatch({ type: 'SET_SUBSTEP', trackIndex, stepIndex, subIndex, velocity: 0 });
-  }, [dispatch]);
+  }, [dispatch, selectPage]);
 
   const handleChangeProp = useCallback((trackIndex: number, prop: keyof Track, value: unknown) => {
     dispatch({ type: 'SET_TRACK_PROP', trackIndex, prop, value: value as Track[keyof Track] });
 
-    const track = stateRef.current.pages[stateRef.current.currentPageIndex]?.tracks[trackIndex];
-    if (!track) return;
-    if (prop === 'volume') audioEngine.updateTrackVolume(track.id, value as number);
-    if (prop === 'reverb') audioEngine.updateTrackReverb(track.id, value as number);
+    // Each page can have a sound of its own for the track, and Chain has them all loaded.
+    for (const id of new Set(stateRef.current.pages.map(({ tracks }) => tracks[trackIndex]?.id))) {
+      if (!id) continue;
+      if (prop === 'volume') audioEngine.updateTrackVolume(id, value as number);
+      if (prop === 'reverb') audioEngine.updateTrackReverb(id, value as number);
+    }
   }, [dispatch, audioEngine]);
 
   const handleChangeSource = useCallback((trackIndex: number, sourceConfig: SoundSourceConfig) => {
@@ -509,8 +610,8 @@ function Drumlet() {
       await startAudioIfNeeded();
 
       if (!isPlaying) {
-        const { pages, currentPageIndex, playMode } = stateRef.current;
-        const tracks = playMode === 'groove'
+        const { pages, currentPageIndex, playMode, chainMode } = stateRef.current;
+        const tracks = playMode === 'groove' || (vertical && chainMode)
           ? [...new Map(pages.flatMap((page) => page.tracks.map((track) => [track.id, track] as const))).values()]
           : pages[currentPageIndex]?.tracks ?? [];
         console.log('[app] Verifying', tracks.length, 'instruments before play...');
@@ -524,7 +625,7 @@ function Drumlet() {
     } catch (err) {
       console.error('[app] handlePlay failed:', err);
     }
-  }, [isPlaying, loadInstruments, run, toggle, startAudioIfNeeded]);
+  }, [isPlaying, loadInstruments, run, toggle, startAudioIfNeeded, vertical]);
 
   /** A run scores every note it plays, so it can't go on without a sound, as Play can. */
   const loadRunInstruments = useCallback(async (tracks: Track[]) => {
@@ -589,24 +690,31 @@ function Drumlet() {
         return;
       }
 
-      customBuffersRef.current.set(track.id, audioBuffer);
+      // The sound is for this track on every page, and the pages can have their own ids for it.
+      const index = tracks.indexOf(track);
+      const everywhere = stateRef.current.pages.flatMap((page) => page.tracks[index] ?? []);
+      for (const { id } of everywhere) customBuffersRef.current.set(id, audioBuffer);
 
       const name = file.name.replace(/\.[^.]+$/, '');
       dispatch({
         type: 'SET_TRACK_SOURCE',
-        trackIndex: tracks.indexOf(track),
+        trackIndex: index,
         sourceType: 'custom',
         customSampleName: file.name,
         name,
       });
 
-      await audioEngine.loadTrackInstrument({
-        ...track,
-        sourceType: 'custom',
-        customSampleName: file.name,
-        name,
-        _audioBuffer: audioBuffer,
-      });
+      const others = everywhere.filter(({ id }) => id !== track.id && audioEngine.instrumentsRef.current.has(id));
+      for (const { id } of [track, ...others]) {
+        await audioEngine.loadTrackInstrument({
+          ...track,
+          id,
+          sourceType: 'custom',
+          customSampleName: file.name,
+          name,
+          _audioBuffer: audioBuffer,
+        });
+      }
     } catch (err) {
       console.error('Failed to load sample:', err);
     } finally {
@@ -679,6 +787,7 @@ function Drumlet() {
 
   const [deleteTrackMode, setDeleteTrackMode] = useState(false);
   const [pendingDeleteTrackIndex, setPendingDeleteTrackIndex] = useState<number | null>(null);
+  const handleToggleDeleteMode = useCallback(() => setDeleteTrackMode((on) => !on), []);
 
   const cellClipboardRef = useRef<Step | null>(null);
   const [hasClipboard, setHasClipboard] = useState(false);
@@ -819,12 +928,12 @@ function Drumlet() {
         const key = e.key.toLowerCase();
         if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
-          undo();
+          handleUndo();
           return;
         }
         if ((key === 'z' && e.shiftKey) || key === 'y') {
           e.preventDefault();
-          redo();
+          handleRedo();
           return;
         }
         if (key === 'c' && stateRef.current.activeCell) {
@@ -886,8 +995,8 @@ function Drumlet() {
     state.bpm,
     state.pages.length,
     toggle,
-    undo,
-    redo,
+    handleUndo,
+    handleRedo,
     handleCopyCell,
     handleCutCell,
     handlePasteCell,
@@ -1401,10 +1510,7 @@ function Drumlet() {
           sectionHeadings={currentPage?.sectionHeadings}
           onSetPage={handleSetPage}
           onAddPage={() => dispatch({ type: 'ADD_PAGE' })}
-          onRemovePage={(i) => {
-            settleViewRef.current();
-            dispatch({ type: 'REMOVE_PAGE', pageIndex: i });
-          }}
+          onRemovePage={handleRemovePage}
           onSetStepsPerPage={(n) => dispatch({ type: 'SET_STEPS_PER_PAGE', stepsPerPage: n })}
           onSetSplitMode={handlePickSplit}
           onClearPage={() => dispatch({ type: 'CLEAR_PAGE' })}
@@ -1420,8 +1526,8 @@ function Drumlet() {
           fullViewButtonRef={fullViewButtonRef}
           canUndo={canUndo}
           canRedo={canRedo}
-          onUndo={undo}
-          onRedo={redo}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
         />
       </div>
 
@@ -1471,7 +1577,6 @@ function Drumlet() {
           surface={grooveSurfaceRef}
           name={activePreset?.name && activePreset.name !== 'Untitled' ? activePreset.name : undefined}
           state={{ ...state, pages }}
-          onePage={!endless && !state.chainMode}
           step={playingGlobalStep}
           isPlaying={isPlaying}
           display={notationView ? 'notation' : 'grid'}
@@ -1503,7 +1608,7 @@ function Drumlet() {
               <div className={`grid-wrap ${playMode ? 'pb-28' : ''}`}>
                 {endless ? (
                   <EndlessGrid
-                    pages={endlessPages}
+                    pages={drawnPages}
                     stepsPerPage={state.stepsPerPage}
                     noteValue={state.noteValue}
                     stepValue={state.stepValue}
@@ -1518,25 +1623,31 @@ function Drumlet() {
                   />
                 ) : (
                   <Grid
-                    tracks={fullViewTracks === Infinity ? currentPage.tracks : currentPage.tracks.slice(0, fullViewTracks)}
-                    pageIndex={state.currentPageIndex}
+                    pages={drawnPages}
+                    currentPageIndex={state.currentPageIndex}
+                    onePage={embed}
+                    playPage={isPlaying ? currentPlayPage : -1}
                     currentStep={pagedGridStep}
+                    isPlaying={isPlaying}
+                    chained={state.chainMode}
+                    jumpTo={pageJump}
+                    onJumped={handleJumped}
                     stepsPerPage={state.stepsPerPage}
                     noteValue={state.noteValue}
                     stepValue={state.stepValue}
                     beatsPerBar={state.beatsPerBar}
                     selectedStep={selectedStep}
-                    onSelectStep={playMode ? undefined : setSelectedStep}
-                    sectionHeadings={currentPage.sectionHeadings}
                     activeCell={activeCell}
-                    onAddSectionHeading={(step, label) => dispatch({ type: 'ADD_SECTION_HEADING', step, label })}
-                    onUpdateSectionHeading={(id, label) => dispatch({ type: 'UPDATE_SECTION_HEADING', id, label })}
-                    onMoveSectionHeading={(id, step) => dispatch({ type: 'MOVE_SECTION_HEADING', id, step })}
-                    onRemoveSectionHeading={(id) => dispatch({ type: 'REMOVE_SECTION_HEADING', id })}
-                    onToggleCell={playMode ? () => {} : handleToggleCell}
-                    onSetSticking={playMode ? undefined : handleSetSticking}
-                    onToggleSubStep={playMode ? () => {} : handleToggleSubStep}
-                    onClearSubStep={playMode ? () => {} : handleClearSubStep}
+                    onSelectPage={selectPage}
+                    onSelectStep={playMode ? undefined : handleSelectStep}
+                    onAddSectionHeading={(page, step, label) => { selectPage(page); dispatch({ type: 'ADD_SECTION_HEADING', step, label }); }}
+                    onUpdateSectionHeading={(page, id, label) => { selectPage(page); dispatch({ type: 'UPDATE_SECTION_HEADING', id, label }); }}
+                    onMoveSectionHeading={(page, id, step) => { selectPage(page); dispatch({ type: 'MOVE_SECTION_HEADING', id, step }); }}
+                    onRemoveSectionHeading={(page, id) => { selectPage(page); dispatch({ type: 'REMOVE_SECTION_HEADING', id }); }}
+                    onToggleCell={playMode ? selectPage : handleToggleCell}
+                    onSetSticking={playMode ? undefined : handleGridSticking}
+                    onToggleSubStep={playMode ? selectPage : handleToggleSubStep}
+                    onClearSubStep={playMode ? selectPage : handleClearSubStep}
                     onChangeProp={playMode && !locked ? () => {} : handleChangeProp}
                     onChangeVelMode={playMode ? () => {} : handleChangeVelMode}
                     onAddTrack={playMode ? undefined : () => dispatch({ type: 'ADD_TRACK' })}
@@ -1544,7 +1655,7 @@ function Drumlet() {
                     onOpenSoundPicker={playMode ? () => {} : handleOpenSoundPicker}
                     onDrop={playMode && !locked ? () => {} : handleDrop}
                     deleteMode={!playMode && deleteTrackMode}
-                    onToggleDeleteMode={playMode ? undefined : () => setDeleteTrackMode((v) => !v)}
+                    onToggleDeleteMode={playMode ? undefined : handleToggleDeleteMode}
                     onPickTrackForDelete={playMode ? undefined : (i) => setPendingDeleteTrackIndex(i)}
                     canCopy={!playMode && activeCell != null}
                     canPaste={!playMode && activeCell != null && hasClipboard}

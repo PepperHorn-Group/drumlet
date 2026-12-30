@@ -9,7 +9,7 @@ import type { ViewMode } from '../state/viewMode.js';
 
 const SPLIT_OPTIONS: (SplitCount | null)[] = [null, 2, 3, 4];
 const SPLIT_LABELS: Record<string, string> = { 'null': '\u2014', '2': '2', '3': '3', '4': '4' };
-const VIEW_MODES = [['paged', 'Paged'], ['endless', 'Endless']] as const;
+const VIEW_MODES = [['paged', 'Vertical'], ['endless', 'Endless']] as const;
 
 const PAGINATION_THRESHOLD = 10;
 
@@ -216,7 +216,7 @@ function PageTabs({
               <span className="page-tabs-view-label md:hidden">{label}</span>
               <svg className="page-tabs-view-icon hidden md:block" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {mode === 'paged'
-                  ? <path d="M3.5 2.5h8l3 3v10h-11zM11.5 2.5v3h3M6 8.5h6M6 11.5h6" />
+                  ? <path d="M2 2.5h14v5H2zM2 10.5h14v5H2zM6 4.25v1.5M9 4.25v1.5M12 4.25v1.5M6 12.25v1.5M9 12.25v1.5M12 12.25v1.5" />
                   : <path d="M2 5.5h14v7H2zM6 7.75v2.5M9 7.75v2.5M12 7.75v2.5M4 3.5 2 5.5l2 2M14 10.5l2 2-2 2" />}
               </svg>
             </button>
