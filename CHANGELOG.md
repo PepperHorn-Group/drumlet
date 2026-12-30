@@ -6,6 +6,8 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- After a pad challenge ends, Drumlet returns to the mode you were using before
+  it started.
 - The app, the player and the editor say "Bar 3" where they said "Page 3", or
   "Bars 5–6" when a tab holds two bars. The numbers follow on after a bar is added
   or removed. Names of your own, such as "Verse", stay. Saved grooves and share

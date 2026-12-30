@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioEngineApi } from '../audio/useAudioEngine.js';
 import { audioFollowCorePlugin, type AudioFollowSession, type CreateSessionOptions } from '../plugins/audioFollowCore.js';
@@ -27,10 +27,11 @@ interface Options {
   changes?: Partial<SequencerState>;
   /** In seconds, as the browser reports it. */
   outputLatency?: number;
+  initialPlayMode?: boolean;
 }
 
 /** 4/4 with a hit on each beat unless told otherwise, played by the real transport on a fake clock. */
-function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) {
+function setup({ bars = [BAR], changes = {}, outputLatency = 0, initialPlayMode = false }: Options = {}) {
   const base = createInitialState();
   const initial: SequencerState = {
     ...base, bpm: 120, stepValue: '1/16', stepsPerPage: 16, swing: 0, humanize: 0, currentPageIndex: 0,
@@ -98,9 +99,15 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
   } as unknown as AudioEngineApi;
   const loadInstruments = vi.fn(async (tracks: Track[]): Promise<unknown[]> => tracks.map(() => ({})));
   const onClaimChange = vi.fn();
+  const onSessionModeChange = vi.fn();
 
   const hook = renderHook(() => {
     const [state, setState] = useState(initial);
+    const [playMode, choosePlayMode] = useState(initialPlayMode);
+    const setPlayMode = useCallback((mode: boolean) => {
+      onSessionModeChange(mode);
+      choosePlayMode(mode);
+    }, []);
     const stateRef = useRef(state);
     stateRef.current = {
       ...state,
@@ -110,9 +117,9 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     const session = usePluginSession({
       audioEngine: engine, audioFollowCore: audioFollowCorePlugin as never, state, endless: state.playMode === 'groove',
       isPlaying: transport.isPlaying, stop: transport.stop, run: transport.run, loadInstruments,
-      activePreset: null, setPlayMode: vi.fn(),
+      activePreset: null, playMode, setPlayMode,
     });
-    return { transport, session, state, count: useCount(session.pluginCountIn) };
+    return { transport, session, state, playMode, choosePlayMode, count: useCount(session.pluginCountIn) };
   });
   act(() => hook.result.current.session.openPluginModal(PRACTICE_PLUGIN_ID));
   const heard = (since: number) => submitted
@@ -123,6 +130,7 @@ function setup({ bars = [BAR], changes = {}, outputLatency = 0 }: Options = {}) 
     engine,
     loadInstruments,
     onClaimChange,
+    onSessionModeChange,
     unmount: hook.unmount,
     now,
     view: () => hook.result.current,
@@ -146,6 +154,82 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('pad mode during a challenge', () => {
+  it('restores Edit as soon as results show, including after Retry and another Start', async () => {
+    const app = setup();
+    for (const start of [
+      app.start,
+      () => act(async () => app.view().session.handleRetryPlugin()),
+      app.start,
+    ]) {
+      await start();
+      expect(app.view().playMode).toBe(true);
+      await wait(COUNT_IN + RUN + 500);
+      expect(app.view().session).toMatchObject({ pluginStatus: 'results', pluginResult: { accuracy: 0 } });
+      expect(app.view().playMode).toBe(false);
+    }
+    act(() => app.view().session.closePluginModal());
+    expect(app.view().playMode).toBe(false);
+  });
+
+  it('keeps Pads when the player was already using them', async () => {
+    const app = setup({ initialPlayMode: true });
+    await app.start();
+    await wait(COUNT_IN + RUN + 500);
+    expect(app.view().session.pluginStatus).toBe('results');
+    expect(app.view().playMode).toBe(true);
+    expect(app.onSessionModeChange).not.toHaveBeenCalled();
+  });
+
+  it.each([200, COUNT_IN + 700])('restores Edit when stopped after %i ms', async (ms) => {
+    const app = setup();
+    await app.start();
+    await wait(ms);
+    expect(app.view().playMode).toBe(true);
+    act(() => app.view().session.stopPluginSession());
+    expect(app.view().session.pluginStatus).toBe('setup');
+    expect(app.view().playMode).toBe(false);
+  });
+
+  it('restores Edit when the sounds fail to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = setup();
+    app.loadInstruments.mockRejectedValueOnce(new Error('offline'));
+    await app.start();
+    expect(app.view().session.pluginError).toMatch(/sounds didn’t load/);
+    expect(app.onSessionModeChange.mock.calls).toEqual([[true], [false]]);
+    expect(app.view().playMode).toBe(false);
+  });
+
+  it('restores Edit when the plugin closes during a run', async () => {
+    const app = setup();
+    await app.start();
+    await wait(COUNT_IN + 700);
+    act(() => app.view().session.closePluginModal());
+    expect(app.view().session.pluginOpen).toBe(false);
+    expect(app.view().playMode).toBe(false);
+  });
+
+  it('restores Edit when the plugin hook is unmounted', async () => {
+    const app = setup();
+    await app.start();
+    app.unmount();
+    expect(app.onSessionModeChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('keeps the mode the player chooses during the run', async () => {
+    const app = setup();
+    await app.start();
+    await wait(COUNT_IN + 200);
+    act(() => app.view().choosePlayMode(false));
+    act(() => app.view().choosePlayMode(true));
+    await wait(RUN + 500);
+    expect(app.view().session.pluginStatus).toBe('results');
+    expect(app.view().playMode).toBe(true);
+    expect(app.onSessionModeChange.mock.calls).toEqual([[true]]);
+  });
 });
 
 describe('the rhythm of a run', () => {

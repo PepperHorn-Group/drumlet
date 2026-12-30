@@ -537,7 +537,7 @@ function Drumlet() {
 
   const plugin = usePluginSession({
     audioEngine, audioFollowCore: audioFollowCore as never, state, endless,
-    isPlaying, stop, run, loadInstruments: loadRunInstruments, activePreset, setPlayMode,
+    isPlaying, stop, run, loadInstruments: loadRunInstruments, activePreset, playMode, setPlayMode,
   });
   const {
     pluginOpen, selectedModeId, pluginSourceItem, pluginStatus, pluginPreparing, pluginCountIn,
