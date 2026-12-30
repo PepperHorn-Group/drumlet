@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState, useCallback, useEffect, type MutableRefObject } from 'react';
 import { NOTE_VALUES } from '../state/sequencerReducer.js';
-import type { SequencerState } from '../state/sequencerReducer.js';
+import type { Page, SequencerState } from '../state/sequencerReducer.js';
 import { effectiveStep } from '../util/stepHelpers.js';
 import type { AudioEngineApi } from './useAudioEngine.js';
 import { advancePosition, fromGlobalStep, toGlobalStep, type PlayMode } from './playPosition.js';
@@ -29,6 +29,12 @@ function toVisualPosition(pos: Position, { stepsPerPage, pages }: SequencerState
   return { ...pos, globalStep: toGlobalStep(pos.page, pos.step, stepsPerPage), id: pages[pos.page]?.id };
 }
 
+/** Where the page with this id is now. If it's gone, `index` stands, and the page that took its place plays. */
+export function findPage(pages: Page[], index: number, id: string | undefined): number {
+  const found = pages.findIndex((page) => page.id === id);
+  return found < 0 || pages[index]?.id === id ? index : found;
+}
+
 export function useTransport(
   stateRef: MutableRefObject<SequencerState>,
   audioEngine: AudioEngineApi,
@@ -41,9 +47,11 @@ export function useTransport(
   const nextPositionRef = useRef<Position | null>(null);
   const activeModeRef = useRef<PlayMode>('page');
   const selectedPageRef = useRef(0);
+  /** The pages that the two refs above go by. */
+  const pagesRef = useRef<Page[]>([]);
   const nextStepTimeRef = useRef(0);
   const endTimeRef = useRef<number | null>(null);
-  const visualQueueRef = useRef<{ position: VisualPosition; time: number }[]>([]);
+  const visualQueueRef = useRef<(VisualPosition & { time: number })[]>([]);
   const visualPositionRef = useRef<VisualPosition | null>(null);
   const schedulerIdRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const rafIdRef = useRef<number | null>(null);
@@ -51,7 +59,7 @@ export function useTransport(
 
   const { getContext, ensureRunning, triggerNote } = audioEngine;
 
-  const clearPlayback = useCallback(() => {
+  const stop = useCallback((): void => {
     playRequestRef.current = null;
     nextPositionRef.current = null;
     endTimeRef.current = null;
@@ -66,13 +74,10 @@ export function useTransport(
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
-  }, []);
 
-  const stop = useCallback((): void => {
-    clearPlayback();
     setIsPlaying(false);
     setPosition(null);
-  }, [clearPlayback]);
+  }, []);
 
   const endPlayback = useCallback(() => {
     stop();
@@ -89,9 +94,12 @@ export function useTransport(
 
     const cursor = nextPositionRef.current;
     if (!cursor) return;
+    // Pages can move while the groove plays. The next step stays with its page, and so does the selection.
+    const pageNow = (index: number) => findPage(state.pages, index, pagesRef.current[index]?.id);
+    const cursorPage = pageNow(cursor.page);
     const mode = state.playMode ?? 'page';
     const modeChanged = activeModeRef.current !== mode;
-    const cursorPageRemoved = cursor.page > lastPage;
+    const cursorPageRemoved = cursorPage > lastPage;
     const ctx = getContext();
     const endTime = endTimeRef.current;
     if (endTime !== null && !modeChanged && !cursorPageRemoved) {
@@ -102,15 +110,14 @@ export function useTransport(
     const selected = state.currentPageIndex;
     const followSelection = modeChanged
       ? mode === 'groove'
-      : mode === 'page' && selectedPageRef.current !== selected;
-    const pageIndex = Math.min(followSelection ? selected : cursor.page, lastPage);
+      : mode === 'page' && pageNow(selectedPageRef.current) !== selected;
+    const pageIndex = Math.min(followSelection ? selected : cursorPage, lastPage);
     activeModeRef.current = mode;
-    selectedPageRef.current = selected;
-    if (endTime !== null || pageIndex !== cursor.page) {
-      // If the final step was already submitted, continue at the next page boundary.
-      nextPositionRef.current = { page: pageIndex, step: endTime === null ? cursor.step : 0 };
-      endTimeRef.current = null;
-    }
+    pagesRef.current = state.pages;
+    // If the final step was already submitted, continue at the next page boundary.
+    const start = { page: pageIndex, step: endTime === null ? cursor.step : 0 };
+    nextPositionRef.current = start;
+    endTimeRef.current = null;
     if (mode === 'page' && (modeChanged || (cursorPageRemoved && pageIndex !== selected))) {
       state._onPageAdvance?.(pageIndex);
     }
@@ -123,16 +130,21 @@ export function useTransport(
       loop: state.loopGroove ?? true,
     };
 
-    // A resize can strand the next unscheduled step past the new end.
-    if (endTime === null && cursor.step >= settings.stepsPerPage) {
-      const next = advancePosition({ page: pageIndex, step: settings.stepsPerPage - 1 }, settings);
+    /** False after the groove's last step. */
+    const advance = (from: Position): boolean => {
+      const next = advancePosition(from, settings);
       if (!next) {
+        // The scheduler submits notes ahead of time. Let the final step play out.
         endTimeRef.current = nextStepTimeRef.current;
-        return;
+        return false;
       }
       nextPositionRef.current = next;
-      if (mode === 'page' && next.page !== pageIndex) state._onPageAdvance?.(next.page);
-    }
+      if (mode === 'page' && next.page !== from.page) state._onPageAdvance?.(next.page);
+      return true;
+    };
+
+    // A resize can strand the next unscheduled step past the new end.
+    if (start.step >= state.stepsPerPage && !advance(start)) return;
 
     const bpm = state.bpm || 120;
     const beatNv = NOTE_VALUES.find((n) => n.key === state.noteValue) ?? NOTE_VALUES[3];
@@ -150,41 +162,26 @@ export function useTransport(
       if (!page) break;
       const { step } = pos;
 
-      let swingOffset = 0;
-      if ((state.swing || 0) > 0) {
-        const swingTarget = state.swingTarget || '8th';
-        let applySwing = false;
-        if (swingTarget === '8th') {
-          applySwing = step % 2 === 1;
-        } else if (stepsPerBeat >= 4) {
-          const posInBeat = step % stepsPerBeat;
-          applySwing = posInBeat % 2 === 1;
-        }
-        if (applySwing) {
-          const swingRatio = (state.swing / 100) * 0.5;
-          swingOffset = stepDuration * swingRatio;
-        }
-      }
-
-      const maxHumanizeMs = ((state.humanize || 0) / 100) * 30;
+      const swings = state.swingTarget === '16th'
+        ? stepsPerBeat >= 4 && (step % stepsPerBeat) % 2 === 1
+        : step % 2 === 1;
+      const swingOffset = swings && state.swing > 0 ? stepDuration * ((state.swing / 100) * 0.5) : 0;
 
       const hasSolo = page.tracks.some((t) => t.solo);
 
       for (const track of page.tracks) {
-        if (track.mute) continue;
-        if (hasSolo && !track.solo) continue;
+        if (track.mute || (hasSolo && !track.solo)) continue;
 
         const rawStep = track.steps[step];
         if (rawStep === undefined) continue;
-        const stepData = effectiveStep(rawStep);
-
-        const parts = Array.isArray(stepData) ? stepData : [stepData];
+        const parts = [effectiveStep(rawStep)].flat();
         const partDuration = stepDuration / parts.length;
         for (const [index, velocity] of parts.entries()) {
           if (velocity > 0) {
             let noteTime = nextStepTimeRef.current + swingOffset + (index * partDuration);
-            if (maxHumanizeMs > 0) {
-              const jitter = (Math.random() * 2 - 1) * maxHumanizeMs / 1000;
+            if (state.humanize > 0) {
+              const maxMs = (state.humanize / 100) * 30;
+              const jitter = (Math.random() * 2 - 1) * maxMs / 1000;
               noteTime = Math.max(ctx.currentTime, noteTime + jitter);
             }
             triggerNote(track, velocity, noteTime, track.velMode || 3);
@@ -192,27 +189,20 @@ export function useTransport(
         }
       }
 
-      queue.push({ position: toVisualPosition(pos, state), time: nextStepTimeRef.current });
+      queue.push({ ...toVisualPosition(pos, state), time: nextStepTimeRef.current });
 
       nextStepTimeRef.current += stepDuration;
-      const next = advancePosition(pos, settings);
-      if (!next) {
-        // The scheduler submits notes ahead of time. Let the final step play out.
-        endTimeRef.current = nextStepTimeRef.current;
-        break;
-      }
-      nextPositionRef.current = next;
-      if (mode === 'page' && next.page !== pos.page) {
-        state._onPageAdvance?.(next.page);
-      }
+      if (!advance(pos)) break;
     }
+    // Read again, because it can have advanced. A tab pressed from here on is a change, even back to the page just left.
+    selectedPageRef.current = state.currentPageIndex;
   }, [endPlayback, getContext, stateRef, triggerNote]);
 
   const updateVisual = useCallback(function tick(): void {
     const now = getContext().currentTime;
     const queue = visualQueueRef.current;
     while (queue[0] && queue[0].time <= now) {
-      visualPositionRef.current = queue.shift()!.position;
+      visualPositionRef.current = queue.shift()!;
     }
     setPosition(visualPositionRef.current);
     rafIdRef.current = requestAnimationFrame(tick);
@@ -236,9 +226,8 @@ export function useTransport(
     const mode = state.playMode ?? 'page';
     activeModeRef.current = mode;
     selectedPageRef.current = state.currentPageIndex;
-    if (nextPositionRef.current === null) {
-      nextPositionRef.current = { page: mode === 'groove' ? 0 : state.currentPageIndex, step: 0 };
-    }
+    pagesRef.current = state.pages;
+    nextPositionRef.current ??= { page: mode === 'groove' ? 0 : state.currentPageIndex, step: 0 };
     nextStepTimeRef.current = ctx.currentTime + LOOKAHEAD;
 
     setIsPlaying(true);
@@ -255,8 +244,9 @@ export function useTransport(
 
     nextPositionRef.current = target;
     selectedPageRef.current = state.currentPageIndex;
+    pagesRef.current = state.pages;
     endTimeRef.current = null;
-    visualQueueRef.current.length = 0;
+    visualQueueRef.current = [];
     const visual = toVisualPosition(target, state);
     visualPositionRef.current = visual;
     setPosition(visual);
@@ -277,7 +267,7 @@ export function useTransport(
     onEndedRef.current = onEnded;
   }, [onEnded]);
 
-  useEffect(() => clearPlayback, [clearPlayback]);
+  useEffect(() => stop, [stop]);
 
   return {
     isPlaying,

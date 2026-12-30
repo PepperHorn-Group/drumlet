@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState, createNewPatternState, sequencerReducer, type SequencerState } from '../state/sequencerReducer.js';
+import { historyReducer, type HistoryState } from '../state/history.js';
 import type { AudioEngineApi } from './useAudioEngine.js';
 import { useTransport } from './useTransport.js';
 
@@ -267,4 +268,188 @@ it('initializes the playback options and applies both reducer actions', () => {
   const groove = sequencerReducer(state, { type: 'SET_PLAY_MODE', playMode: 'groove' });
   expect(sequencerReducer(groove, { type: 'SET_LOOP_GROOVE', loopGroove: false }))
     .toMatchObject({ playMode: 'groove', loopGroove: false });
+});
+
+describe('when pages move while the groove plays', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Plays Cat, of five pages named by their ids, in a history like the app's. A page has two steps. */
+  async function setup(mode: 'chain' | 'loop' | 'endless', pages = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve']) {
+    const { result, stateRef, triggerNote, ctx } = setupTransport();
+    const track = stateRef.current.pages[0]!.tracks[0]!;
+    const groove = (ids: string[]) => ids.map((id) => ({ id, name: id, tracks: [{ ...track, id, steps: [1, 2] }], sectionHeadings: [] }));
+    let hist: HistoryState = {
+      past: [], future: [],
+      present: { ...stateRef.current, pages: groove(pages), currentPageIndex: pages.indexOf('Cat') },
+    };
+    // In Vertical this is the page that plays, or the tab that was pressed.
+    let current = hist.present.currentPageIndex;
+    const update = (next: HistoryState) => {
+      const id = hist.present.pages[current]?.id;
+      const moved = next.present.pages.findIndex((page) => page.id === id);
+      if (moved >= 0) current = moved;
+      hist = next;
+      stateRef.current = {
+        ...next.present, chainMode: mode === 'chain', playMode: mode === 'endless' ? 'groove' : 'page',
+        get currentPageIndex() { return Math.min(current, next.present.pages.length - 1); },
+        _onPageAdvance: (page) => { current = page; },
+      };
+    };
+    update(hist);
+    const apply = (action: Parameters<typeof historyReducer>[1]) => update(historyReducer(hist, action));
+    if (mode === 'endless') act(() => result.current.seek(current * 2));
+    await act(() => result.current.play());
+    const names = () => hist.present.pages.map(({ id }) => id);
+    return {
+      result,
+      remove: (id: string) => apply({ type: 'REMOVE_PAGE', pageIndex: names().indexOf(id) }),
+      undo: () => apply({ type: 'UNDO' }),
+      redo: () => apply({ type: 'REDO' }),
+      tab: (id: string) => { current = names().indexOf(id); },
+      replace: (ids: string[]) => { update({ ...hist, present: { ...hist.present, pages: groove(ids) } }); },
+      /** Stops after the pass that queues this many steps. */
+      queue: (count: number) => { while (triggerNote.mock.calls.length < count) tick(25); },
+      pass: () => tick(25),
+      /** The first steps it played, each as its page and step number. */
+      steps: (count: number) => {
+        while (triggerNote.mock.calls.length < count) tick(25);
+        return triggerNote.mock.calls.slice(0, count).map(([{ id }, step]) => `${id}${step}`).join(' ');
+      },
+      /** No step is early, late or missing. */
+      even: () => {
+        const times = triggerNote.mock.calls.map(([, , time]) => time);
+        times.slice(1).forEach((time, index) => { expect(time - times[index]!).toBeCloseTo(0.125); });
+        expect(times.at(-1)! - ctx.currentTime).toBeGreaterThan(0);
+      },
+    };
+  }
+  type Groove = Awaited<ReturnType<typeof setup>>;
+
+  /** One step of Cat is queued, or both are and the next page's aren't. A pass later the transport has seen it move on. */
+  const MOMENTS: [string, (groove: Groove) => void, boolean][] = [
+    ['mid-bar', (groove) => groove.queue(1), false],
+    ['as the last step is queued', (groove) => groove.queue(2), true],
+    ['a pass after the last step is queued', (groove) => { groove.queue(2); groove.pass(); }, true],
+  ];
+
+  describe.each(MOMENTS)('%s', (_, reach, queued) => {
+    const ALL = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve'];
+    const onward = 'Cat1 Cat2 Dan1 Dan2 Eve1 Eve2';
+    const loop = 'Cat1 Cat2 Cat1 Cat2 Cat1 Cat2';
+
+    it.each([['chain', onward], ['endless', onward], ['loop', loop]] as const)('%s goes on when an earlier page is removed, or comes back', async (mode, expected) => {
+      const removed = await setup(mode);
+      reach(removed);
+      removed.remove('Ann');
+      expect(removed.steps(6)).toBe(expected);
+      removed.even();
+
+      const undone = await setup(mode);
+      undone.remove('Ann');
+      reach(undone);
+      undone.undo();
+      expect(undone.steps(6)).toBe(expected);
+      undone.even();
+
+      const redone = await setup(mode);
+      redone.remove('Ann');
+      redone.undo();
+      reach(redone);
+      redone.redo();
+      expect(redone.steps(6)).toBe(expected);
+      redone.even();
+    });
+
+    it.each(['chain', 'endless'] as const)('%s skips only the next page when that goes, and plays it when it comes back', async (mode) => {
+      const removed = await setup(mode);
+      reach(removed);
+      removed.remove('Dan');
+      expect(removed.steps(4)).toBe('Cat1 Cat2 Eve1 Eve2');
+
+      const undone = await setup(mode);
+      undone.remove('Dan');
+      reach(undone);
+      undone.undo();
+      // Once Cat has ended, Eve is next, wherever it is by then.
+      expect(undone.steps(4)).toBe(queued ? 'Cat1 Cat2 Eve1 Eve2' : 'Cat1 Cat2 Dan1 Dan2');
+
+      const redone = await setup(mode);
+      redone.remove('Dan');
+      redone.undo();
+      reach(redone);
+      redone.redo();
+      expect(redone.steps(4)).toBe('Cat1 Cat2 Eve1 Eve2');
+    });
+
+    it.each(['chain', 'endless'] as const)('%s goes on with the page after the playing one when that goes', async (mode) => {
+      const expected = queued ? 'Cat1 Cat2 Dan1 Dan2 Eve1' : 'Cat1 Dan2 Eve1 Eve2 Ann1';
+      const removed = await setup(mode);
+      reach(removed);
+      removed.remove('Cat');
+      expect(removed.steps(5)).toBe(expected);
+
+      const redone = await setup(mode);
+      redone.remove('Cat');
+      redone.undo();
+      redone.tab('Cat');
+      reach(redone);
+      redone.redo();
+      expect(redone.steps(5)).toBe(expected);
+    });
+
+    it('loop takes the page after the playing one when that goes', async () => {
+      const groove = await setup('loop');
+      reach(groove);
+      groove.remove('Cat');
+      expect(groove.steps(5)).toBe(queued ? 'Cat1 Cat2 Dan1 Dan2 Dan1' : 'Cat1 Dan2 Dan1 Dan2 Dan1');
+    });
+
+    it.each(['chain', 'loop'] as const)('%s takes a tab pressed in the same moment', async (mode) => {
+      // Removing Ann puts Dan where Cat was, and Eve where Dan was.
+      for (const tab of ['Bob', 'Dan', 'Eve']) {
+        const groove = await setup(mode);
+        reach(groove);
+        groove.remove('Ann');
+        groove.tab(tab);
+        expect(groove.steps(queued ? 4 : 2)).toBe(queued ? `Cat1 Cat2 ${tab}1 ${tab}2` : `Cat1 ${tab}2`);
+        groove.even();
+      }
+    });
+
+    it.each(['chain', 'loop'] as const)('%s plays the page again when its own tab is pressed', async (mode) => {
+      for (const remove of [false, true]) {
+        const groove = await setup(mode);
+        reach(groove);
+        if (remove) groove.remove('Ann');
+        groove.tab('Cat');
+        const again = queued || mode === 'loop';
+        expect(groove.steps(4)).toBe(again ? 'Cat1 Cat2 Cat1 Cat2' : 'Cat1 Cat2 Dan1 Dan2');
+      }
+    });
+
+    it('endless goes on whichever tab is pressed', async () => {
+      const groove = await setup('endless');
+      reach(groove);
+      groove.remove('Ann');
+      groove.tab('Eve');
+      expect(groove.steps(6)).toBe(onward);
+    });
+
+    it.each(['chain', 'loop', 'endless'] as const)('%s keeps its place when another groove replaces this one', async (mode) => {
+      const groove = await setup(mode);
+      reach(groove);
+      groove.replace(ALL.map((name) => name.toUpperCase()));
+      const next = mode === 'loop' ? 'CAT' : 'DAN';
+      expect(groove.steps(4)).toBe(queued ? `Cat1 Cat2 ${next}1 ${next}2` : `Cat1 CAT2 ${next}1 ${next}2`);
+    });
+  });
+
+  it('says which page is heard after the pages move', async () => {
+    const groove = await setup('chain');
+    groove.queue(2);
+    tick(50);
+    groove.remove('Ann');
+    expect(groove.result.current).toMatchObject({ currentPageId: 'Cat', currentPlayPage: 2 });
+  });
 });

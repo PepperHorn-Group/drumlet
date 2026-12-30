@@ -52,15 +52,15 @@ function makeGroove(trackCount, pageCount, { steps = 16, ...changes } = {}) {
 }
 
 /** Only the app's own files load, so nothing reaches Directus. */
-async function withApp({ browser, origin }, { groove, viewport = DESK, touch = false }, check) {
+async function withApp({ browser, origin }, { groove, view = 'paged', viewport = DESK, touch = false }, check) {
   const context = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: touch, reducedMotion: 'reduce' });
   try {
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.addInitScript(groove => {
+    await context.addInitScript(({ groove, view }) => {
       if (localStorage.getItem('drumlet-view-mode')) return;
       localStorage.setItem('drumlet-state-v2', JSON.stringify(groove));
-      localStorage.setItem('drumlet-view-mode', 'paged');
-    }, groove);
+      localStorage.setItem('drumlet-view-mode', view);
+    }, { groove, view });
     const page = await context.newPage();
     page.setDefaultTimeout(8_000);
     const errors = [];
@@ -353,25 +353,29 @@ async function checkPlaying(app, viewport) {
   });
 }
 
+const NAMES = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'];
+
+/** Keeps the names of the bars that the playhead has been in, in `heard`. */
+const watchBars = page => page.evaluate(() => {
+  window.heard = [];
+  const look = () => {
+    const bar = /bar (\d+)/.exec(document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label'))?.[1];
+    const name = bar && document.querySelectorAll('.page-tab')[bar - 1]?.textContent;
+    if (name && name !== window.heard.at(-1)) window.heard.push(name);
+    requestAnimationFrame(look);
+  };
+  look();
+});
+
 /** The bar that plays goes on when bars before it come and go, whichever bar is selected. */
 async function checkBarsWhilePlaying(app) {
-  const names = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'];
   const groove = makeGroove(2, 6, { chainMode: true, bpm: 120 });
-  groove.pages.forEach((page, index) => { page.name = names[index]; });
+  groove.pages.forEach((page, index) => { page.name = NAMES[index]; });
   await withApp(app, { groove, viewport: [1280, 1400] }, async page => {
     const tab = name => page.locator('.page-tab', { hasText: new RegExp(`^${name}$`, 'i') });
     const undo = () => page.keyboard.press('Control+z');
     const redo = () => page.keyboard.press('Control+Shift+z');
-    await page.evaluate(() => {
-      window.heard = [];
-      const look = () => {
-        const bar = /bar (\d+)/.exec(document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label'))?.[1];
-        const name = bar && document.querySelectorAll('.bar-label')[bar - 1].textContent;
-        if (name && name !== window.heard.at(-1)) window.heard.push(name);
-        requestAnimationFrame(look);
-      };
-      look();
-    });
+    await watchBars(page);
     /** Starts a bar, selects another one, and waits for `next` to play after `act`. */
     const run = async (from, select, act, next) => {
       await tab(from).click();
@@ -387,7 +391,7 @@ async function checkBarsWhilePlaying(app) {
     await press(page, 'Play');
     assert.deepEqual(await run('Cat', 'Eve', () => tab('Ann').click({ button: 'right' }), 'Dan'), ['Cat', 'Dan'], 'removing an earlier bar');
     assert.deepEqual(await run('Cat', 'Eve', undo, 'Dan'), ['Cat', 'Dan'], 'undo brings an earlier bar back');
-    assert.deepEqual(await bars(), names);
+    assert.deepEqual(await bars(), NAMES);
     assert.deepEqual(await run('Cat', 'Eve', redo, 'Dan'), ['Cat', 'Dan'], 'redo removes it again');
     await undo();
 
@@ -396,9 +400,52 @@ async function checkBarsWhilePlaying(app) {
     await undo();
     assert.deepEqual(await run('Cat', 'Fay', redo, 'Eve'), ['Cat', 'Dan', 'Eve'], 'redo removes the bar that plays');
     await undo();
-    assert.deepEqual(await bars(), names);
+    assert.deepEqual(await bars(), NAMES);
     await press(page, 'Stop');
   });
+}
+
+/**
+ * The same when an earlier bar goes or comes back after the last step of a bar is queued, and before the next bar's
+ * first is.
+ */
+async function checkBarsAtTheEnd(app) {
+  const groove = makeGroove(1, 6, { chainMode: true });
+  groove.pages.forEach((page, index) => {
+    page.name = NAMES[index];
+    // The only hit is on the last step, so a sound means that it's queued.
+    page.tracks[0].steps = list(16, step => step === 15 ? 3 : 0);
+  });
+  await Promise.all(['paged', 'endless'].map(view => withApp(app, { groove, view, viewport: [1280, 1400] }, async page => {
+    await watchBars(page);
+    await page.evaluate(() => {
+      let queued = false;
+      const { start } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        queued = true;
+        return start.apply(this, args);
+      };
+      // The scheduler runs on an interval. This acts straight after the pass that queues the hit.
+      const { setInterval } = window;
+      window.setInterval = (pass, ...rest) => setInterval(() => {
+        queued = false;
+        pass();
+        if (!queued || !window.act || window.heard.at(-1) !== 'Cat') return;
+        if (window.act === 'remove') document.querySelector('.page-tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        else document.querySelector(`.${window.act}-btn`).click();
+        window.act = null;
+      }, ...rest);
+    });
+    await press(page, 'Play');
+    for (const act of ['remove', 'undo', 'redo']) {
+      if (view === 'paged') await page.locator('.page-tab', { hasText: /^Cat$/i }).click();
+      await page.evaluate(act => { window.act = act; }, act);
+      await until(page, () => window.act === null && window.heard.at(-1) === 'Eve');
+      const heard = await page.evaluate(() => window.heard);
+      assert.deepEqual(heard.slice(heard.lastIndexOf('Cat')), ['Cat', 'Dan', 'Eve'], `${view === 'paged' ? 'Vertical' : 'Endless'}: ${act} at the end of a bar`);
+    }
+    await press(page, 'Stop');
+  })));
 }
 
 /** Clicks a pad in a bar that isn't playing, on screen if there is one, and returns the bar. */
@@ -535,6 +582,7 @@ const CHECKS = [
   ['playing on a desk', app => checkPlaying(app, DESK)],
   ['playing on a phone', app => checkPlaying(app, PHONE), ['chromium']],
   ['bars while playing', checkBarsWhilePlaying, ['chromium']],
+  ['bars at the end of a bar', checkBarsAtTheEnd, ['chromium']],
   ['tools', checkTools, ['chromium']],
 ];
 

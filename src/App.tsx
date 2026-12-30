@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { AddToDrumlet } from './drumlet/AddToDrumlet.js';
 import { SequencerProvider, useSequencer } from './state/SequencerContext.js';
 import { useAudioEngine } from './audio/useAudioEngine.js';
+import { findPage } from './audio/useTransport.js';
 import { useRunTransport } from './state/useRunTransport.js';
 import { exportToFile, importFromFile, loadDottlFromHash } from './state/projectSerializer.js';
 import { exportMidi } from './state/midiExport.js';
@@ -29,7 +30,7 @@ import { isEmbedMode, loadSharedPayload } from './state/shareCodec.js';
 import { useTheme } from './state/useTheme.js';
 import { barMeter, labelPages } from './state/bars.js';
 import { TIME_SIGNATURES, getStepConfigs, createNewPatternState } from './state/sequencerReducer.js';
-import type { Page, SequencerState, Track, VelMode, NoteValueKey, SplitCount, Step, CellRef } from './state/sequencerReducer.js';
+import type { SequencerState, Track, VelMode, NoteValueKey, SplitCount, Step, CellRef } from './state/sequencerReducer.js';
 import type { Sticking } from './state/typesSticking.js';
 import { normalizeSequencerState } from './state/normalizeSequencerState.js';
 import { useUserLibrary } from './state/userLibrary.js';
@@ -78,13 +79,6 @@ function scrollToScoreLine(view: HTMLElement, bar: number): boolean {
   if (!line || line.ownerSVGElement?.closest<SVGElement>('[style*="fixed"]')) return false;
   scrollPageTo(line);
   return true;
-}
-
-/** Where a page is now. It keeps its place if it's gone, so the page that came after it takes over. */
-function pageNow(pages: Page[], index: number, id: string | undefined) {
-  if (pages[index]?.id === id) return index;
-  const moved = pages.findIndex((page) => page.id === id);
-  return moved < 0 ? index : moved;
 }
 
 function Drumlet() {
@@ -188,7 +182,7 @@ function Drumlet() {
   const setLocked = useCallback((claimed: boolean) => dispatch({ type: 'SET_LOCKED', locked: claimed }), [dispatch]);
   const { isPlaying, currentStep, currentGlobalStep, currentPlayPage: scheduledPage, currentPageId, seek, toggle, stop, run } = useRunTransport(transportRef, audioEngine, setLocked);
   // What's heard now was scheduled a moment ago. Its page can have moved since.
-  const currentPlayPage = currentPageId === undefined ? scheduledPage : pageNow(state.pages, scheduledPage, currentPageId);
+  const currentPlayPage = currentPageId === undefined ? scheduledPage : findPage(state.pages, scheduledPage, currentPageId);
   const playingGlobalStep = isPlaying ? currentGlobalStep + (currentPlayPage - scheduledPage) * state.stepsPerPage : -1;
   const pagedGridStep = isPlaying && (vertical || currentPlayPage === state.currentPageIndex) ? currentStep : -1;
   // A challenge moves the selection itself, and nobody can edit during one.
@@ -196,13 +190,13 @@ function Drumlet() {
   useLayoutEffect(() => {
     chainPageRef.current = chained ? chainPageRef.current ?? stateRef.current.currentPageIndex : null;
   }, [chained]);
-  /** Removing a page, undo and redo move the pages. The one that plays goes on, wherever it is now. */
+  /** Removing a page, undo and redo move the pages. The transport takes any other change of page for a tab press. */
   const orderedPagesRef = useRef(state.pages);
   useLayoutEffect(() => {
     const before = orderedPagesRef.current;
     orderedPagesRef.current = state.pages;
     const playing = chainPageRef.current;
-    if (playing !== null) chainPageRef.current = pageNow(state.pages, playing, before[playing]?.id);
+    if (playing !== null) chainPageRef.current = findPage(state.pages, playing, before[playing]?.id);
   }, [state.pages]);
   const loopGroove = state.loopGroove ?? true;
 

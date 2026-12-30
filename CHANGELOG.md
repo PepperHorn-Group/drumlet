@@ -30,6 +30,8 @@ All notable changes to Drumlet are documented here.
   of dots under the grid replaces its scroll bar, one for each bar or group of bars.
   The ones in view light up. Tap or drag along them, or use the arrow keys, to move.
   They hide while the groove plays, until you touch, point at or scroll the grid.
+- The music stays in its bar when you remove another bar, undo or redo while the
+  groove plays. In Endless it used to jump to a different bar.
 - Playback follows the groove again when you scroll the strip and then press Play.
   Three or more scroll movements used to stop it.
 - Mute, solo and velocity on each track are rubber buttons like the pads. They push
