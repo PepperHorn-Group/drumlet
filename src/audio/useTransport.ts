@@ -14,6 +14,8 @@ export interface TransportApi {
   currentStep: number;
   currentGlobalStep: number;
   currentPlayPage: number;
+  /** The id that page had when its step was scheduled. Pages can move before the step is heard. */
+  currentPageId?: string;
   seek: (globalStep: number) => void;
   play: () => Promise<void>;
   stop: () => void;
@@ -21,10 +23,10 @@ export interface TransportApi {
 }
 
 type Position = ReturnType<typeof fromGlobalStep>;
-type VisualPosition = Position & { globalStep: number };
+type VisualPosition = Position & { globalStep: number; id?: string };
 
-function toVisualPosition(pos: Position, stepsPerPage: number): VisualPosition {
-  return { ...pos, globalStep: toGlobalStep(pos.page, pos.step, stepsPerPage) };
+function toVisualPosition(pos: Position, { stepsPerPage, pages }: SequencerState): VisualPosition {
+  return { ...pos, globalStep: toGlobalStep(pos.page, pos.step, stepsPerPage), id: pages[pos.page]?.id };
 }
 
 export function useTransport(
@@ -176,33 +178,21 @@ export function useTransport(
         if (rawStep === undefined) continue;
         const stepData = effectiveStep(rawStep);
 
-        if (Array.isArray(stepData)) {
-          const subCount = stepData.length;
-          const subDuration = stepDuration / subCount;
-          for (let s = 0; s < subCount; s++) {
-            const subVel = stepData[s] ?? 0;
-            if (subVel > 0) {
-              let noteTime = nextStepTimeRef.current + swingOffset + (s * subDuration);
-              if (maxHumanizeMs > 0) {
-                const jitter = (Math.random() * 2 - 1) * maxHumanizeMs / 1000;
-                noteTime = Math.max(ctx.currentTime, noteTime + jitter);
-              }
-              triggerNote(track, subVel, noteTime, track.velMode || 3);
+        const parts = Array.isArray(stepData) ? stepData : [stepData];
+        const partDuration = stepDuration / parts.length;
+        for (const [index, velocity] of parts.entries()) {
+          if (velocity > 0) {
+            let noteTime = nextStepTimeRef.current + swingOffset + (index * partDuration);
+            if (maxHumanizeMs > 0) {
+              const jitter = (Math.random() * 2 - 1) * maxHumanizeMs / 1000;
+              noteTime = Math.max(ctx.currentTime, noteTime + jitter);
             }
+            triggerNote(track, velocity, noteTime, track.velMode || 3);
           }
-        } else if (stepData > 0) {
-          let noteTime = nextStepTimeRef.current + swingOffset;
-
-          if (maxHumanizeMs > 0) {
-            const jitter = (Math.random() * 2 - 1) * maxHumanizeMs / 1000;
-            noteTime = Math.max(ctx.currentTime, noteTime + jitter);
-          }
-
-          triggerNote(track, stepData, noteTime, track.velMode || 3);
         }
       }
 
-      queue.push({ position: toVisualPosition(pos, state.stepsPerPage), time: nextStepTimeRef.current });
+      queue.push({ position: toVisualPosition(pos, state), time: nextStepTimeRef.current });
 
       nextStepTimeRef.current += stepDuration;
       const next = advancePosition(pos, settings);
@@ -267,7 +257,7 @@ export function useTransport(
     selectedPageRef.current = state.currentPageIndex;
     endTimeRef.current = null;
     visualQueueRef.current.length = 0;
-    const visual = toVisualPosition(target, state.stepsPerPage);
+    const visual = toVisualPosition(target, state);
     visualPositionRef.current = visual;
     setPosition(visual);
     if (schedulerIdRef.current !== null) {
@@ -293,6 +283,7 @@ export function useTransport(
     isPlaying,
     currentStep: position?.step ?? -1,
     currentPlayPage: position?.page ?? -1,
+    currentPageId: position?.id,
     currentGlobalStep: position?.globalStep ?? -1,
     play,
     stop,

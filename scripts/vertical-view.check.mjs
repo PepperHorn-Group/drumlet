@@ -166,8 +166,13 @@ async function checkEdits(app, viewport) {
     assert.equal(await nameOf(target), 'split into 3, 1 active');
     await part.nth(1).click({ button: 'right' });
     assert.equal(await nameOf(target), 'split into 3, empty');
+    // Closing them from another bar selects their bar, and changes nothing.
+    await away();
+    const open = await look(page);
     await target.click();
     assert.equal(await part.count(), 0, 'the parts close');
+    assert.equal(await selected(page), 'BAR 3', 'closing a split selects its bar');
+    assert.deepEqual(await look(page), open, 'closing a split changes nothing');
     await undone('a split', 3);
     await split('null');
     await edit('a split of the pad in use', 4, async () => {
@@ -306,9 +311,22 @@ async function checkPlaying(app, viewport) {
     await playsIn(page, other);
     await press(page, 'Stop');
   });
-  await withApp(app, { groove: makeGroove(6, 10, { chainMode: true }), viewport }, async page => {
+  const chain = makeGroove(6, 10, { chainMode: true });
+  chain.pages[0].tracks[0].steps[1] = { v: 1, active: 2, s: { 2: [1, 0] } };
+  await withApp(app, { groove: chain, viewport }, async page => {
+    await pad(page, 1, 'Hi-hat', 2).click();
     // Chain goes down the page and the page follows. The selection stays.
     await press(page, 'Play');
+    if (viewport === DESK) {
+      // Closing a split holds the page, as an edit does. A tab lets it go.
+      await playsIn(page, 2);
+      const row = await scroll(page);
+      await page.evaluate(() => document.querySelector('.step-cell-split-master').click());
+      await until(page, () => /bar [34] /.test(document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label')));
+      await page.waitForTimeout(300);
+      assert.equal(await scroll(page), row, 'the page stays when a split closes');
+      await page.locator('.page-tab').first().click();
+    }
     for (const bar of [2, 4, 6]) await playsIn(page, bar, bar + 1);
     assert.ok(await scroll(page) > 0, 'the page scrolled');
     assert.equal(await selected(page), 'BAR 1', 'the music leaves the selection');
@@ -331,6 +349,54 @@ async function checkPlaying(app, viewport) {
     await page.waitForTimeout(2000);
     assert.equal(await scroll(page), held, 'the page stays with the person who edits');
     assert.equal(await selected(page), bar === 2 ? 'MIDDLE' : `BAR ${bar}`);
+    await press(page, 'Stop');
+  });
+}
+
+/** The bar that plays goes on when bars before it come and go, whichever bar is selected. */
+async function checkBarsWhilePlaying(app) {
+  const names = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'];
+  const groove = makeGroove(2, 6, { chainMode: true, bpm: 120 });
+  groove.pages.forEach((page, index) => { page.name = names[index]; });
+  await withApp(app, { groove, viewport: [1280, 1400] }, async page => {
+    const tab = name => page.locator('.page-tab', { hasText: new RegExp(`^${name}$`, 'i') });
+    const undo = () => page.keyboard.press('Control+z');
+    const redo = () => page.keyboard.press('Control+Shift+z');
+    await page.evaluate(() => {
+      window.heard = [];
+      const look = () => {
+        const bar = /bar (\d+)/.exec(document.querySelector('.step-cell.playhead-active')?.getAttribute('aria-label'))?.[1];
+        const name = bar && document.querySelectorAll('.bar-label')[bar - 1].textContent;
+        if (name && name !== window.heard.at(-1)) window.heard.push(name);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    /** Starts a bar, selects another one, and waits for `next` to play after `act`. */
+    const run = async (from, select, act, next) => {
+      await tab(from).click();
+      await until(page, name => window.heard.at(-1) === name, from);
+      await page.locator('.bar-label', { hasText: select }).click();
+      await page.evaluate(() => { window.heard = window.heard.slice(-1); });
+      await act();
+      await until(page, name => window.heard.at(-1) === name, next);
+      assert.equal((await selected(page)), select.toUpperCase(), 'the selection stays');
+      return page.evaluate(() => window.heard);
+    };
+    const bars = () => page.locator('.bar-label').allInnerTexts();
+    await press(page, 'Play');
+    assert.deepEqual(await run('Cat', 'Eve', () => tab('Ann').click({ button: 'right' }), 'Dan'), ['Cat', 'Dan'], 'removing an earlier bar');
+    assert.deepEqual(await run('Cat', 'Eve', undo, 'Dan'), ['Cat', 'Dan'], 'undo brings an earlier bar back');
+    assert.deepEqual(await bars(), names);
+    assert.deepEqual(await run('Cat', 'Eve', redo, 'Dan'), ['Cat', 'Dan'], 'redo removes it again');
+    await undo();
+
+    // The bar that plays goes. The one after it takes over, however it went.
+    assert.deepEqual(await run('Cat', 'Fay', () => tab('Cat').click({ button: 'right' }), 'Eve'), ['Cat', 'Dan', 'Eve'], 'removing the bar that plays');
+    await undo();
+    assert.deepEqual(await run('Cat', 'Fay', redo, 'Eve'), ['Cat', 'Dan', 'Eve'], 'redo removes the bar that plays');
+    await undo();
+    assert.deepEqual(await bars(), names);
     await press(page, 'Stop');
   });
 }
@@ -468,6 +534,7 @@ const CHECKS = [
   ['tabs on a phone', app => checkTabs(app, PHONE), ['chromium']],
   ['playing on a desk', app => checkPlaying(app, DESK)],
   ['playing on a phone', app => checkPlaying(app, PHONE), ['chromium']],
+  ['bars while playing', checkBarsWhilePlaying],
   ['tools', checkTools, ['chromium']],
 ];
 

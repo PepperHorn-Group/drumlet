@@ -240,7 +240,12 @@ function Grid(props: GridProps) {
     toggle: (pad, clear) => { hold(pad); props.onToggleCell(pad.page, pad.trackIndex, pad.step, clear); },
     setSticking: (pad, sticking) => { hold(pad); onSetSticking?.(pad.page, pad.trackIndex, pad.step, sticking); },
     openSplit: pad => {
-      setOpenPad(open => open && open.page === pad.page && open.trackIndex === pad.trackIndex && open.step === pad.step ? null : pad);
+      const closes = openPad?.page === pad.page && openPad.trackIndex === pad.trackIndex && openPad.step === pad.step;
+      setOpenPad(closes ? null : pad);
+      // The touch that opens a split has been through `toggle`. The one that closes it does nothing else.
+      if (!closes) return;
+      hold(pad);
+      props.onSelectPage(pad.page);
     },
     togglePart: (pad, part) => { hold(pad); props.onToggleSubStep(pad.page, pad.trackIndex, pad.step, part); },
     clearPart: (pad, part) => { hold(pad); props.onClearSubStep(pad.page, pad.trackIndex, pad.step, part); },
