@@ -5,7 +5,7 @@
 > Waiting on: `child <taskId>` · `review <taskId>` · `ci` · `human: <why>` · `lead: <next action>`. Set it on every status change. A row needs the lead when it starts with `lead`, or when it's empty and Status is dispatched, in-review, changes-requested, ready, or merged. The lead's Stop hook won't let the lead end its turn while any row needs it.
 > Type: normal items have a spec and plan. Quick items have the title prefix `[quick]` (no spec or plan, a short handoff). PRs adopted by `orch-sweep` have the prefix `[pr]`.
 
-Next ID: 0042
+Next ID: 0044
 
 ## Active
 
@@ -35,6 +35,8 @@ Next ID: 0042
 | 0039 | [quick] Track mute, solo and velocity buttons push down, stay down and light up | closed | — | claudeAgent/claude-opus-5-6 high | orch/0039-latching-track-buttons | [#80](https://github.com/PepperHorn-Group/drumlet/pull/80) | created by T3 | 0039-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0039-latching-track-buttons--lead-to-claude.md) | 2026-12-29 |
 | 0040 | [quick] Endless: a line at every bar, and bar marks instead of the scroll bar | closed | — | claudeAgent/claude-opus-5-6 high | orch/0040-endless-bar-marks | [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) | created by T3 | 0040-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md) | 2026-12-29 |
 | 0041 | [quick] Say "bar", not "page", in the app and the player | closed | — | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | [#82](https://github.com/PepperHorn-Group/drumlet/pull/82) | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
+| 0042 | [quick] A challenge returns you to the mode you were in (S99) | dispatched | child 0042-impl-r1 | codex/gpt-6.2-sol high | orch/0042-challenge-mode-back | — | created by T3 | 0042-impl-r1 | — | — | [handoff](../handoffs/2026-12-30-0042-challenge-mode-back--lead-to-codex.md) | 2026-12-30 |
+| 0043 | Vertical view instead of Paged: every bar down the page, up to four on a row | dispatched | child 0043-impl-r1 | claudeAgent/claude-opus-5-6 high | orch/0043-vertical-view | — | created by T3 | 0043-impl-r1 | — | — | [spec](../specs/0043-vertical-view.md), [handoff](../handoffs/2026-12-30-0043-vertical-view--lead-to-claude.md) | 2026-12-30 |
 
 ## Done / closed
 
@@ -179,10 +181,12 @@ Last health scan: never
 | S96 | improvement | Playing by microphone, a slightly early first hit can be missed if the start is late | 0037 return handoff, fix round 5; `src/plugins/audioFollowCore.ts` | S | the first hit counts, as with pads | 0037 | new; with S95 |
 | S97 | improvement | Endless: what's below moves by 44 px if the window narrows in the moment before the bar marks load. A fix needs a resize observer in the player's static entry | 0040 return handoff, round 2; `src/components/EndlessGrid.tsx` | S | nothing jumps | 0040 | new; after S91 |
 | S98 | risk | A pad or tap pad colour right on the black-or-white threshold can get a grey letter. No plain hex grey does it at full strength, so it takes an unusual registered colour | 0039 return handoff, round 3; `src/styles/hardware.css` | S | same one-line fix as `src/styles/latch.css` | 0039 | new; low |
-| S99 | improvement | A challenge leaves the app in pad mode, where the track's mute, solo and velocity buttons look free but ignore presses until Edit is pressed. It was so before #77 too | 0039 return handoff, merge with main; `src/App.tsx` | S | buttons do what they look like they do | 0039 | new; recommend: go back to the mode the person was in before the challenge |
+| S99 | improvement | A challenge leaves the app in pad mode, where the track's mute, solo and velocity buttons look free but ignore presses until Edit is pressed. It was so before #77 too | 0039 return handoff, merge with main; `src/App.tsx` | S | buttons do what they look like they do | 0039 | accepted (owner, 2026-12-30) → 0042 |
 | S100 | risk | Notation runs measures across pages that hold part of a bar: four half-bar pages in 4/4 are four bars in the grid and two measures in the score | 0041 review r1, finding 1; `src/notation/engine.ts:236` | M | the grid and the score agree on the bars | 0041 | new; recommend: after 0041, only if people use such pages |
+| S101 | improvement | The groove player keeps its "Paged" button and one bar at a time once the app has Vertical | 0043 spec, non-goals; `src/player/DrumletPlayer.tsx:308` | M | app and player look and read the same | 0043 | new; recommend: after the owner likes Vertical in the app, and after S91 |
 
 ## Log
+2026-12-30 0042 (S99, owner: "Yes, go back") and 0043 (owner on Paged: "Vertical is dependent on viewport. If you can put 2-4 bars on one row do it.") opened and sent: 0042-impl-r1 to codex/gpt-6.2-sol high, 0043-impl-r1 to claudeAgent/claude-opus-5-6 high. Both touch `App.tsx`: 0042 only the `usePluginSession(` call, 0043 the rest, and 0043 merges main after 0042. S101 logged for the player. 0041 checked live at 390 px: "Bar" labels, no "page" left on the main screen, no errors.
 2026-12-30 0041 merged→closed on the owner's "Bar good": PR #82 squash be5942941b7b9c6fc0bcc9a2a7326819be01ec47 at the approved head aec38cfee186bacb66e48505f28498a767396df2, CI green, tree on main equals the reviewed one. Not tested: real phone, Safari, Firefox, screen reader, playback timing after the `Cell` change. The owner also said "Paged should be vertical"; the lead is asking whether that is the button's name or the layout.
 2026-12-30 R0 handed back by the Pattern block thread at about 14:10 Sydney (crf-admin 0185). The lead compared a fresh snapshot of R0 with their `before` files. R0 is free again for the 0021 Staff rehearsal. They'll ask for a new slot for C2 and I1.
 2026-12-30 R0: the Pattern block's third run stopped early on a mistake in its own test and was restored; the lead's comparison shows only `directus_settings` differs. Up to three more runs allowed, all restored by 20:00 Sydney on 2026-12-31, same conditions.
