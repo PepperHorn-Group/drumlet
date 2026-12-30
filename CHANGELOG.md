@@ -6,6 +6,12 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- The app's Paged view is now Vertical. It shows every bar down the page, up to four
+  to a row where they fit, and you can edit any of them. Tabs scroll to their bar,
+  and the page follows the music until you scroll away or edit another bar. Undo
+  leaves the bar you're on selected. The full view and notation show the whole
+  groove from Vertical, starting at the selected bar. Embeds and the player still
+  show one bar at a time.
 - The app, the player and the editor say "Bar 3" where they said "Page 3", or
   "Bars 5–6" when a tab holds two bars. The numbers follow on after a bar is added
   or removed. Names of your own, such as "Verse", stay. Saved grooves and share
@@ -24,6 +30,8 @@ All notable changes to Drumlet are documented here.
   of dots under the grid replaces its scroll bar, one for each bar or group of bars.
   The ones in view light up. Tap or drag along them, or use the arrow keys, to move.
   They hide while the groove plays, until you touch, point at or scroll the grid.
+- The music stays in its bar when you remove another bar, undo or redo while the
+  groove plays. In Endless it used to jump to a different bar.
 - Playback follows the groove again when you scroll the strip and then press Play.
   Three or more scroll movements used to stop it.
 - Mute, solo and velocity on each track are rubber buttons like the pads. They push

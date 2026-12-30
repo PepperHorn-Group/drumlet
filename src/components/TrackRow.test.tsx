@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 const gridProps = {
-  currentStep: -1, selectedStep: null, activeCell: null,
+  playPage: -1, currentStep: -1, isPlaying: false, chained: false, selectedStep: null, activeCell: null, onSelectPage: vi.fn(),
   onAddSectionHeading: vi.fn(), onUpdateSectionHeading: vi.fn(),
   onMoveSectionHeading: vi.fn(), onRemoveSectionHeading: vi.fn(),
   onToggleCell: vi.fn(), onToggleSubStep: vi.fn(), onClearSubStep: vi.fn(),
@@ -21,7 +21,8 @@ const gridProps = {
 };
 
 it('names paged pads by musical beat and exposes expanded sub-step states', () => {
-  const tracks = createNewPatternState().pages[0]!.tracks.slice(0, 3);
+  const page = createNewPatternState().pages[0]!;
+  const tracks = page.tracks = page.tracks.slice(0, 3);
   const track = tracks[0]!;
   const single = tracks[1]!;
   const dynamics = tracks[2]!;
@@ -36,14 +37,14 @@ it('names paged pads by musical beat and exposes expanded sub-step states', () =
   dynamics.steps[0] = 6;
 
   const { container } = render(<Grid
-    {...gridProps} tracks={tracks} pageIndex={0} stepsPerPage={16} beatsPerBar={2}
+    {...gridProps} pages={[page]} currentPageIndex={0} stepsPerPage={16} beatsPerBar={2}
     noteValue="1/4" stepValue="1/16"
   />);
 
   const stateOf = (pad: Element) => [pad.getAttribute('aria-label'), pad.getAttribute('aria-pressed')];
-  const rows = container.querySelectorAll('.track-steps');
-  expect(stateOf(rows[1]!.querySelector('button.step-cell')!)).toEqual(['Snare, bar 1 beat 1, step 1, on', 'true']);
-  expect(stateOf(rows[2]!.querySelector('button.step-cell')!)).toEqual(['Ride, bar 1 beat 1, step 1, very loud', 'true']);
+  const tracksDrawn = container.querySelectorAll('.track-row');
+  expect(stateOf(tracksDrawn[1]!.querySelector('button.step-cell')!)).toEqual(['Snare, bar 1 beat 1, step 1, on', 'true']);
+  expect(stateOf(tracksDrawn[2]!.querySelector('button.step-cell')!)).toEqual(['Ride, bar 1 beat 1, step 1, very loud', 'true']);
 
   const position = 'Kick, bar 2 beat 2, step 14';
   const splitName = `${position}, split into 3, 2 active`;
@@ -70,22 +71,23 @@ it('names paged pads by musical beat and exposes expanded sub-step states', () =
   expect(screen.getByRole('button', { name: splitName, expanded: false })).toBeDefined();
 });
 
-it('announces bar 3 on page 3 of a four-bar stock groove', () => {
+it.each([false, true])('announces bar 3 on page 3 of a four-bar stock groove (one page: %s)', onePage => {
   const groove = { ...createNewPatternState(), ...stockRhythmToState(findStockRhythm('rock-basic-8ths')!) };
   expect(groove.pages).toHaveLength(4);
   expect(groove.stepsPerPage).toBe(16);
   render(<Grid
-    {...gridProps} pageIndex={2} tracks={groove.pages[2]!.tracks} stepsPerPage={groove.stepsPerPage}
+    {...gridProps} onePage={onePage} currentPageIndex={2} pages={groove.pages} stepsPerPage={groove.stepsPerPage}
     beatsPerBar={groove.beatsPerBar} noteValue={groove.noteValue} stepValue={groove.stepValue}
   />);
   expect(screen.getByRole('button', { name: 'Crash, bar 3 beat 1, step 1, empty', pressed: false })).toBeDefined();
 });
 
 it('dims only muted rows', () => {
-  const tracks = createNewPatternState().pages[0]!.tracks.slice(0, 2);
+  const page = createNewPatternState().pages[0]!;
+  const tracks = page.tracks = page.tracks.slice(0, 2);
   tracks[1]!.mute = true;
   const { container } = render(<Grid
-    {...gridProps} tracks={tracks} pageIndex={0} stepsPerPage={16} beatsPerBar={4} noteValue="1/4" stepValue="1/16"
+    {...gridProps} pages={[page]} currentPageIndex={0} stepsPerPage={16} beatsPerBar={4} noteValue="1/4" stepValue="1/16"
   />);
   expect(Array.from(container.querySelectorAll('.track-row'), row => row.classList.contains('track-muted'))).toEqual([false, true]);
 });

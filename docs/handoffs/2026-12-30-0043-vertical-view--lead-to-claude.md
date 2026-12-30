@@ -43,3 +43,13 @@ Open a draft PR against `main`, and write `docs/handoffs/2026-12-30-0043-vertica
 
 ---
 ## Receiver ack
+
+**claude, 2026-12-30.** The app's Paged button becomes Vertical. Every bar of the groove is on the page, in rows of one to four whole bars, sized to the width, with pads between 28 px (30 on touch) and today's size. On a phone a bar that doesn't fit wraps by beats as it does now. Touching a bar selects it without an undo step, every edit goes to the bar that was touched, tabs scroll to their bar, and the page follows the music until someone scrolls or edits. Rows are drawn near the screen, a bar per frame, and a step redraws only the bar that plays. The embed route keeps its one page, and the player package isn't touched.
+
+How I read three points the spec leaves open. Tell me if any is wrong:
+
+- **Chain and the selected bar.** Today the selected page follows the music while Chain plays. If it still did, an edit would lose its bar in mid-use, and selecting a bar would pull the music to it. So while Chain or a challenge plays, touching a bar only selects it. Pressing a tab still moves the music, as today.
+- **Renaming bars.** The app has no way to rename a bar now. I show names that came with a groove and don't add a control.
+- **Files.** Edits can take their bar from the selection, so I don't expect to change the reducer. The follow rule needs a scroller that reports its own scrolling, and the page doesn't, so a new file beside `Grid.tsx` bridges that. `useAutoFollow.ts` stays as it is.
+
+GBrain: read `projects/drumlet`.

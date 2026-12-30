@@ -2,6 +2,7 @@
 @import "./styles/hardware.css";
 @import "./styles/endless.css";
 @import "./styles/latch.css";
+@import "./styles/vertical.css";
 
 @theme {
   --font-display: "Fredoka", sans-serif;

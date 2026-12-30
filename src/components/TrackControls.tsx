@@ -26,7 +26,7 @@ interface TrackControlsProps {
   track: Track;
   trackIndex: number;
   expanded: boolean;
-  onToggleExpand: () => void;
+  onToggleExpand: (trackIndex: number) => void;
   colWidth: string;
   onChangeProp: (trackIndex: number, prop: keyof Track, value: unknown) => void;
   onChangeVelMode: (trackIndex: number, mode: VelMode) => void;
@@ -102,7 +102,7 @@ function TrackControls({
         </GrooveLock>
         <button
           className={`track-expand-btn lg:hidden order-last md:order-none w-6 h-8 md:w-5 md:h-5 rounded hover:bg-gray-200 flex items-center justify-center cursor-pointer transition-colors shrink-0 ${expanded ? 'bg-sky/15 md:bg-sky/15 text-sky' : 'md:bg-gray-100 text-muted'}`}
-          onClick={onToggleExpand}
+          onClick={() => onToggleExpand(trackIndex)}
           title={expanded ? 'Collapse controls' : 'Expand controls'}
           aria-label={expanded ? 'Collapse track controls' : 'Expand track controls'}
           aria-expanded={expanded}

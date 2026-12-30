@@ -1,0 +1,61 @@
+/* The app's Vertical view: every bar of the groove, up to four to a row. Its
+   pads take the size that Grid.tsx works out, on any screen. The player's grids
+   share the pads and not this file. */
+
+.vertical-grid[style*="--cell-w"] :is(.step-cell, .step-subcell, .step-number, .section-heading-slot, .beat-marker) {
+  width: var(--cell-w);
+}
+.vertical-grid[style*="--cell-w"] .step-cell {
+  height: var(--cell-w);
+}
+
+/* Several bars: tighter lines, so that more of them fit down the screen. */
+.vertical-grid-bars .grid-bars-line {
+  column-gap: 12px;
+}
+/* A layer for each row. Without them, WebKit goes over every pad on the screen for each step. */
+.vertical-grid-playing .grid-system-drawn {
+  will-change: transform;
+}
+/* A heading runs on over the empty slots after it. */
+.vertical-grid-bars .section-heading-label {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  max-width: var(--heading-room);
+}
+.bar-label {
+  color: color-mix(in srgb, var(--color-text) 72%, transparent);
+}
+.bar-label-selected {
+  color: var(--color-text);
+}
+/* The shadow takes the tint past the pads without making the bar wider. */
+.bar-backdrop-selected {
+  --bar-tint: color-mix(in srgb, var(--color-sky) 9%, transparent);
+  border-radius: 6px;
+  background: var(--bar-tint);
+  box-shadow: 0 0 0 4px var(--bar-tint);
+}
+
+@media (min-width: 768px) {
+  .vertical-grid-bars .step-number {
+    height: 28px;
+  }
+  .vertical-grid-bars .grid-system:not([data-row="0"]) .track-row {
+    padding-block: 2px;
+  }
+  .vertical-grid-bars .track-slim-title {
+    min-height: calc(var(--cell-w) + 2px);
+  }
+  .vertical-grid-tight {
+    padding: 8px;
+  }
+  .vertical-grid-tight .grid-line {
+    column-gap: 8px;
+  }
+  .vertical-grid-tight .grid-names,
+  .vertical-grid-tight .add-track-btn {
+    width: var(--names-w);
+  }
+}

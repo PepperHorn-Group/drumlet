@@ -106,7 +106,7 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     await start();
     const tryEverything = () => {
       press('Endless');
-      press('Paged');
+      press('Vertical');
       for (const button of all('.page-tabs button, .page-tabs select, .transport-bar button, .mobile-transport button')) {
         if (!button.matches('.page-tabs-view-controls *, [class*="play-btn"]')) fireEvent.click(button);
       }
@@ -166,7 +166,7 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     await wait(COUNT_IN + 200);
     press('Endless');
     await wait(100);
-    press('Paged');
+    press('Vertical');
     key({ key: '2' });
     await wait(200);
     expect(page()).toBe(0);
@@ -182,7 +182,7 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     expect(page()).toBe(0);
     press('Endless');
     await wait(BAR);
-    press('Paged');
+    press('Vertical');
     await wait(50);
     expect(page()).toBe(1);
     press('Endless');
@@ -195,7 +195,7 @@ describe('the groove during a challenge', { timeout: 30_000 }, () => {
     await open((state) => { state.currentPageIndex = 1; });
     press('Endless');
     await start();
-    press('Paged');
+    press('Vertical');
     await wait(COUNT_IN + 50);
     expect(page()).toBe(0);
     await wait(2 * BAR + 500);
