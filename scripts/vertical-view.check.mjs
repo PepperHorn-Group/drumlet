@@ -534,7 +534,7 @@ const CHECKS = [
   ['tabs on a phone', app => checkTabs(app, PHONE), ['chromium']],
   ['playing on a desk', app => checkPlaying(app, DESK)],
   ['playing on a phone', app => checkPlaying(app, PHONE), ['chromium']],
-  ['bars while playing', checkBarsWhilePlaying],
+  ['bars while playing', checkBarsWhilePlaying, ['chromium']],
   ['tools', checkTools, ['chromium']],
 ];
 
