@@ -25,8 +25,8 @@ const executablePath = process.env[`${engine.toUpperCase()}_PATH`] ?? (engine !=
 
 const MODES = {
   Endless: { view: 'endless', chainMode: false },
-  Paged: { view: 'paged', chainMode: false },
-  'Paged with chaining': { view: 'paged', chainMode: true },
+  Vertical: { view: 'paged', chainMode: false },
+  'Vertical with chaining': { view: 'paged', chainMode: true },
 };
 const PHONE = [375, 812];
 
@@ -324,7 +324,7 @@ const notesFlow = async page => {
 /** AC1 and AC6: in reach on a phone, and the view fits the screen either way up. */
 async function checkButton(browser, origin) {
   for (const viewport of [[320, 640], [360, 740], PHONE, [768, 1024], [812, 375], [1280, 800]]) {
-    await withApp(browser, origin, { mode: viewport[0] < 768 ? 'Paged' : 'Endless', groove: makeGroove(4, 4), viewport }, async page => {
+    await withApp(browser, origin, { mode: viewport[0] < 768 ? 'Vertical' : 'Endless', groove: makeGroove(4, 4), viewport }, async page => {
       const box = await page.locator('.full-view-open-btn').evaluate(button => {
         const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
         const tabs = button.closest('.page-tabs');
@@ -383,24 +383,23 @@ async function checkTurning(browser, origin, mode) {
 
 /** AC3: the view shows the app's groove, edits included, and its tempo and loop are the app's. */
 async function checkMatches(browser, origin, mode) {
-  const whole = mode !== 'Paged';
   await withApp(browser, origin, { mode, groove: makeGroove(4, 3, { currentPageIndex: 1, bpm: 100 }) }, async page => {
     // An edit that isn't saved to the library yet.
     await page.locator('.step-cell').first().click();
     const before = await saved(page);
     await openView(page);
     // Grid draws the rows near the screen, which is all of them here.
-    await page.waitForFunction(count => document.querySelectorAll('.full-view-row .full-view-row-drawing').length === count, whole ? 3 : 1);
+    await page.waitForFunction(count => document.querySelectorAll('.full-view-row .full-view-row-drawing').length === count, 3);
     const shown = await page.evaluate(() => [...document.querySelectorAll('.full-view-row')].map(row =>
       [...row.querySelectorAll('.full-view-row-track')].map(track => [...track.querySelectorAll('.full-view-pad')].map(pad => {
         const split = [...pad.querySelectorAll('.full-view-split')];
         return split.length ? split.map(part => part.classList.contains('split-segment-on')) : [pad.classList.contains('pad-on')];
       }))));
-    const pages = whole ? before.pages : [before.pages[before.currentPageIndex]];
+    const { pages } = before;
     const parts = step => typeof step === 'number' ? [step] : step.active ? step.s[step.active] : [step.v];
     assert.deepEqual(shown, pages.map(({ tracks }) => tracks.map(({ steps }) => steps.map(step => parts(step).map(level => level > 0)))));
     const headings = await page.locator('.full-view-row-headings').allTextContents();
-    assert.deepEqual(headings, whole ? ['Bar 1', 'Bar 2 · Chorus', 'Bar 3'] : ['Bar 2 · Chorus']);
+    assert.deepEqual(headings, ['Bar 1', 'Bar 2 · Chorus', 'Bar 3']);
     const hands = pages.flatMap(({ tracks }) => [...(tracks[1].sticking ?? '')].filter(hand => 'RLB'.includes(hand)));
     const letters = await page.locator('.full-view-row-track:nth-child(3) .full-view-pad-letter').allTextContents();
     assert.deepEqual(letters, hands, 'sticking');
@@ -582,7 +581,7 @@ async function checkHeight(browser, origin, mode) {
     return { scroll: scrollY, gap: Math.round(surface.offsetHeight - surface.firstElementChild.offsetHeight) };
   });
   const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  // Paged stacks a bar in four rows on a phone, so fewer tracks are tall enough.
+  // Vertical stacks a bar in four rows on a phone, so fewer tracks are tall enough.
   await withApp(browser, origin, { mode, groove: makeGroove(mode === 'Endless' ? 16 : 8, 3), viewport: PHONE }, async page => {
     const closeOnNotation = async (way = 'Close') => {
       if (await page.locator('.groove-surface .verovio-container').count()) {

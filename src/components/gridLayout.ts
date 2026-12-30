@@ -42,7 +42,7 @@ const PHONE_NAMES = 84 + 6 + 2;
 const chrome = ({ md, lg }: Screen) => !md
   ? { names: 84, rest: 16 + 6 + 2 }
   : { names: lg ? 220 : 96, rest: 32 + 12 };
-const TIGHT = { names: 180, rest: 16 + 8 };
+const TIGHT = { names: 176, rest: 16 + 8 };
 
 const maxPad = ({ md, lg }: Screen) => lg ? 44 : md ? 40 : PHONE_MAX_PAD;
 
@@ -129,9 +129,9 @@ export function verticalLayout({ width, touch, pages, md, lg, ...meter }: Meter 
     space = TIGHT;
     count = most(TIGHT);
   }
-  if (count === 3 && bars.length > 3 && (
-    bars.length % 3 === 1 || barsPerPage === 2 || padFor(2, barSteps) === padFor(3, barSteps, space)
-  )) {
+  // Three read less well than two or four. They only fit alone when their pads are below full size, so they stay unless
+  // one bar would be left over, or a page of two bars would be cut.
+  if (count === 3 && bars.length > 3 && (bars.length % 3 === 1 || barsPerPage === 2)) {
     space = usual;
     count = 2;
   }
