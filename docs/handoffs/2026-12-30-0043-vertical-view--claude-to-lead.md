@@ -129,3 +129,39 @@ All of these are on `main` too.
 ### Follow-up
 
 - Fix the same fault in Endless, for removing a bar, undo and redo.
+
+## Round 3 (review r2)
+
+- **Outcome:** done. The skipped bar is fixed in the transport, and so is Endless (S106).
+- **Tested:** `72c9d63`, built app. Later commits are docs only.
+- **Files:** `src/audio/useTransport.ts` and its test, `src/App.tsx`, `scripts/vertical-view.check.mjs`, `CHANGELOG.md`.
+
+### What changed
+
+- At the start of each scheduling pass, the transport finds where the next step's page is now, by its id. If that page is gone, the index stands and is clamped, as before.
+- It moves the selection it remembers the same way, so a selection that moved with its page isn't taken for a tab press. Any other change of page is.
+- **One difference from your plan:** the transport keeps the page list from its last pass, not an id on each position. One list covers both the next step and the selection, and `play`, `seek` and each pass set it.
+- **A tab press that could be lost now works.** The transport reads the selection again at the end of a pass. Before, if the next bar had just been queued, pressing the tab of the bar you still heard did nothing. `main` has the same gap.
+- **`chainPageRef` and its effect stay in `App.tsx`.** The transport can only tell a tab press from a moved selection if the app moves its own index with the page. Both now use the same `findPage`, exported from `useTransport.ts`.
+
+### Size and the player
+
+- The static entry is 30,713 bytes (limit 30,716). Three bytes are left.
+- The fix alone was 90 bytes over. I made room by shortening the transport: "go to the next step" was written twice, and the swing and humanize code was longer than it needed to be. Unmounting now calls `stop`.
+- I repeated the 240-groove comparison, this time against `main`'s transport. During playback it also swapped the groove for one with new ids, resized it, changed tab, and switched mode, Chain and Loop. Each groove ran twice, with the selection updated at once and not at all. All 91,978 notes, their times and the positions shown are the same. That test was temporary and isn't in the branch.
+
+### Proof of done
+
+| Check | On `b99b539` | Now |
+|---|---|---|
+| Transport tests: 49 new, 67 in the file | 14 fail, among them Chain as the last step is queued, and Endless at all three moments | all pass |
+| "bars at the end of a bar", built app: remove, undo and redo in the pass that queues the last step, in Vertical and Endless | fails: Cat goes to Eve and skips Dan | passes |
+
+- The transport tests cover three moments: mid-bar, as the last step is queued, and one pass later. At each they remove, undo and redo an earlier bar, the next bar and the playing bar, press a tab in the same moment, and replace the groove. Each case runs in the modes it applies to, out of Chain, Loop and Endless.
+- `vertical-view.check.mjs` passes 13 of 13 in 77 s, on the build in `build/`. Typecheck, lint (0 errors), both builds, `verify:lib` and 729 tests pass. `app-full-view.check.mjs --behaviour` passes all 17.
+- `~/.local/state/drumlet-0043-preview/build/` has the fix. I didn't time playback again.
+
+### Unchanged, but worth knowing
+
+- If the last bar goes just after the bar before it has been queued to its end, that bar plays once more before the groove starts over. This is the clamping you asked to keep.
+- If bars move while the groove is stopped, a start position set earlier in Endless keeps its number, not its bar.
