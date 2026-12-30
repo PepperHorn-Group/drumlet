@@ -34,7 +34,7 @@ Next ID: 0042
 | 0038 | [quick] Readable tap pad names in the dark theme (S83) | closed | — | claudeAgent/claude-opus-5-6 high | orch/0038-dark-tap-pads | [#78](https://github.com/PepperHorn-Group/drumlet/pull/78) | created by T3 | 0038-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0038-dark-tap-pads--lead-to-claude.md) | 2026-12-28 |
 | 0039 | [quick] Track mute, solo and velocity buttons push down, stay down and light up | closed | — | claudeAgent/claude-opus-5-6 high | orch/0039-latching-track-buttons | [#80](https://github.com/PepperHorn-Group/drumlet/pull/80) | created by T3 | 0039-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0039-latching-track-buttons--lead-to-claude.md) | 2026-12-29 |
 | 0040 | [quick] Endless: a line at every bar, and bar marks instead of the scroll bar | closed | — | claudeAgent/claude-opus-5-6 high | orch/0040-endless-bar-marks | [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) | created by T3 | 0040-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md) | 2026-12-29 |
-| 0041 | [quick] Say "bar", not "page", in the app and the player | ready | human: "bar good" on 5519, then merge when CI is green | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | [#82](https://github.com/PepperHorn-Group/drumlet/pull/82) | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
+| 0041 | [quick] Say "bar", not "page", in the app and the player | ready | human: "bar good" on 5519, then merge (CI is green) | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | [#82](https://github.com/PepperHorn-Group/drumlet/pull/82) | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
 
 ## Done / closed
 
@@ -183,6 +183,8 @@ Last health scan: never
 | S100 | risk | Notation runs measures across pages that hold part of a bar: four half-bar pages in 4/4 are four bars in the grid and two measures in the score | 0041 review r1, finding 1; `src/notation/engine.ts:236` | M | the grid and the score agree on the bars | 0041 | new; recommend: after 0041, only if people use such pages |
 
 ## Log
+2026-12-30 R0 lent to the Pattern block thread (crf-admin, 2213b342-0be4-46d9-972e-092e0b956b5b, becreative 0173 C1) until they hand it back or the end of 2026-12-31. They dump first, prove the dump, restore, compare, and never use `down`. They check with the crf-admin lead before writing. Don't start the 0021 Staff rehearsal before the handback.
+2026-12-30 0041 CI is green at aec38cfee186bacb66e48505f28498a767396df2.
 2026-12-29 0041 [review r3](https://github.com/PepperHorn-Group/drumlet/pull/82#pullrequestreview-6542156023) (codex sol) at aec38cfee186bacb66e48505f28498a767396df2: approve. Left before merging: green CI on this head and the owner's "bar good".
 2026-12-29 0041 fixed at aec38cfee186bacb66e48505f28498a767396df2: Bar 1 scrolls back again, 8 of 8 browser cases, 671 tests. Short re-review: 0041-review-r3.
 2026-12-29 0041 [review r2](https://github.com/PepperHorn-Group/drumlet/pull/82#pullrequestreview-6542106025) at 8df10cc579d3fd4d5bd4028c84310d93d4893fc1: the r1 fixes pass and the picture-label decision is accepted. One new P2: in Endless notation on half-bar pages, Bar 1 no longer scrolls back to the start. Sent as 0041-fix-r2.
