@@ -94,3 +94,38 @@ All of these are on `main` too.
 - WebKit goes over every pad on the screen for each step. A layer per row halved the CPU per frame.
 - Reading a size in a layout effect on first load lays out the whole app twice. Start from a likely size.
 - Verovio's score is in the page before it shows, in a fixed position. Check for that before scrolling to a bar.
+
+## Round 2 (review r1)
+
+- **Outcome:** done. Both findings are fixed.
+- **Tested:** `60fccd6`, built app. Later commits are docs only.
+- **Files:** `src/App.tsx`, `src/components/Grid.tsx`, `src/audio/useTransport.ts` (you allowed it) and `scripts/vertical-view.check.mjs`.
+
+### Undo during Chain
+
+- When the pages move, by undo, redo or removing a bar, the app finds the playing bar by its page id. This part needed no transport change.
+- A step is scheduled up to 0.1 s before it's heard, so the playhead could still show in the old place for one step. The transport now also returns the page id of the step that shows (`currentPageId`, optional), and the app looks up where that page is now.
+- If undo or redo takes the playing bar away, the bar after it takes over, as when you remove it.
+- **The player is unchanged.** It doesn't read `currentPageId`. To make room I merged two copies of the note-timing code in `useTransport.ts`. A temporary test ran the old and new transport on 240 random grooves, with splits, swing, humanize, chain, loop and a seek. Notes, times and positions were the same. The static entry is 30,702 bytes.
+- **Endless had this fault on `main`, and still has it.** While Bar 3 of 6 plays, removing Bar 1 jumps to the next bar, and undo jumps back one. `main`'s Paged view also jumps when an earlier bar is removed. I left Endless alone. The one difference there is that the playhead stays on the bar you hear until the next step, and then jumps. A fix means changing the transport's own position, which the player shares.
+
+### Closing a split pad
+
+- Closing a split selects its bar, with no edit or undo step. It also holds the page while Chain plays, or lets it follow again if that pad is the one playing.
+- The other touches already did both: opening a split, its parts (click and right-click) and sticking keys. The velocity button is for the whole track, in every bar, so it has no bar to select.
+
+### Proof of done
+
+| New check | Before | Now |
+|---|---|---|
+| "bars while playing": remove, undo and redo an earlier bar, and the playing bar, with another bar selected | fails on `8a65d9c`: "undo brings an earlier bar back" | passes in Chromium and WebKit |
+| "edits": closing a split from another bar selects its bar and changes nothing | fails on `8a65d9c` | passes at both sizes, and in WebKit |
+| "playing on a desk": closing a split holds the page | fails on this code without the hold | passes in Chromium and WebKit |
+
+- `vertical-view.check.mjs` passes 12 of 12 in 78 s, on the build in `build/`. "bars while playing" passed once in WebKit and now runs only in Chromium, to save time.
+- Typecheck, lint (0 errors), both builds, `verify:lib` and 680 tests pass. `app-full-view.check.mjs --behaviour` passes all 17.
+- `~/.local/state/drumlet-0043-preview/build/` has the fixes. I didn't time playback again, and the pictures are from round 1.
+
+### Follow-up
+
+- Fix the same fault in Endless, for removing a bar, undo and redo.
