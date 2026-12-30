@@ -43,6 +43,7 @@ import type { LibraryItem, LibraryAction } from './plugins/librarySchema.js';
 import { createPluginRuntime } from './plugins/runtime.js';
 import { PRACTICE_PLUGIN_ID } from './plugins/modePlugins.js';
 import { readViewMode, writeViewMode, type ViewMode } from './state/viewMode.js';
+import { scrollPageTo } from './components/usePageFollow.js';
 import { useFullView } from './player/useFullView.js';
 
 const PAD_KEYS = ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';'];
@@ -67,6 +68,15 @@ function scrollToEndlessPage(view: HTMLElement, page: number): boolean {
   // Use the strip's manual-scroll signal even when the requested offset is already visible.
   scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 1 }));
   scroller.scrollLeft = page === 0 ? 0 : scroller.scrollLeft + offset;
+  return true;
+}
+
+/** Scrolls the window to the line of the score that has a page's first bar. False until the score is drawn. */
+function scrollToScoreLine(view: HTMLElement, bar: number): boolean {
+  const line = view.querySelector(`.notation-view #bar-${bar}`)?.closest<SVGGElement>('g.system');
+  // The score is out of sight, in a fixed position, until it's ready to show.
+  if (!line || line.ownerSVGElement?.closest<SVGElement>('[style*="fixed"]')) return false;
+  scrollPageTo(line);
   return true;
 }
 
@@ -127,6 +137,7 @@ function Drumlet() {
   const endless = viewMode === 'endless';
   /** Every bar is on the page. The embed route keeps one, because its hosts fix its height. */
   const vertical = !endless && !embed;
+  const { barsPerPage, stepsPerBar } = barMeter(state);
   const grooveSurfaceRef = useRef<HTMLDivElement>(null);
   const fullViewButtonRef = useRef<HTMLButtonElement>(null);
   const [pageJump, setPageJump] = useState<number | null>(null);
@@ -254,8 +265,11 @@ function Drumlet() {
 
   useEffect(() => {
     const view = grooveSurfaceRef.current;
-    if (!endless || pageJump === null || !view) return;
-    const jump = () => scrollToEndlessPage(view, pageJump);
+    // Vertical's grid does its own scrolling.
+    if (!(endless || notationView) || pageJump === null || !view) return;
+    const jump = () => endless
+      ? scrollToEndlessPage(view, pageJump)
+      : scrollToScoreLine(view, Math.floor(pageJump * state.stepsPerPage / stepsPerBar) + 1);
     if (jump()) {
       setPageJump(null);
       return;
@@ -268,7 +282,7 @@ function Drumlet() {
     });
     observer.observe(view, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [endless, notationView, pageJump]);
+  }, [endless, notationView, pageJump, state.stepsPerPage, stepsPerBar]);
 
   const handleViewModeChange = (mode: ViewMode) => {
     if (mode === viewMode) return;
@@ -317,7 +331,6 @@ function Drumlet() {
   } = library;
 
   const currentPage = state.pages[state.currentPageIndex];
-  const { barsPerPage } = barMeter(state);
   /** For drawing only. The state keeps the stored names. */
   const pages = useMemo(() => labelPages(state.pages, barsPerPage), [state.pages, barsPerPage]);
   const fullView = useFullView({
@@ -342,6 +355,8 @@ function Drumlet() {
       setNotationStartedAt(Date.now());
       void prefetchNotation().catch(() => {});
     }
+    // Vertical's drawings each start at the top of the page. Go to the same bar in the other one.
+    if (vertical && !fullViewOpen) setPageJump(isPlaying && currentPlayPage >= 0 ? currentPlayPage : state.currentPageIndex);
     setNotationView(display === 'notation');
   };
 

@@ -11,7 +11,7 @@ function clearArea() {
   return { top, bottom };
 }
 
-function rowTop(row: HTMLElement) {
+function rowTop(row: Element) {
   const { top, bottom } = row.getBoundingClientRect();
   const area = clearArea();
   const page = document.documentElement;
@@ -19,7 +19,7 @@ function rowTop(row: HTMLElement) {
 }
 
 /** Scrolls the page to a row, unless all of it is in sight. */
-export function scrollPageTo(row: HTMLElement) {
+export function scrollPageTo(row: Element) {
   const page = document.documentElement;
   const top = Math.max(0, rowTop(row));
   const distance = Math.abs(top - page.scrollTop);
