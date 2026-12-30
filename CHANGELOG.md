@@ -6,6 +6,12 @@ All notable changes to Drumlet are documented here.
 
 ### Changed
 
+- The app's Paged view is now Vertical. It shows every bar down the page, up to four
+  to a row where they fit, and you can edit any of them. Tabs scroll to their bar,
+  and the page follows the music until you scroll away or edit another bar. Undo
+  leaves the bar you're on selected. The full view and notation show the whole
+  groove from Vertical, starting at the selected bar. Embeds and the player still
+  show one bar at a time.
 - The app, the player and the editor say "Bar 3" where they said "Page 3", or
   "Bars 5–6" when a tab holds two bars. The numbers follow on after a bar is added
   or removed. Names of your own, such as "Verse", stay. Saved grooves and share
