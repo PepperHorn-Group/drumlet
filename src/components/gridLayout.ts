@@ -34,7 +34,7 @@ interface Screen {
 
 /** The smallest comfortable pads. A phone's pads always go by touch. */
 const MOUSE_PAD = 28;
-export const TOUCH_PAD = 30;
+const TOUCH_PAD = 30;
 const PHONE_MAX_PAD = 48;
 export const BAR_GAP = 12;
 const PHONE_NAMES = 84 + 6 + 2;
