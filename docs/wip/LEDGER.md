@@ -34,7 +34,7 @@ Next ID: 0042
 | 0038 | [quick] Readable tap pad names in the dark theme (S83) | closed | — | claudeAgent/claude-opus-5-6 high | orch/0038-dark-tap-pads | [#78](https://github.com/PepperHorn-Group/drumlet/pull/78) | created by T3 | 0038-impl-r1 | — | — | [handoff](../handoffs/2026-12-28-0038-dark-tap-pads--lead-to-claude.md) | 2026-12-28 |
 | 0039 | [quick] Track mute, solo and velocity buttons push down, stay down and light up | closed | — | claudeAgent/claude-opus-5-6 high | orch/0039-latching-track-buttons | [#80](https://github.com/PepperHorn-Group/drumlet/pull/80) | created by T3 | 0039-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0039-latching-track-buttons--lead-to-claude.md) | 2026-12-29 |
 | 0040 | [quick] Endless: a line at every bar, and bar marks instead of the scroll bar | closed | — | claudeAgent/claude-opus-5-6 high | orch/0040-endless-bar-marks | [#81](https://github.com/PepperHorn-Group/drumlet/pull/81) | created by T3 | 0040-impl-r1 | — | — | [handoff](../handoffs/2026-12-29-0040-endless-bar-marks--lead-to-claude.md) | 2026-12-29 |
-| 0041 | [quick] Say "bar", not "page", in the app and the player | ready | human: "bar good" on 5519, then merge (CI is green) | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | [#82](https://github.com/PepperHorn-Group/drumlet/pull/82) | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
+| 0041 | [quick] Say "bar", not "page", in the app and the player | closed | — | claudeAgent/claude-opus-5-6 high | orch/0041-say-bar | — | created by T3 | 0041-impl-r1 | [#82](https://github.com/PepperHorn-Group/drumlet/pull/82) | — | [handoff](../handoffs/2026-12-29-0041-say-bar--lead-to-claude.md) | 2026-12-29 |
 
 ## Done / closed
 
@@ -183,6 +183,7 @@ Last health scan: never
 | S100 | risk | Notation runs measures across pages that hold part of a bar: four half-bar pages in 4/4 are four bars in the grid and two measures in the score | 0041 review r1, finding 1; `src/notation/engine.ts:236` | M | the grid and the score agree on the bars | 0041 | new; recommend: after 0041, only if people use such pages |
 
 ## Log
+2026-12-30 0041 merged→closed on the owner's "Bar good": PR #82 squash be5942941b7b9c6fc0bcc9a2a7326819be01ec47 at the approved head aec38cfee186bacb66e48505f28498a767396df2, CI green, tree on main equals the reviewed one. Not tested: real phone, Safari, Firefox, screen reader, playback timing after the `Cell` change. The owner also said "Paged should be vertical"; the lead is asking whether that is the button's name or the layout.
 2026-12-30 R0 handed back by the Pattern block thread at about 14:10 Sydney (crf-admin 0185). The lead compared a fresh snapshot of R0 with their `before` files. R0 is free again for the 0021 Staff rehearsal. They'll ask for a new slot for C2 and I1.
 2026-12-30 R0: the Pattern block's third run stopped early on a mistake in its own test and was restored; the lead's comparison shows only `directus_settings` differs. Up to three more runs allowed, all restored by 20:00 Sydney on 2026-12-31, same conditions.
 2026-12-30 R0: the Pattern block's second run is reported done and restored, again with only `license_token` different. They keep the slot, idle, until their script review is back or the end of 2026-12-31, then send a final handback.
