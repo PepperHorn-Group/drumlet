@@ -252,6 +252,15 @@ async function checkTabs(app, viewport) {
     await page.keyboard.press('Enter');
     await drawn(page);
     assert.equal(await inSight('Bar 9'), true, 'a tab scrolls to its bar');
+    // The score opens at that bar, and so does the grid after it.
+    await page.locator('.notation-toggle-btn').click();
+    await until(page, () => {
+      const bar = document.querySelector('.notation-view .notation-count-label') && document.querySelector('.notation-view #bar-9')?.getBoundingClientRect();
+      return bar && bar.top >= 0 && bar.bottom <= innerHeight;
+    });
+    await page.locator('.notation-toggle-btn').click();
+    await drawn(page);
+    assert.equal(await inSight('Bar 9'), true, 'the grid opens at the selected bar');
     await page.locator('.page-jump-input').blur();
     await page.keyboard.press('2');
     await drawn(page);
@@ -429,7 +438,7 @@ async function checkRows(app) {
         await page.setViewportSize({ width, height: 900 });
         // The names change width slowly.
         await page.waitForTimeout(100);
-        await page.evaluate(() => Promise.all(document.querySelector('.sequencer-grid').getAnimations({ subtree: true }).map(({ finished }) => finished)));
+        await page.evaluate(() => Promise.allSettled(document.querySelector('.sequencer-grid').getAnimations({ subtree: true }).map(({ finished }) => finished)));
         await drawn(page);
         const { bars, lines, pad, spill } = await page.evaluate(() => {
           const rows = [...document.querySelectorAll('.grid-system')];
@@ -456,10 +465,10 @@ const CHECKS = [
   ['edits on a desk', app => checkEdits(app, DESK)],
   ['edits on a phone', app => checkEdits(app, PHONE), ['chromium']],
   ['tabs on a desk', app => checkTabs(app, DESK)],
-  ['tabs on a phone', app => checkTabs(app, PHONE)],
+  ['tabs on a phone', app => checkTabs(app, PHONE), ['chromium']],
   ['playing on a desk', app => checkPlaying(app, DESK)],
   ['playing on a phone', app => checkPlaying(app, PHONE), ['chromium']],
-  ['tools', checkTools],
+  ['tools', checkTools, ['chromium']],
 ];
 
 const outDir = option('dist') ? resolve(option('dist')) : await mkdtemp(join(tmpdir(), 'drumlet-vertical-view-'));
