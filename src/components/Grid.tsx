@@ -24,6 +24,15 @@ const useIsLg = mediaQuery('(min-width: 1024px)', false);
 const useIsMd = mediaQuery('(min-width: 768px)', true);
 const useIsTouch = mediaQuery('(pointer: coarse)', false);
 
+/**
+ * The width that Vertical gets in this window, without its border. A first drawing that waits for a measurement lays
+ * out the whole app twice.
+ */
+function likelyWidth() {
+  const margins = window.matchMedia?.('(min-width: 1024px)').matches ? 64 : window.matchMedia?.('(min-width: 768px)').matches ? 48 : 24;
+  return innerWidth - margins - 2;
+}
+
 const BEAT_LABELS: Record<number, string[]> = {
   1: [''],
   2: ['', '&'],
@@ -141,8 +150,8 @@ function Grid(props: GridProps) {
   const [editingHeading, setEditingHeading] = useState<EditingHeading | null>(null);
   const [dragHeading, setDragHeading] = useState<{ page: number; heading: SectionHeading } | null>(null);
   const outerRef = useRef<HTMLDivElement | null>(null);
-  /** With and without the padding. Null until it's measured, when there's nothing to draw yet. */
-  const [width, setWidth] = useState<{ outer: number; inner: number } | null>(null);
+  /** Null until it's measured, when there's nothing to draw yet. */
+  const [width, setWidth] = useState<number | null>(() => onePage ? null : likelyWidth());
   const lg = useIsLg();
   const md = useIsMd();
   const touch = useIsTouch();
@@ -150,17 +159,18 @@ function Grid(props: GridProps) {
   useLayoutEffect(() => {
     const element = outerRef.current;
     if (!element) return;
+    // Vertical narrows its padding when that fits another bar, so it counts the padding itself.
     const measure = () => {
+      if (!onePage) return setWidth(element.clientWidth);
       const { paddingLeft, paddingRight, width: box } = getComputedStyle(element);
-      const outer = element.clientWidth;
-      const inner = Math.max(0, parseFloat(box) - (element.offsetWidth - outer) - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0)) || 0;
-      setWidth(previous => previous?.outer === outer && previous.inner === inner ? previous : { outer, inner });
+      const edges = element.offsetWidth - element.clientWidth + (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+      setWidth(Math.max(0, parseFloat(box) - edges) || 0);
     };
-    measure();
+    if (onePage) measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [onePage]);
 
   const { stepsPerBeat, stepsPerBar, barsPerPage } = barMeter({ stepsPerPage, beatsPerBar, noteValue, stepValue });
   const beat = NOTE_VALUES.find(value => value.key === noteValue) ?? NOTE_VALUES[3];
@@ -171,8 +181,8 @@ function Grid(props: GridProps) {
   const layout = useMemo(() => {
     const meter = { stepsPerPage, stepsPerBar, stepsPerBeat, gridBeat, md, lg };
     return layoutPage >= 0
-      ? pageLayout({ ...meter, width: width?.inner ?? 0, page: layoutPage })
-      : verticalLayout({ ...meter, width: width?.outer ?? 0, touch, pages: pageCount });
+      ? pageLayout({ ...meter, width: width ?? 0, page: layoutPage })
+      : verticalLayout({ ...meter, width: width ?? 0, touch, pages: pageCount });
   }, [layoutPage, width, touch, pageCount, stepsPerPage, stepsPerBar, stepsPerBeat, gridBeat, md, lg]);
 
   const canSelectStep = !!onSelectStep;
@@ -208,9 +218,9 @@ function Grid(props: GridProps) {
   );
   const { resume, pause } = usePageFollow(isPlaying, named, findRow);
 
-  const jumpRow = jumpTo === null || !width || !named ? -1 : rowOf(jumpTo, 0);
+  const jumpRow = jumpTo === null || width === null || !named ? -1 : rowOf(jumpTo, 0);
   useLayoutEffect(() => {
-    if (jumpTo === null || !width) return;
+    if (jumpTo === null || width === null) return;
     onJumped?.();
     const row = outerRef.current?.querySelector<HTMLElement>(`[data-row="${jumpRow}"]`);
     if (!row) return;
@@ -319,7 +329,7 @@ function Grid(props: GridProps) {
     <div
       ref={outerRef}
       className={`sequencer-grid bg-card rounded-2xl shadow-sm border border-border p-2 md:p-4 relative
-        ${onePage ? 'overflow-x-auto grid-scroll' : 'vertical-grid'} ${named ? 'vertical-grid-bars' : ''} ${layout.labelWidth === null ? '' : 'vertical-grid-tight'}`}
+        ${onePage ? 'overflow-x-auto grid-scroll' : 'vertical-grid'} ${named ? 'vertical-grid-bars' : ''} ${named && isPlaying ? 'vertical-grid-playing' : ''} ${layout.labelWidth === null ? '' : 'vertical-grid-tight'}`}
       style={{
         '--cell-w': layout.pad === null ? undefined : `${layout.pad}px`,
         '--names-w': layout.labelWidth === null ? undefined : `${layout.labelWidth}px`,
@@ -346,7 +356,7 @@ function Grid(props: GridProps) {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleTrackDragEnd}>
         <SortableContext items={trackIds} strategy={verticalListSortingStrategy}>
-          {width && layout.rows.map((strips, index) => {
+          {width !== null && layout.rows.map((strips, index) => {
             const has = (page: number | undefined) => page !== undefined && strips.some(strip => strip.page === page);
             const selected = has(currentPageIndex);
             return (

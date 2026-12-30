@@ -42,9 +42,9 @@ it('names paged pads by musical beat and exposes expanded sub-step states', () =
   />);
 
   const stateOf = (pad: Element) => [pad.getAttribute('aria-label'), pad.getAttribute('aria-pressed')];
-  const rows = container.querySelectorAll('.track-steps');
-  expect(stateOf(rows[1]!.querySelector('button.step-cell')!)).toEqual(['Snare, bar 1 beat 1, step 1, on', 'true']);
-  expect(stateOf(rows[2]!.querySelector('button.step-cell')!)).toEqual(['Ride, bar 1 beat 1, step 1, very loud', 'true']);
+  const tracksDrawn = container.querySelectorAll('.track-row');
+  expect(stateOf(tracksDrawn[1]!.querySelector('button.step-cell')!)).toEqual(['Snare, bar 1 beat 1, step 1, on', 'true']);
+  expect(stateOf(tracksDrawn[2]!.querySelector('button.step-cell')!)).toEqual(['Ride, bar 1 beat 1, step 1, very loud', 'true']);
 
   const position = 'Kick, bar 2 beat 2, step 14';
   const splitName = `${position}, split into 3, 2 active`;

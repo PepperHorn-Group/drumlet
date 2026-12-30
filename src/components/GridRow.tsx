@@ -169,7 +169,7 @@ function GridRow({
     <div
       ref={rowRef}
       data-row={index}
-      className={`grid-system ${named ? 'relative isolate' : ''} ${index > 0 ? `mt-2 pt-2 ${named ? 'md:mt-3 md:pt-3' : 'md:mt-4 md:pt-4'} border-t border-dashed border-border/60` : ''}`}
+      className={`grid-system ${named ? 'relative isolate' : ''} ${shown.length ? 'grid-system-drawn' : ''} ${index > 0 ? `mt-2 pt-2 ${named ? 'md:mt-3 md:pt-3' : 'md:mt-4 md:pt-4'} border-t border-dashed border-border/60` : ''}`}
     >
       {named && selectedPage >= 0 && (
         <div className="bar-backdrops grid-line pointer-events-none absolute inset-0 -z-10 flex gap-x-1.5 md:gap-3" aria-hidden="true">

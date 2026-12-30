@@ -13,6 +13,10 @@
 .vertical-grid-bars .grid-bars-line {
   column-gap: 12px;
 }
+/* A layer for each row. Without them, WebKit goes over every pad on the screen for each step. */
+.vertical-grid-playing .grid-system-drawn {
+  will-change: transform;
+}
 /* A heading runs on over the empty slots after it. */
 .vertical-grid-bars .section-heading-label {
   position: relative;
